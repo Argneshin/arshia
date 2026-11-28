@@ -8,8 +8,8 @@
 // ────────────────────────────────────────────────────────────────
 export default {
   // ── Who you are ──
-  name: "ArshiaMohebi", //           big title, browser tab, share preview
-  shortName: "Arshia", //          name under the icon when installed on a phone
+  name: "AsliCode", //      big title, browser tab, share preview
+  shortName: "AsliCode", //  name under the icon when installed on a phone
   tagline: {
     fa: "اینجا همه‌ی لینک‌ها، ویدیوها و پروژه‌های من یک‌جا جمع شده",
     en: "All my links, videos and projects in one place"
@@ -20,7 +20,7 @@ export default {
   },
   signature: "built with love and caffeine", // small line at the bottom of the side bar
   cardSubtitle: "LINKS · VIDEOS · CODE", //     line on the visitor card image
-  showCredit: true, //            small "made with Pelak" link; false removes it
+  showCredit: true, //            small "made with AsliCode" link; false removes it
 
   // ── Languages ──
   languages: ["fa", "en"], //     ["fa"] or ["en"] for a single language (hides the switch)
@@ -76,11 +76,11 @@ export default {
   theme: {
     // null = colours follow the visitor's time of day.
     // For fixed colours: { a1: [47, 139, 255], a2: [139, 92, 246] }  (red, green, blue)
-    accent: null
+    accent: { a1: [79, 191, 146], a2: [165, 230, 200] }
   },
   hubCountry: "DE", //     lines on the globe fly to this country (two-letter code)
   hubLabel: "HQ",
-  terminalUser: "guest", // shown as guest@pelak in the terminal
+  terminalUser: "guest", // shown as guest@aslicode in the terminal
 
   // ── Optional ──
   securityContact: "" //   "mailto:you@example.com" or "https://t.me/you", used in /.well-known/security.txt

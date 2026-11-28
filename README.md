@@ -1,14 +1,14 @@
 <div align="center">
 
-<img src="public/logo.png" width="96" alt="Pelak" />
+<img src="public/logo.png" width="96" alt="AsliCode" />
 
-# Pelak
+# AsliCode
 
 **Your own animated link page. Free, on Cloudflare, with one config file.**
 
-[فارسی](README.fa.md) · [Live example](https://pdnczone.ir) · [Report a bug](https://github.com/pdnczone/pelak/issues)
+[فارسی](README.fa.md) · [Report a bug](https://github.com/Argneshin/arshia/issues)
 
-[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/pdnczone/pelak)
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/Argneshin/arshia)
 
 <img src="docs/preview-en.png" alt="Screenshot" />
 
@@ -42,8 +42,8 @@ You need a free [Cloudflare](https://dash.cloudflare.com/sign-up) account and a 
 You need [Node.js](https://nodejs.org) 22 or newer.
 
 ```bash
-git clone https://github.com/pdnczone/pelak.git
-cd pelak
+git clone https://github.com/Argneshin/arshia.git
+cd arshia
 npm install
 # edit site.config.js, then look at it on http://localhost:8787
 npm run dev
@@ -108,7 +108,7 @@ To start the bot, set the two Telegram secrets and `STATS_PASSWORD`, then open `
 Deployed with one click: in your copy, add this repository as a second remote and merge.
 
 ```bash
-git remote add upstream https://github.com/pdnczone/pelak.git
+git remote add upstream https://github.com/Argneshin/arshia.git
 git fetch upstream
 git merge upstream/main --allow-unrelated-histories
 ```
@@ -132,4 +132,4 @@ Free to use and change, **not for sale**: [PolyForm Noncommercial 1.0.0](LICENSE
 
 - ✅ Run it for yourself, your channel or your own business
 - ✅ Change anything, and share your version for free with the license files kept
-- ⛔ Selling it, or charging for its setup, hosting or customisation. Only PDNC may sell it
+- ⛔ Selling it, or charging for its setup, hosting or customisation. Only AsliCode may sell it
