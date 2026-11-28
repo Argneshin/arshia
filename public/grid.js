@@ -1,4 +1,4 @@
-// Pelak — Copyright (c) 2026 PDNC. See LICENSE.md and LICENSE-PERMISSIONS.md
+// AsliCode — Copyright (c) 2026 AsliCode. See LICENSE.md and LICENSE-PERMISSIONS.md
 (function(){
   var canvas = document.getElementById('kinetic-grid');
   var ctx = canvas.getContext('2d');
@@ -8,14 +8,14 @@
   var INFLUENCE_RADIUS = 230;
   var MAX_WARP = 20;
   var LERP_SPEED = 0.08;
-  var LINE_BASE = { r:255, g:255, b:255, a:0.07 };
+  var LINE_BASE = { r:47, g:120, b:92, a:0.10 };
   var NODE_BASE_RADIUS = 1.5;
   var NODE_ACTIVE_RADIUS = 3;
   var theme = {
-    lineActive: { r:100, g:150, b:255, a:0.85 },
-    nodeActive: { r:150, g:125, b:255, a:1 },
-    glow: '140,120,255',
-    ripple: '130,150,255'
+    lineActive: { r:79, g:191, b:146, a:0.8 },
+    nodeActive: { r:63, g:158, b:120, a:1 },
+    glow: '79,191,146',
+    ripple: '63,158,120'
   };
 
   var mouse = { x:-9999, y:-9999 };
@@ -24,8 +24,8 @@
   var w = 0, h = 0, raf = null;
 
   // packets: dots that run along the grid lines from the logo to the hovered card
-  var pkt = { el: null, rgb: '139,92,246', on: false, list: [], spawnT: 0, idle: false, idleT: 0 };
-  var IDLE_COLORS = ['47,139,255', '139,92,246', '90,209,201', '250,190,88', '236,72,153', '41,182,246'];
+  var pkt = { el: null, rgb: '79,191,146', on: false, list: [], spawnT: 0, idle: false, idleT: 0 };
+  var IDLE_COLORS = ['79,191,146', '122,196,160', '150,214,186', '96,180,150', '111,181,152', '63,158,120'];
   var G = { cols: 2, rows: 2, cw: 52, ch: 52 };
   var lastNow = 0;
   function nodeAt(cx, cy){
@@ -166,7 +166,7 @@
         }
         ctx.beginPath();
         ctx.arc(p.x, p.y, rad, 0, Math.PI*2);
-        ctx.fillStyle = lerpColor({ r:255, g:255, b:255, a:0.12 }, theme.nodeActive, t2);
+        ctx.fillStyle = lerpColor({ r:47, g:120, b:92, a:0.13 }, theme.nodeActive, t2);
         ctx.fill();
       }
     }
@@ -212,7 +212,7 @@
           }
           ctx.beginPath();
           ctx.arc(px, py, Math.max(1, tk === 0 ? 4.2 : 3.2 - tk * 0.35), 0, Math.PI*2);
-          ctx.fillStyle = tk === 0 ? 'rgba(255,255,255,0.95)' : 'rgba(' + pk.rgb + ',' + ((1 - tk / 7) * 0.8).toFixed(3) + ')';
+          ctx.fillStyle = tk === 0 ? 'rgba(18,59,44,0.9)' : 'rgba(' + pk.rgb + ',' + ((1 - tk / 7) * 0.8).toFixed(3) + ')';
           ctx.fill();
         }
       }
