@@ -8,8 +8,8 @@
 // ─────────────────────────────────────────────────────────────────────────────
 export default {
   // ── Who you are ──
-  name: "PELAK", //           big title, browser tab, share preview
-  shortName: "Pelak", //          name under the icon when installed on a phone
+  name: "ArshiaMohebi", //           big title, browser tab, share preview
+  shortName: "Arshia", //          name under the icon when installed on a phone
   tagline: {
     fa: "اینجا همه‌ی لینک‌ها، ویدیوها و پروژه‌های من یک‌جا جمع شده",
     en: "All my links, videos and projects in one place"
@@ -43,7 +43,7 @@ export default {
   // color : red,green,blue
   // handle: optional text with a copy button
   links: [
-    { id: "website", label: { fa: "وب‌سایت", en: "Website" }, url: "https://example.com", icon: "globe", color: "139,92,246", handle: "" },
+    { id: "website", label: { fa: "وب‌سایت", en: "Website" }, url: "https://Pages.RRast.ir", icon: "globe", color: "139,92,246", handle: "" },
     { id: "email", label: { fa: "ایمیل", en: "Email" }, url: "mailto:hello@example.com", icon: "mail", color: "74,222,128", handle: "hello@example.com" }
   ],
 
