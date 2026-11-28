@@ -1,11 +1,11 @@
-// ─────────────────────────────────────────────────────────────────────────────
+// ────────────────────────────────────────────────────────────────
 //  This is the only file you need to edit.  تنها فایلی که لازمه تغییر بدی همینه.
 //
 //  - Text with { fa, en } is shown in the matching language.
 //  - Leave a value as "" (empty) to hide that part of the page.
 //  - Never put passwords, tokens or API keys here: this file is public.
 //    Those go in Cloudflare as secrets (see README).
-// ─────────────────────────────────────────────────────────────────────────────
+// ────────────────────────────────────────────────────────────────
 export default {
   // ── Who you are ──
   name: "ArshiaMohebi", //           big title, browser tab, share preview
@@ -31,9 +31,9 @@ export default {
   // Members / subscribers / stars are fetched automatically.
   social: {
     telegram: "isAsli", //      public channel username
-    youtube: "ندارم", //        channel handle
+    youtube: "", //        hidden
     instagram: "BatVoid",
-    github: "به کارت نمیاد",
+    github: "", //          hidden
     featuredRepo: "R.RRast.ir" //       one of your GitHub repositories to show as a card, "" to hide it
   },
 
@@ -43,8 +43,7 @@ export default {
   // color : red,green,blue
   // handle: optional text with a copy button
   links: [
-    { id: "website", label: { fa: "وب‌سایت", en: "Website" }, url: "https://Pages.RRast.ir", icon: "globe", color: "139,92,246", handle: "" },
-    { id: "email", label: { fa: "ایمیل", en: "Email" }, url: "mailto:hello@example.com", icon: "mail", color: "74,222,128", handle: "hello@example.com" }
+    { id: "website", label: { fa: "وب‌سایت", en: "Website" }, url: "https://Pages.RRast.ir", icon: "globe", color: "139,92,246", handle: "" }
   ],
 
   // ── Donation card ──
