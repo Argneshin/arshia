@@ -1,4 +1,4 @@
-// Pelak — Copyright (c) 2026 PDNC. PolyForm Noncommercial 1.0.0, see LICENSE.md and LICENSE-PERMISSIONS.md
+// AsliCode — Copyright (c) 2026 AsliCode. PolyForm Noncommercial 1.0.0, see LICENSE.md and LICENSE-PERMISSIONS.md
 // One Cloudflare Worker. Settings live in ../site.config.js
 import SITE from "../site.config.js";
 import HTML from "./home.html";
@@ -140,7 +140,7 @@ function copyChip(text) {
 }
 var GO_ARROW = '<svg class="qgo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>';
 function extraLinksHtml(lang) {
-  return EXTRA_LINKS.map((l) => '<a class="qrow" style="--c:' + (/^[\d, ]+$/.test(l.color || "") ? l.color : "139,92,246") + '" href="' + (/^http/i.test(l.url) ? "/go/" + l.id : escHtml(l.url)) + '" target="_blank" rel="noopener"><span class="icon-wrap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">' + (Object.prototype.hasOwnProperty.call(ICONS, l.icon) ? ICONS[l.icon] : ICONS.globe) + '</svg></span><span class="label" data-i18n="link_' + l.id + '">' + escHtml(tr(l.label, lang) || l.id) + "</span>" + (l.handle ? copyChip(l.handle) : GO_ARROW) + "</a>").join("\n        ");
+  return EXTRA_LINKS.map((l) => '<a class="qrow" style="--c:' + (/^[\d, ]+$/.test(l.color || "") ? l.color : "79,191,146") + '" href="' + (/^http/i.test(l.url) ? "/go/" + l.id : escHtml(l.url)) + '" target="_blank" rel="noopener"><span class="icon-wrap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">' + (Object.prototype.hasOwnProperty.call(ICONS, l.icon) ? ICONS[l.icon] : ICONS.globe) + '</svg></span><span class="label" data-i18n="link_' + l.id + '">' + escHtml(tr(l.label, lang) || l.id) + "</span>" + (l.handle ? copyChip(l.handle) : GO_ARROW) + "</a>").join("\n        ");
 }
 // Names of the parts that are off; the page hides them with CSS (.off-<name>)
 function offParts() {
@@ -622,7 +622,7 @@ function qrSvg(text) {
     }
   }
   const total = n + q * 2;
-  const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + total + " " + total + '" shape-rendering="crispEdges" role="img" aria-label="QR code"><rect width="' + total + '" height="' + total + '" fill="#fff"/><path d="' + d + '" fill="#07090d"/></svg>';
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + total + " " + total + '" shape-rendering="crispEdges" role="img" aria-label="QR code"><rect width="' + total + '" height="' + total + '" fill="#fff"/><path d="' + d + '" fill="#123b2c"/></svg>';
   qrCache.set(text, svg);
   return svg;
 }
@@ -938,14 +938,14 @@ function renderStatsHtml(total, days) {
     ).join("");
   };
   const breakdown = "<h2>Traffic sources</h2><table><thead><tr><th></th><th>Total</th><th>30 days</th></tr></thead><tbody>" + topRows("s:", (n) => n) + "</tbody></table><h2>Countries</h2><table><thead><tr><th></th><th>Total</th><th>30 days</th></tr></thead><tbody>" + topRows("c:", countryLabel) + "</tbody></table>";
-  return '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>' + escHtml(SITE.name) + ' · stats</title><style>body{margin:0;background:#07090d;color:#f2f4f7;font:15px/1.6 system-ui,sans-serif;padding:24px}main{max-width:640px;margin:0 auto}h1{font-size:1.3rem;margin:0 0 4px}p{color:#8d97a3;margin:0 0 20px;font-size:.85rem}table{width:100%;border-collapse:collapse;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.1);border-radius:14px;overflow:hidden}th,td{padding:10px 14px;text-align:right;border-bottom:1px solid rgba(255,255,255,.07)}th:first-child,td:first-child{text-align:left}th{color:#8d97a3;font-weight:500;font-size:.8rem}tr:last-child td{border-bottom:0}td:not(:first-child){font-variant-numeric:tabular-nums;font-weight:600}.chart{display:flex;gap:6px;align-items:flex-end;height:140px;margin:22px 0 6px;padding:14px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.1);border-radius:14px}.day{flex:1;height:100%;display:flex;align-items:flex-end;gap:2px;position:relative}.b{flex:1;border-radius:3px 3px 0 0;min-height:2px}.v{background:#8b5cf6}.c{background:#2f8bff}.day span{position:absolute;bottom:-20px;left:50%;transform:translateX(-50%);font-size:.6rem;color:#8d97a3}.legend{font-size:.8rem;color:#8d97a3;margin-top:26px}.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin:0 6px 0 12px}h2{font-size:.95rem;margin:30px 0 10px;color:#c9d1db}.empty{text-align:center!important;color:#8d97a3;font-weight:400!important}td.bar{background:linear-gradient(90deg,rgba(139,92,246,.28) var(--p),transparent var(--p))}</style></head><body><main><h1>' + escHtml(SITE.name) + ' · stats</h1><p>Private. Counts are batched and approximate; bots are excluded. No IP addresses or cookies are stored, only aggregate counters.</p><table><thead><tr><th></th><th>Total</th><th>7 days</th><th>30 days</th></tr></thead><tbody>' + rows + '</tbody></table><div class="chart">' + bars + '</div><div class="legend"><i style="background:#8b5cf6"></i>Page views<i style="background:#2f8bff"></i>Link clicks (last 14 days)</div>' + breakdown + "</main></body></html>";
+  return '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>' + escHtml(SITE.name) + ' · stats</title><style>body{margin:0;background:#f4faf6;color:#1f322b;font:15px/1.6 system-ui,sans-serif;padding:24px}main{max-width:640px;margin:0 auto}h1{font-size:1.3rem;margin:0 0 4px}p{color:#6d877b;margin:0 0 20px;font-size:.85rem}table{width:100%;border-collapse:collapse;background:#ffffff;border:1px solid rgba(31,94,70,.14);border-radius:14px;overflow:hidden}th,td{padding:10px 14px;text-align:right;border-bottom:1px solid rgba(31,94,70,.1)}th:first-child,td:first-child{text-align:left}th{color:#6d877b;font-weight:500;font-size:.8rem}tr:last-child td{border-bottom:0}td:not(:first-child){font-variant-numeric:tabular-nums;font-weight:600}.chart{display:flex;gap:6px;align-items:flex-end;height:140px;margin:22px 0 6px;padding:14px;background:#ffffff;border:1px solid rgba(31,94,70,.14);border-radius:14px}.day{flex:1;height:100%;display:flex;align-items:flex-end;gap:2px;position:relative}.b{flex:1;border-radius:3px 3px 0 0;min-height:2px}.v{background:#4aa87f}.c{background:#3f9e78}.day span{position:absolute;bottom:-20px;left:50%;transform:translateX(-50%);font-size:.6rem;color:#6d877b}.legend{font-size:.8rem;color:#6d877b;margin-top:26px}.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin:0 6px 0 12px}h2{font-size:.95rem;margin:30px 0 10px;color:#4f6a5d}.empty{text-align:center!important;color:#6d877b;font-weight:400!important}td.bar{background:linear-gradient(90deg,rgba(122,196,160,.28) var(--p),transparent var(--p))}</style></head><body><main><h1>' + escHtml(SITE.name) + ' · stats</h1><p>Private. Counts are batched and approximate; bots are excluded. No IP addresses or cookies are stored, only aggregate counters.</p><table><thead><tr><th></th><th>Total</th><th>7 days</th><th>30 days</th></tr></thead><tbody>' + rows + '</tbody></table><div class="chart">' + bars + '</div><div class="legend"><i style="background:#4aa87f"></i>Page views<i style="background:#3f9e78"></i>Link clicks (last 14 days)</div>' + breakdown + "</main></body></html>";
 }
 async function handleStatsPage(request, env) {
   const headers = { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-robots-tag": "noindex" };
   const pass = getEnv(env, "STATS_PASSWORD");
   if (!pass) {
     return new Response(
-      "<!DOCTYPE html><meta charset=utf-8><body style='font:16px system-ui;padding:24px;background:#07090d;color:#f2f4f7'><h2>Stats page is disabled</h2><p>Add a <b>Secret</b> named <code>STATS_PASSWORD</code> (10 characters or more) to the Worker, deploy, then reload this page.</p>",
+      "<!DOCTYPE html><meta charset=utf-8><body style='font:16px system-ui;padding:24px;background:#f4faf6;color:#1f322b'><h2>Stats page is disabled</h2><p>Add a <b>Secret</b> named <code>STATS_PASSWORD</code> (10 characters or more) to the Worker, deploy, then reload this page.</p>",
       { status: 503, headers }
     );
   }
@@ -1165,7 +1165,7 @@ async function tgApi(token, method, body) {
   }
 }
 async function tgWebhookSecret(token) {
-  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token + ":pelak-webhook"));
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token + ":aslicode-webhook"));
   return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 var tgN = (n) => Number(n || 0).toLocaleString("en-US");
@@ -2224,7 +2224,7 @@ async function handlePendingText(env, ctx, msg) {
 // ===== daily backup / restore =====
 // ---------- daily backup & restore ----------
 async function buildBackup(env) {
-  const out = { app: "pelak", version: 1, at: new Date().toISOString(), keys: {} };
+  const out = { app: "aslicode", version: 1, at: new Date().toISOString(), keys: {} };
   let cursor;
   do {
     const l = await env.STATS_KV.list(cursor ? { cursor } : {});
@@ -2245,7 +2245,7 @@ async function sendBackup(env) {
   const fd = new FormData();
   fd.append("chat_id", chat);
   fd.append("caption", "💾 بکاپ روزانه " + SITE.name + "\n" + Object.keys(b.keys).length + " کلید · " + Math.round(body.length / 1024) + " KB\nبرای بازگردانی: تنظیمات ← بازگردانی بکاپ");
-  fd.append("document", new Blob([body], { type: "application/json" }), "pelak-backup-" + b.at.slice(0, 10) + ".json");
+  fd.append("document", new Blob([body], { type: "application/json" }), "aslicode-backup-" + b.at.slice(0, 10) + ".json");
   try {
     const r = await fetch("https://api.telegram.org/bot" + token + "/sendDocument", { method: "POST", body: fd, signal: AbortSignal.timeout(2e4) });
     return await r.json();
@@ -2278,7 +2278,7 @@ async function restoreFromDocument(env, doc) {
   } catch (e) {
     return { err: "این فایل JSON معتبر نیست." };
   }
-  if (!b || b.app !== "pelak" || !b.keys) return { err: "این فایل بکاپ این سایت نیست." };
+  if (!b || b.app !== "aslicode" || !b.keys) return { err: "این فایل بکاپ این سایت نیست." };
   await env.STATS_KV.put("tg:restore", JSON.stringify(b), { expirationTtl: 3600 });
   return { b };
 }
@@ -3002,18 +3002,18 @@ async function handleAdminGuestbookPage(request, env) {
   const top1 = dStats.top[1] || { name: "", amount: 0 };
   const top2 = dStats.top[2] || { name: "", amount: 0 };
   const html = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Admin Dashboard</title><style>
-    body{background:#07090d;color:#f2f4f7;font:15px system-ui;padding:24px;max-width:900px;margin:0 auto}
-    table{width:100%;border-collapse:collapse;background:rgba(255,255,255,.04)}
-    th,td{padding:10px;border:1px solid rgba(255,255,255,.1);text-align:left}
-    button{background:#ff5f57;color:#fff;border:0;padding:6px 12px;cursor:pointer;border-radius:4px}
-    .btn-green{background:#10b981;}
-    .card{background:rgba(255,255,255,.03); padding:20px; border:1px solid rgba(255,255,255,.08); border-radius:12px; margin-bottom:30px;}
+    body{background:#f4faf6;color:#1f322b;font:15px system-ui;padding:24px;max-width:900px;margin:0 auto}
+    table{width:100%;border-collapse:collapse;background:#ffffff}
+    th,td{padding:10px;border:1px solid rgba(31,94,70,.14);text-align:left}
+    button{background:#a5e6c8;color:#123b2c;font-weight:600;border:0;padding:6px 12px;cursor:pointer;border-radius:6px}
+    .btn-green{background:#4fbf92;color:#123b2c;}
+    .card{background:#ffffff; padding:20px; border:1px solid rgba(31,94,70,.12); border-radius:14px; margin-bottom:30px;}
     .form-group{margin-bottom:15px; display:flex; gap:10px; align-items:center;}
-    .form-group label{min-width:120px; color:#c9d1db;}
-    .form-group input{flex:1; padding:8px; background:rgba(0,0,0,.3); border:1px solid rgba(255,255,255,.2); color:#fff; border-radius:6px;}
+    .form-group label{min-width:120px; color:#4f6a5d;}
+    .form-group input{flex:1; padding:8px; background:#ffffff; border:1px solid rgba(31,94,70,.18); color:#1f322b; border-radius:6px;}
   </style></head><body>
     <h1>Admin Dashboard</h1>
-    <p><a href="/stats" style="color:#7fd1ff">Back to Stats</a></p>
+    <p><a href="/stats" style="color:#2f7f5f">Back to Stats</a></p>
 
     <div class="card">
       <h2>Donate Goal & Links</h2>
@@ -3083,8 +3083,8 @@ function handleManifest() {
     start_url: "/",
     scope: "/",
     display: "standalone",
-    background_color: "#07090d",
-    theme_color: "#07090d",
+    background_color: "#f4faf6",
+    theme_color: "#f4faf6",
     lang: DEFAULT_LANG,
     dir: DEFAULT_LANG === "fa" ? "rtl" : "ltr",
     icons: [{ src: "/logo.png", type: "image/png", sizes: "512x512", purpose: "any" }, { src: "/logo.png", type: "image/png", sizes: "512x512", purpose: "maskable" }]
@@ -3299,7 +3299,7 @@ async function fetchGitHub(env) {
   }
 }
 async function fetchGitHubApi(env) {
-  const headers = { "User-Agent": "pelak/1.0", "Accept": "application/vnd.github+json" };
+  const headers = { "User-Agent": "aslicode/1.0", "Accept": "application/vnd.github+json" };
   const ghToken = getEnv(env, "GITHUB_TOKEN");
   if (ghToken) headers["Authorization"] = "Bearer " + ghToken;
   let total = 0;
@@ -3534,11 +3534,11 @@ async function fetchTelegramPosts() {
 }
 function handleOverlay(request, url) {
   if (!DONATE_ON && !Object.keys(LINKS).length) return notFoundResponse("/overlay");
-  const NAMES = { telegram: ["تلگرام", "Telegram", "41,182,246"], youtube: ["یوتیوب", "YouTube", "255,68,68"], instagram: ["اینستاگرام", "Instagram", "236,72,153"], github: ["گیت‌هاب", "GitHub", "90,209,201"] };
+  const NAMES = { telegram: ["تلگرام", "Telegram", "63,158,120"], youtube: ["یوتیوب", "YouTube", "79,191,146"], instagram: ["اینستاگرام", "Instagram", "92,180,145"], github: ["گیت‌هاب", "GitHub", "58,157,120"] };
   const items = Object.keys(NAMES).filter((k) => LINKS[k]).map((k) => ({ k, fa: NAMES[k][0], en: NAMES[k][1], c: NAMES[k][2], h: handleOf(k) }));
-  for (const l of EXTRA_LINKS) items.push({ k: l.id, fa: tr(l.label, "fa"), en: tr(l.label, "en"), c: /^[\d, ]+$/.test(l.color || "") ? l.color : "139,92,246", h: handleOf(l.id) });
-  if (DONATE_URL) items.push({ k: "donate", fa: tr(DONATE.button.label, "fa"), en: tr(DONATE.button.label, "en"), c: "250,190,88", h: shortUrl(DONATE_URL) });
-  if (CRYPTO_URL) items.push({ k: "crypto", fa: tr(DONATE.crypto.label, "fa"), en: tr(DONATE.crypto.label, "en"), c: "59,130,246", h: shortUrl(CRYPTO_URL) });
+  for (const l of EXTRA_LINKS) items.push({ k: l.id, fa: tr(l.label, "fa"), en: tr(l.label, "en"), c: /^[\d, ]+$/.test(l.color || "") ? l.color : "79,191,146", h: handleOf(l.id) });
+  if (DONATE_URL) items.push({ k: "donate", fa: tr(DONATE.button.label, "fa"), en: tr(DONATE.button.label, "en"), c: "79,191,146", h: shortUrl(DONATE_URL) });
+  if (CRYPTO_URL) items.push({ k: "crypto", fa: tr(DONATE.crypto.label, "fa"), en: tr(DONATE.crypto.label, "en"), c: "79,191,146", h: shortUrl(CRYPTO_URL) });
   const qrs = {};
   for (const it of items) {
     try {
