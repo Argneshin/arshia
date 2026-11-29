@@ -3630,7 +3630,17 @@ function renderProsePage(slug, base, lang) {
   const title = tr(page.title, lang);
   const desc = tr(page.desc, lang);
   const url = pageUrlFor(base, slug, lang);
-  let body = tr(page.body, lang).map((t) => "<p>" + escHtml(t) + "</p>").join("\n");
+  // On the contact page the channel names should be clickable, not just written out.
+  const para = (t) => {
+    let h = escHtml(t);
+    if (slug === "contact") {
+      h = h.replace(/(instagram\.com\/[A-Za-z0-9_.]+)/g, '<a href="https://www.$1" rel="noopener">$1</a>')
+        .replace(/(github\.com\/[A-Za-z0-9_.-]+)/g, '<a href="https://$1" rel="noopener">$1</a>');
+      if (LINKS.telegram) h = h.replace(/^(تلگرام|Telegram)/, (m) => '<a href="' + escHtml(LINKS.telegram) + '" rel="noopener">' + m + "</a>");
+    }
+    return "<p>" + h + "</p>";
+  };
+  let body = tr(page.body, lang).map(para).join("\n");
   if (slug === "about") body = atAGlanceHtml(lang) + "\n" + body;
   if (slug === "contact" && SEO_EMAIL) {
     body = "<p>" + (lang === "fa" ? "ایمیل: " : "Email: ") + '<a href="mailto:' + escHtml(SEO_EMAIL) + '">' + escHtml(SEO_EMAIL) + "</a> — " + escHtml(tr(T.emailNote, lang)) + "</p>" + body;
