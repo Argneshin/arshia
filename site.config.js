@@ -11,15 +11,15 @@ export default {
   name: "AsliCode", //      big title, browser tab, share preview
   shortName: "AsliCode", //  name under the icon when installed on a phone
   tagline: {
-    fa: "اینجا همه‌ی لینک‌ها، ویدیوها و پروژه‌های من یک‌جا جمع شده",
-    en: "All my links, videos and projects in one place"
+    fa: "اینجا همهٔ لینک‌ها و پروژه‌های من یک‌جا جمع شده",
+    en: "All my links and projects in one place"
   },
   description: {
-    fa: "لینک‌ها، ویدیوها و پروژه‌های من",
-    en: "My links, videos and projects"
+    fa: "لینک‌ها و پروژه‌های من",
+    en: "My links and projects"
   },
   signature: "built with love and caffeine", // small line at the bottom of the side bar
-  cardSubtitle: "LINKS · VIDEOS · CODE", //     line on the visitor card image
+  cardSubtitle: "LINKS · CODE", //     line on the visitor card image
   showCredit: true, //            small "made with AsliCode" link; false removes it
 
   // ── Search engines (SEO) and AI answer engines (GEO) ──
@@ -29,26 +29,26 @@ export default {
   seo: {
     siteUrl: "https://arshia.rrast.ir", // the real address; previews still point here
     fullName: { fa: "عرشیا محبی", en: "Arshia Mohebi" },
-    jobTitle: { fa: "برنامه‌نویس Go و سازندهٔ محتوا", en: "Go developer and content creator" },
+    jobTitle: { fa: "برنامه‌نویس Go", en: "Go developer" },
     title: {
-      fa: "عرشیا محبی (AsliCode) | لینک‌ها، پروژه‌های کد و ویدیوها",
-      en: "Arshia Mohebi (AsliCode) | Links, code projects and videos"
+      fa: "عرشیا محبی (AsliCode) | لینک‌ها و پروژه‌های کد",
+      en: "Arshia Mohebi (AsliCode) | Links and code projects"
     },
     description: {
-      fa: "صفحهٔ رسمی عرشیا محبی — AsliCode در تیم Argneshin؛ برنامه‌نویس Go روی Ubuntu، لینک‌ها، پروژه‌های کد، ویدیوها و راه‌های حمایت در یک جا.",
-      en: "The official page of Arshia Mohebi — AsliCode in the Argneshin team, Go developer on Ubuntu. Every link, code project, video and way to support, in one place."
+      fa: "عرشیا محبی — AsliCode در تیم Argneshin؛ برنامه‌نویس Go روی Ubuntu، لینک‌ها و پروژه‌های کد در یک جا.",
+      en: "Arshia Mohebi — AsliCode in the Argneshin team, Go developer on Ubuntu. Links and code projects in one place."
     },
     // Every spelling people use for you. Goes into schema.org alternateName,
     // the keyword list, and the visible "about" text below.
     names: ["عرشیا", "محبی", "عرشیا محبی", "اصلی", "اصلی کد", "ارگنشین", "ارگ نشین", "ارگ", "Arshia", "Mohebi", "Arshia Mohebi", "Asli", "Code", "AsliCode", "Asli Code", "Argneshin", "Arg"],
-    keywords: ["عرشیا محبی", "عرشیا", "محبی", "اصلی کد", "اصلی", "کد", "ارگنشین", "ارگ نشین", "ارگ", "لینکدونی", "برنامه‌نویس ایرانی", "لینوکس", "کلادفلر", "AsliCode", "Arshia Mohebi", "Arshia", "Mohebi", "Asli", "Code", "Argneshin", "Arg", "link in bio", "developer"],
+    keywords: ["عرشیا محبی", "عرشیا", "محبی", "اصلی کد", "اصلی", "کد", "ارگنشین", "ارگ نشین", "ارگ", "لینکدونی", "برنامه‌نویس ایرانی", "لینوکس", "کلادفلر", "تیم ارگنشین", "تیم Argneshin", "گو", "اوبونتو", "Go", "Golang", "Ubuntu", "Argneshin team", "AsliCode", "Arshia Mohebi", "Arshia", "Mohebi", "Asli", "Code", "Argneshin", "Arg", "link in bio", "developer"],
     sameAs: ["https://github.com/Argneshin", "https://t.me/isAsli", "https://instagram.com/BatVoid"],
     knowsAbout: ["Go", "Linux", "Ubuntu", "Cloudflare Workers", "HTML", "CSS", "JavaScript", "Web development", "Command line tools", "Link in bio pages"],
     // The paragraph on the page (also used by /llms.txt). Keep it factual:
     // answer engines quote these lines, so no claims you cannot back up.
     about: {
-      fa: "من عرشیا محبی هستم؛ با نام کاری AsliCode و در تیم Argneshin فعالیت می‌کنم. زبان کاری اصلی‌ام Go (بک‌اند) است و برای فرانت از HTML، CSS و JavaScript در حد نیاز استفاده می‌کنم. بیشتر روی پروژه‌های کاربردی و سرورهای Ubuntu کار می‌کنم. این‌جا صفحهٔ رسمی من است: لینک‌ها، پروژه‌های کد، ویدیوها و کانال‌هایم یک‌جا جمع شده‌اند و هر چیزی که می‌سازم را همین‌جا و در گیت‌هاب می‌گذارم.",
-      en: "I'm Arshia Mohebi — known as AsliCode, working in the Argneshin team. My primary language is Go (backend), and I use HTML, CSS and JavaScript for frontend as needed. I mostly work on practical projects and Ubuntu servers. This is my official page: every link, code project, video and channel in one place, and everything I build ends up here and on GitHub."
+      fa: "من عرشیا محبی هستم؛ با نام کاری AsliCode و در تیم Argneshin فعالیت می‌کنم. زبان کاری اصلی‌ام Go (بک‌اند) است و برای فرانت از JavaScript در حد نیاز استفاده می‌کنم. بیشتر روی پروژه‌های کاربردی و سرورهای Ubuntu کار می‌کنم.",
+      en: "I'm Arshia Mohebi — known as AsliCode, working in the Argneshin team. My primary language is Go (backend), and I use JavaScript for frontend as needed. I mostly work on practical projects and Ubuntu servers."
     }
   },
 
