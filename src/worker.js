@@ -191,7 +191,6 @@ var worker_default = {
     if (path === "/mcp/server-card" || path === "/.well-known/mcp/server-card.json") return handleMcpServerCard(url);
     if (path === "/.well-known/mcp.json") return handleMcpDiscovery(url);
     if (path === "/ask") return handleAsk(request, url);
-    if (path === "/.well-known/api-catalog") return handleApiCatalog(url);
     if (path === "/.well-known/ard.json") return handleArd(url);
     if (path === "/.well-known/ai-catalog.json") return handleAiCatalog(url);
     if (path === "/.well-known/agent-skills/index.json") return handleSkillsIndex();
@@ -3822,23 +3821,6 @@ async function handleAsk(request, url) {
     headers: { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-store", "access-control-allow-origin": "*", vary: "accept" }
   });
 }
-// RFC 9727 API catalog: every machine interface of this site in one linkset.
-function handleApiCatalog(url) {
-  const base = seoBase(url);
-  const card = { href: base + "/mcp/server-card", type: "application/json", title: "AsliCode MCP server card" };
-  const doc = { href: base + "/llms.txt", type: "text/plain", title: "Site fact sheet for agents" };
-  const meta = { href: base + "/.well-known/ai-catalog.json", type: "application/ai-catalog+json", title: "AI Catalog of this domain" };
-  const catalog = {
-    linkset: [
-      { anchor: base + "/mcp", "service-desc": [card], "service-doc": [doc], "service-meta": [meta] },
-      { anchor: base + "/ask", "service-desc": [{ href: base + "/ask", type: "application/json", title: "NLWeb /ask endpoint (retrieval over this site)" }], "service-doc": [doc] },
-      { anchor: base + "/", "service-desc": [card], "service-doc": [doc], "service-meta": [meta] }
-    ]
-  };
-  return new Response(JSON.stringify(catalog, null, 2), {
-    headers: { "content-type": 'application/linkset+json;profile="https://www.rfc-editor.org/info/rfc9727"', "cache-control": "public, max-age=3600", "access-control-allow-origin": "*" }
-  });
-}
 // ── MCP: a stateless Streamable HTTP server over the same read-only facts ──
 // POST /mcp speaks JSON-RPC 2.0. Every tool answers from what the pages already
 // show; nothing here writes, and there is no session to keep.
@@ -4140,6 +4122,8 @@ function handleMcpServerCard(url) {
     instructions: MCP_INSTRUCTIONS,
     tools: MCP_TOOLS.map((t) => ({ name: t.name, description: t.description })),
     resources: mcpResources(base).map((r) => ({ uri: r.uri, name: r.name, title: r.title, mimeType: r.mimeType })),
+    iconUrl: base + "/logo.png",
+    icons: [{ src: base + "/logo.png", mimeType: "image/png", sizes: ["512x512"] }],
     homepage: base + "/",
     repository: SEO_REPO || undefined
   };

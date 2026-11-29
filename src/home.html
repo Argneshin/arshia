@@ -358,8 +358,8 @@
     </div>
     <div class="gb-body" id="gbList"></div>
     <form class="gb-footer" id="gbForm">
-      <input type="text" id="gbName" class="gb-input" placeholder="Your Name" required maxlength="30" />
-      <textarea id="gbText" class="gb-input" placeholder="Leave a message..." required maxlength="300" rows="3" style="resize:none"></textarea>
+      <input type="text" id="gbName" class="gb-input" placeholder="Your Name" aria-label="Your name" required maxlength="30" />
+      <textarea id="gbText" class="gb-input" placeholder="Leave a message..." aria-label="Your message" required maxlength="300" rows="3" style="resize:none"></textarea>
       <button type="submit" class="gb-btn" data-i18n="gbSubmit">Send Message</button>
     </form>
   </dialog>
@@ -371,7 +371,7 @@
       <div class="sn-over" id="snOver" hidden>
         <h4 id="snOverTitle"></h4>
         <p id="snOverMsg"></p>
-        <input id="snName" type="text" maxlength="16" autocomplete="off" spellcheck="false" />
+        <input id="snName" type="text" maxlength="16" autocomplete="off" spellcheck="false" aria-label="Your name on the leaderboard" />
         <div class="sn-row">
           <button type="button" class="act" id="snSubmit"><span data-i18n="snakeSubmit">Submit score</span></button>
           <button type="button" class="act" id="snAgain"><span data-i18n="snakeAgain">Play again</span></button>
