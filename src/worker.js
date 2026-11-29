@@ -3803,9 +3803,19 @@ function readingTime(text, lang) {
 }
 // Minimal markdown for post bodies: headings, lists, paragraphs, links, bold, code.
 // Everything is escaped first, so a post body can never inject markup.
+// A post body is laid out in the direction of its own first letter: a Persian
+// post stays RTL on the English page and an English post stays LTR on the
+// Persian one. The blocks inside still use dir="auto" for mixed content, but a
+// dir="auto" container would be resolved as Latin because its children set
+// their own direction.
+function textDir(text) {
+  const m = String(text || "").match(/[A-Za-z\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/);
+  if (!m) return "ltr";
+  return /[A-Za-z]/.test(m[0]) ? "ltr" : "rtl";
+}
 function miniMd(text) {
   const inline = (s) => escHtml(s)
-    .replace(/\[([^\]]{1,120})\]\((https?:\/\/[^\s)]{1,300})\)/g, '<a href="$2" rel="noopener">$1</a>')
+    .replace(/\[([^\]]{1,120})\]\(((?:https?:\/\/|\/|#)[^\s)]{0,300})\)/g, '<a href="$2" rel="noopener">$1</a>')
     .replace(/\*\*([^*\n]{1,120})\*\*/g, "<strong>$1</strong>")
     .replace(/`([^`\n]{1,120})`/g, "<code>$1</code>");
   const lines = String(text || "").replace(/\r\n?/g, "\n").split("\n");
@@ -3843,7 +3853,7 @@ function miniMd(text) {
         out.push("<ul>");
         list = true;
       }
-      out.push('<li dir="auto">' + inline(m[1]) + "</li>");
+      out.push("<li>" + inline(m[1]) + "</li>");
       continue;
     }
     if (list) {
@@ -4025,7 +4035,7 @@ async function handleBlogPost(request, url, env, slug) {
   const text = tr(post.body, lang) || tr(post.body, "en");
   const body = '<article class="post">' +
     '<p class="meta"><time datetime="' + escHtml(post.date) + '">' + escHtml(fmtDate(post.date, lang)) + "</time> · " + readingTime(text, lang) + " " + escHtml(tr(T.minRead, lang)) + "</p>" +
-    '<div class="post-body" dir="auto">' + miniMd(text) + "</div>" +
+    '<div class="post-body" dir="' + textDir(text) + '">' + miniMd(text) + "</div>" +
     '</article><p class="back"><a href="' + escHtml(pageUrlFor(base, "blog", lang)) + '">' + (lang === "fa" ? "→ " : "← " ) + escHtml(tr(T.back, lang)) + "</a></p>";
   const graph = [
     {
