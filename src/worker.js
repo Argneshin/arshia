@@ -15,6 +15,40 @@ var DONATE = SITE.donate || {};
 var DONATE_ON = !!DONATE.enabled;
 var DONATE_URL = DONATE_ON && DONATE.button ? DONATE.button.url || "" : "";
 var CRYPTO_URL = DONATE_ON && DONATE.crypto ? DONATE.crypto.url || "" : "";
+// ── Daramet (daramet.com): its public embed endpoint returns the donation totals ──
+// POST {rule:"embed", data:<user id>} to /backbone/embedBanner.php -> totalAmountCount, totalDonateCount.
+var DM = DONATE_ON && DONATE.daramet && DONATE.daramet.id ? DONATE.daramet : null;
+var DM_ON = !!DM;
+var DM_API = "https://daramet.com/backbone/embedBanner.php";
+var DM_USER = DM ? String(DM.username || "") : "";
+var DM_LINK = DM_ON ? "https://daramet.com/" + encodeURIComponent(DM_USER) : "";
+async function darametStats() {
+  if (!DM_ON) return null;
+  return memo("daramet", 12e4, async () => {
+    try {
+      const res = await fetch(DM_API, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ rule: "embed", data: String(DM.id) }),
+        signal: AbortSignal.timeout(8e3)
+      });
+      if (!res.ok) return null;
+      const d = await res.json();
+      const num = (v) => parseInt(String(v == null ? 0 : v).replace(/[^\d-]/g, ""), 10) || 0;
+      const user = String(d.username || DM_USER || "");
+      return {
+        username: user,
+        displayname: String(d.displayname || user || "Daramet"),
+        avatar: /^https:\/\//.test(String(d.avatar || "")) ? String(d.avatar) : "",
+        total: num(d.totalAmountCount),
+        count: num(d.totalDonateCount),
+        link: "https://daramet.com/" + encodeURIComponent(user)
+      };
+    } catch (e) {
+      return null;
+    }
+  });
+}
 var EXTRA_LINKS = (SITE.links || []).filter((l) => l && /^(https?:|mailto:|tel:|tg:)/i.test(l.url || "") && /^[a-z0-9-]{1,30}$/.test(l.id || ""));
 var LANGS = (SITE.languages || ["fa", "en"]).filter((l) => l === "fa" || l === "en");
 if (!LANGS.length) LANGS = ["fa", "en"];
@@ -34,6 +68,44 @@ if (CRYPTO_URL) LINKS.crypto = CRYPTO_URL;
 for (const l of EXTRA_LINKS) LINKS[l.id] = l.url;
 var ALIASES = { tg: "telegram", yt: "youtube", ig: "instagram", insta: "instagram", gh: "github", support: "donate", coffee: "donate", usdt: "crypto", nowpayments: "crypto" };
 for (const l of EXTRA_LINKS) delete ALIASES[l.id];
+// ── SEO / GEO: canonical address, titles, keywords, structured data, /llms.txt ──
+var SEO = SITE.seo || {};
+var SEO_SITE = /^https?:\/\/[^\s]+$/i.test(String(SEO.siteUrl || "").trim()) ? String(SEO.siteUrl).trim().replace(/\/+$/, "") : "";
+var SEO_NAMES = (Array.isArray(SEO.names) ? SEO.names : []).filter((x) => typeof x === "string" && x.trim()).map((x) => x.trim());
+var SEO_KEYWORDS = (Array.isArray(SEO.keywords) ? SEO.keywords : []).filter((x) => typeof x === "string" && x.trim()).map((x) => x.trim());
+var SEO_KNOWS = (Array.isArray(SEO.knowsAbout) ? SEO.knowsAbout : []).filter((x) => typeof x === "string" && x.trim()).map((x) => x.trim());
+var SEO_EXTRA_SAME = (Array.isArray(SEO.sameAs) ? SEO.sameAs : []).filter((u) => /^https:\/\/[^\s]+$/i.test(String(u || "")));
+// The address this page claims to live at, whatever host it was opened on.
+function seoBase(url) {
+  return SEO_SITE || url.origin;
+}
+function seoTitle(lang) {
+  return tr(SEO.title, lang) || SITE.name;
+}
+function seoDesc(lang) {
+  return tr(SEO.description, lang) || tr(SITE.description, lang);
+}
+function seoLangTag(lang) {
+  return lang === "fa" ? "fa-IR" : lang === "en" ? "en" : lang;
+}
+// Identity profiles only (not the page's own links): this is what ties the person
+// node to the same person on other sites.
+function seoSameAs() {
+  const profiles = [];
+  if (TELEGRAM_CHANNEL) profiles.push("https://t.me/" + TELEGRAM_CHANNEL);
+  if (YOUTUBE_HANDLE) profiles.push("https://youtube.com/@" + YOUTUBE_HANDLE);
+  if (SOCIAL.instagram) profiles.push("https://www.instagram.com/" + SOCIAL.instagram);
+  if (GITHUB_USER) profiles.push("https://github.com/" + GITHUB_USER);
+  const list = SEO_EXTRA_SAME.concat(profiles);
+  const seen = [];
+  return list.filter((u) => {
+    if (!/^https:\/\/[^\s]+$/i.test(u)) return false;
+    const key = String(u).toLowerCase().replace(/^https:\/\/(www\.)?/, "").replace(/\/+$/, "");
+    if (seen.indexOf(key) !== -1) return false;
+    seen.push(key);
+    return true;
+  });
+}
 var UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36";
 var worker_default = {
   async scheduled(event, env, ctx) {
@@ -79,6 +151,7 @@ var worker_default = {
     if (path === "/robots.txt") return handleRobots(url);
     if (path === "/.well-known/security.txt" || path === "/security.txt") return handleSecurityTxt(url);
     if (path === "/sitemap.xml") return handleSitemap(url);
+    if (path === "/llms.txt") return handleLlms(url);
     if (path === "/fonts.css") return handleFontsCss();
     if (path.startsWith("/f/")) return handleFontFile(path.slice(3));
     const shortName = path.slice(1).toLowerCase();
@@ -100,7 +173,7 @@ var worker_default = {
         qr = qrSvg(url.origin + "/");
       } catch (e) {
       }
-      page = renderHome(url.origin, lang, qr);
+      page = renderHome(seoBase(url), lang, qr);
       if (pageCache.size > 6) pageCache.clear();
       pageCache.set(pkey, page);
     }
@@ -146,7 +219,7 @@ function extraLinksHtml(lang) {
 function offParts() {
   const sec = SITE.sections || {};
   const off = Object.keys(sec).filter((k) => sec[k] === false && /^\w+$/.test(k));
-  const need = { videos: YOUTUBE_HANDLE, posts: TELEGRAM_CHANNEL, project: GITHUB_FEATURED, donate: DONATE_ON, donateButton: DONATE_URL, cryptoButton: CRYPTO_URL, telegram: TELEGRAM_CHANNEL, youtube: YOUTUBE_HANDLE, instagram: SOCIAL.instagram, github: GITHUB_USER, lang: LANGS.length > 1, credit: SITE.showCredit !== false };
+  const need = { videos: YOUTUBE_HANDLE, posts: TELEGRAM_CHANNEL, project: GITHUB_FEATURED, donate: DONATE_ON, daramet: DM_ON, donateButton: DONATE_URL, cryptoButton: CRYPTO_URL, telegram: TELEGRAM_CHANNEL, youtube: YOUTUBE_HANDLE, instagram: SOCIAL.instagram, github: GITHUB_USER, lang: LANGS.length > 1, credit: SITE.showCredit !== false };
   for (const k of Object.keys(need)) if (!need[k] && off.indexOf(k) === -1) off.push(k);
   return off;
 }
@@ -194,12 +267,73 @@ function clientSite() {
 }
 function renderHome(origin, lang, qr) {
   const tiles = ["telegram", "youtube", "instagram", "github"].filter((k) => LINKS[k]);
+  // ── structured data: who this page is about, for Google and for AI answers ──
+  const personName = tr(SEO.fullName, lang) || SITE.name;
+  const names = SEO_NAMES.length ? SEO_NAMES : [SITE.name];
+  const sameAs = seoSameAs();
+  const pageUrl = origin + (lang === DEFAULT_LANG ? "/" : "/?lang=" + lang);
+  const logoId = origin + "/#logo";
+  const person = {
+    "@type": "Person",
+    "@id": origin + "/#person",
+    name: personName,
+    alternateName: names,
+    url: origin + "/",
+    mainEntityOfPage: { "@id": origin + "/#page" },
+    image: { "@id": logoId },
+    description: seoDesc(lang)
+  };
+  if (tr(SEO.jobTitle, lang)) person.jobTitle = tr(SEO.jobTitle, lang);
+  if (sameAs.length) person.sameAs = sameAs;
+  if (SEO_KNOWS.length) person.knowsAbout = SEO_KNOWS;
   const jsonLd = { "@context": "https://schema.org", "@graph": [
-    { "@type": "WebSite", "@id": origin + "/#site", url: origin + "/", name: SITE.name, inLanguage: LANGS },
-    { "@type": "Organization", "@id": origin + "/#org", name: SITE.name, url: origin + "/", logo: origin + "/logo.png", sameAs: ["telegram", "youtube", "instagram", "github"].filter((k) => LINKS[k]).map((k) => LINKS[k]) }
+    {
+      "@type": "WebSite",
+      "@id": origin + "/#site",
+      url: origin + "/",
+      name: SITE.name,
+      alternateName: names,
+      description: seoDesc(lang),
+      inLanguage: LANGS.map(seoLangTag),
+      publisher: { "@id": origin + "/#person" }
+    },
+    {
+      "@type": "ProfilePage",
+      "@id": origin + "/#page",
+      url: pageUrl,
+      name: seoTitle(lang),
+      description: seoDesc(lang),
+      inLanguage: seoLangTag(lang),
+      isPartOf: { "@id": origin + "/#site" },
+      about: { "@id": origin + "/#person" },
+      mainEntity: { "@id": origin + "/#person" },
+      primaryImageOfPage: { "@type": "ImageObject", "@id": logoId, url: origin + "/logo.png", width: 512, height: 512, caption: personName }
+    },
+    person,
+    {
+      "@type": "Organization",
+      "@id": origin + "/#brand",
+      name: SITE.name,
+      alternateName: names,
+      url: origin + "/",
+      logo: { "@id": logoId },
+      founder: { "@id": origin + "/#person" },
+      sameAs
+    }
   ] };
+  const aboutTitle = lang === "fa" ? "دربارهٔ " + personName : "About " + personName;
+  const aboutHtml = ["fa", "en"].filter((l) => LANGS.indexOf(l) !== -1).map((l) => '<div class="about-' + l + '" lang="' + seoLangTag(l) + '" dir="' + (l === "fa" ? "rtl" : "ltr") + '"><h2>' + escHtml(l === "fa" ? "دربارهٔ " + (tr(SEO.fullName, "fa") || SITE.name) : "About " + (tr(SEO.fullName, "en") || SITE.name)) + "</h2><p>" + escHtml(tr(SEO.about, l)) + "</p></div>").join("");
   return fill(HTML, {
     origin,
+    title: escHtml(seoTitle(lang)),
+    author: escHtml(personName),
+    seoDesc: escHtml(seoDesc(lang)),
+    keywords: escHtml(SEO_KEYWORDS.join(", ")),
+    bclang: seoLangTag(lang),
+    ogLocale: lang === "fa" ? "fa_IR" : "en_US",
+    ogLocaleAlt: lang === "fa" ? "en_US" : "fa_IR",
+    pageUrl: escHtml(pageUrl),
+    aboutHtml,
     lang,
     dir: lang === "fa" ? "rtl" : "ltr",
     langs: scriptJson(LANGS),
@@ -215,6 +349,9 @@ function renderHome(origin, lang, qr) {
     github: escHtml(GITHUB_USER),
     instagramChip: copyChip("@" + (SOCIAL.instagram || "")),
     donateTitle: escHtml(tr(DONATE.title, lang)),
+    darametLink: escHtml(DM_LINK),
+    darametName: escHtml(DM_USER || "Daramet"),
+    darametHidden: DM_ON ? "" : " hidden",
     goalName: escHtml(tr(DONATE.goalName, lang) || tr(DONATE.title, lang)),
     currency: escHtml(tr(DONATE.currency, lang)),
     donateButton: escHtml(DONATE.button ? tr(DONATE.button.label, lang) : ""),
@@ -938,7 +1075,7 @@ function renderStatsHtml(total, days) {
     ).join("");
   };
   const breakdown = "<h2>Traffic sources</h2><table><thead><tr><th></th><th>Total</th><th>30 days</th></tr></thead><tbody>" + topRows("s:", (n) => n) + "</tbody></table><h2>Countries</h2><table><thead><tr><th></th><th>Total</th><th>30 days</th></tr></thead><tbody>" + topRows("c:", countryLabel) + "</tbody></table>";
-  return '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>' + escHtml(SITE.name) + ' · stats</title><style>body{margin:0;background:#f4faf6;color:#1f322b;font:15px/1.6 system-ui,sans-serif;padding:24px}main{max-width:640px;margin:0 auto}h1{font-size:1.3rem;margin:0 0 4px}p{color:#6d877b;margin:0 0 20px;font-size:.85rem}table{width:100%;border-collapse:collapse;background:#ffffff;border:1px solid rgba(31,94,70,.14);border-radius:14px;overflow:hidden}th,td{padding:10px 14px;text-align:right;border-bottom:1px solid rgba(31,94,70,.1)}th:first-child,td:first-child{text-align:left}th{color:#6d877b;font-weight:500;font-size:.8rem}tr:last-child td{border-bottom:0}td:not(:first-child){font-variant-numeric:tabular-nums;font-weight:600}.chart{display:flex;gap:6px;align-items:flex-end;height:140px;margin:22px 0 6px;padding:14px;background:#ffffff;border:1px solid rgba(31,94,70,.14);border-radius:14px}.day{flex:1;height:100%;display:flex;align-items:flex-end;gap:2px;position:relative}.b{flex:1;border-radius:3px 3px 0 0;min-height:2px}.v{background:#4aa87f}.c{background:#3f9e78}.day span{position:absolute;bottom:-20px;left:50%;transform:translateX(-50%);font-size:.6rem;color:#6d877b}.legend{font-size:.8rem;color:#6d877b;margin-top:26px}.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin:0 6px 0 12px}h2{font-size:.95rem;margin:30px 0 10px;color:#4f6a5d}.empty{text-align:center!important;color:#6d877b;font-weight:400!important}td.bar{background:linear-gradient(90deg,rgba(122,196,160,.28) var(--p),transparent var(--p))}</style></head><body><main><h1>' + escHtml(SITE.name) + ' · stats</h1><p>Private. Counts are batched and approximate; bots are excluded. No IP addresses or cookies are stored, only aggregate counters.</p><table><thead><tr><th></th><th>Total</th><th>7 days</th><th>30 days</th></tr></thead><tbody>' + rows + '</tbody></table><div class="chart">' + bars + '</div><div class="legend"><i style="background:#4aa87f"></i>Page views<i style="background:#3f9e78"></i>Link clicks (last 14 days)</div>' + breakdown + "</main></body></html>";
+  return '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>' + escHtml(SITE.name) + ' · stats</title><style>body{margin:0;background:#f4faf6;color:#1f322b;font:15px/1.6 system-ui,sans-serif;padding:24px}main{max-width:640px;margin:0 auto}h1{font-size:1.3rem;margin:0 0 4px}p{color:#4f6a5d;margin:0 0 20px;font-size:.85rem}table{width:100%;border-collapse:collapse;background:#ffffff;border:1px solid rgba(31,94,70,.14);border-radius:14px;overflow:hidden}th,td{padding:10px 14px;text-align:right;border-bottom:1px solid rgba(31,94,70,.1)}th:first-child,td:first-child{text-align:left}th{color:#4f6a5d;font-weight:500;font-size:.8rem}tr:last-child td{border-bottom:0}td:not(:first-child){font-variant-numeric:tabular-nums;font-weight:600}.chart{display:flex;gap:6px;align-items:flex-end;height:140px;margin:22px 0 6px;padding:14px;background:#ffffff;border:1px solid rgba(31,94,70,.14);border-radius:14px}.day{flex:1;height:100%;display:flex;align-items:flex-end;gap:2px;position:relative}.b{flex:1;border-radius:3px 3px 0 0;min-height:2px}.v{background:#4aa87f}.c{background:#3f9e78}.day span{position:absolute;bottom:-20px;left:50%;transform:translateX(-50%);font-size:.6rem;color:#4f6a5d}.legend{font-size:.8rem;color:#4f6a5d;margin-top:26px}.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin:0 6px 0 12px}h2{font-size:.95rem;margin:30px 0 10px;color:#4f6a5d}.empty{text-align:center!important;color:#4f6a5d;font-weight:400!important}td.bar{background:linear-gradient(90deg,rgba(122,196,160,.28) var(--p),transparent var(--p))}</style></head><body><main><h1>' + escHtml(SITE.name) + ' · stats</h1><p>Private. Counts are batched and approximate; bots are excluded. No IP addresses or cookies are stored, only aggregate counters.</p><table><thead><tr><th></th><th>Total</th><th>7 days</th><th>30 days</th></tr></thead><tbody>' + rows + '</tbody></table><div class="chart">' + bars + '</div><div class="legend"><i style="background:#4aa87f"></i>Page views<i style="background:#3f9e78"></i>Link clicks (last 14 days)</div>' + breakdown + "</main></body></html>";
 }
 async function handleStatsPage(request, env) {
   const headers = { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-robots-tag": "noindex" };
@@ -2711,6 +2848,7 @@ async function getDonate(env, ctx, debug, ttl) {
   let extraDon = null;
   const cfg = await loadCfg(env);
   await loadRate(env);
+  const dm = DM_ON ? await darametStats() : null;
   if (env && env.STATS_KV) {
     try {
       cryptoDon = await env.STATS_KV.get(CRYPTO_KEY, "json");
@@ -2865,7 +3003,7 @@ async function getDonate(env, ctx, debug, ttl) {
   const hallTop = hallFull.slice(0, 3);
   topList = topList.slice(0, 3);
   const base = lastGood || (manual.goal ? manual : Object.assign({}, manual, { goal: DONATE.goal || 0 }));
-  const currentVal = goalInfo ? goalInfo.current : base.current || 0;
+  const currentVal = goalInfo ? goalInfo.current : dm ? dm.total : base.current || 0;
   const goalVal = goalInfo && goalInfo.goal > 0 ? goalInfo.goal : base.goal || 0;
   const pctVal = goalInfo && typeof goalInfo.percent === "number" ? goalInfo.percent : goalVal > 0 ? parseFloat((currentVal / goalVal * 100).toFixed(1)) : base.percent || 0;
   let lastAt = 0;
@@ -2883,6 +3021,8 @@ async function getDonate(env, ctx, debug, ttl) {
     top: hallTop.length ? hallTop : topList.length ? topList : base.top || [],
     last: lastSupporter || lastGood && lastGood.last || null,
     lastAt,
+    count: dm ? dm.count : 0,
+    dm: dm,
     link: DONATE_URL
   };
   if (env && env.STATS_KV && (goalInfo || topList.length || lastSupporter)) {
@@ -2897,7 +3037,8 @@ async function getDonate(env, ctx, debug, ttl) {
       }
     }
   }
-  const merged = mergeExtras(data, { crypto: cryptoDon, cryptoBase, extra: extraDon, extraBase: hall && hall.extraBase || 0, full: hallFull, hall });
+  // Daramet already reports the full raised amount, so crypto/manual extras do not stack on top of it.
+  const merged = dm && !goalInfo ? data : mergeExtras(data, { crypto: cryptoDon, cryptoBase, extra: extraDon, extraBase: hall && hall.extraBase || 0, full: hallFull, hall });
   donateMem = { data: merged, ts: now, meta: { reymit: { txs, txAmt, current: data.current, goal: data.goal, title: data.title, last: data.last, sig: goalInfo && goalInfo.goal > 0 ? String(goalInfo.title || "") + "|" + goalInfo.goal : "" }, reymitOn, fetchOk: !!(goalInfo || topList.length || lastSupporter), parts: { reymit: data.current, crypto: Math.max(0, (cryptoDon && cryptoDon.total || 0) - cryptoBase), extra: Math.max(0, (extraDon && extraDon.total || 0) - (hall && hall.extraBase || 0)) } } };
   return {
     reymitOn,
@@ -3061,7 +3202,13 @@ async function handleAdminGuestbookPage(request, env) {
   return new Response(html, { headers });
 }
 function handleRobots(url) {
-  const body = "User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /stats\nDisallow: /overlay\nDisallow: /go/\nDisallow: /thumb/\nDisallow: /f/\n\nSitemap: " + url.origin + "/sitemap.xml\n";
+  const base = seoBase(url);
+  const closed = "Disallow: /api/\nDisallow: /stats\nDisallow: /admin/\n";
+  const ai = ["GPTBot", "OAI-SearchBot", "ChatGPT-User", "PerplexityBot", "ClaudeBot", "Google-Extended", "Bingbot"];
+  const body = "User-agent: *\nAllow: /\n" + closed + "Disallow: /overlay\nDisallow: /go/\nDisallow: /thumb/\nDisallow: /f/\n\n" +
+    "# Answer engines and AI assistants may read the public page (GEO)\n" +
+    ai.map((u) => "User-agent: " + u + "\nAllow: /\n" + closed).join("\n") +
+    "\nSitemap: " + base + "/sitemap.xml\n";
   return new Response(body, { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "public, max-age=3600" } });
 }
 function handleSecurityTxt(url) {
@@ -3071,9 +3218,36 @@ function handleSecurityTxt(url) {
   return new Response(body, { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "public, max-age=3600" } });
 }
 function handleSitemap(url) {
+  const base = seoBase(url);
   const day = new Date().toISOString().slice(0, 10);
-  const body = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>' + url.origin + "/</loc><lastmod>" + day + "</lastmod><changefreq>daily</changefreq><priority>1.0</priority></url>\n</urlset>\n";
+  const pages = LANGS.map((l) => ({ l, href: base + (l === DEFAULT_LANG ? "/" : "/?lang=" + l) }));
+  const def = pages.filter((p) => p.l === DEFAULT_LANG)[0] || pages[0];
+  const alts = pages.map((p) => '    <xhtml:link rel="alternate" hreflang="' + escHtml(seoLangTag(p.l)) + '" href="' + escHtml(p.href) + '"/>').join("\n") +
+    '\n    <xhtml:link rel="alternate" hreflang="x-default" href="' + escHtml(def.href) + '"/>';
+  const rows = pages.map((p) => "  <url>\n    <loc>" + escHtml(p.href) + "</loc>\n" + alts + "\n    <lastmod>" + day + "</lastmod>\n    <changefreq>weekly</changefreq>\n    <priority>" + (p.l === DEFAULT_LANG ? "1.0" : "0.9") + "</priority>\n  </url>").join("\n");
+  const body = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n' + rows + "\n</urlset>\n";
   return new Response(body, { headers: { "content-type": "application/xml; charset=utf-8", "cache-control": "public, max-age=3600" } });
+}
+// /llms.txt — a short fact sheet for AI assistants and answer engines (llmstxt.org)
+function handleLlms(url) {
+  const base = seoBase(url);
+  const en = tr(SEO.fullName, "en") || SITE.name;
+  const fa = tr(SEO.fullName, "fa") || SITE.name;
+  const sameAs = seoSameAs();
+  let out = "# " + en + " (" + SITE.name + ")\n\n> " + (tr(SEO.description, "en") || tr(SITE.description, "en")) + "\n\n";
+  out += "Official page: " + base + "/\n\n## Facts\n\n";
+  out += "- Full name: " + en + " (" + fa + ")\n";
+  out += "- Also written as: " + (SEO_NAMES.join(", ") || SITE.name) + "\n";
+  if (tr(SEO.jobTitle, "en")) out += "- Role: " + tr(SEO.jobTitle, "en") + "\n";
+  out += "- Website: " + base + "/\n";
+  if (sameAs.length) out += "- Profiles: " + sameAs.join(", ") + "\n";
+  if (SEO_KNOWS.length) out += "- Works with: " + SEO_KNOWS.join(", ") + "\n";
+  out += "- Languages: " + LANGS.map((l) => l === "fa" ? "Persian (fa-IR)" : "English (en)").join(", ") + "\n";
+  if (tr(SEO.about, "en")) out += "\n## About\n\n" + tr(SEO.about, "en") + "\n";
+  out += "\n## Pages\n\n";
+  for (const p of LANGS) out += "- [" + (p === "fa" ? fa + " — Persian" : en + " — English") + "](" + base + (p === DEFAULT_LANG ? "/" : "/?lang=" + p) + ")\n";
+  out += "\n## Notes\n\n- One page, two languages: the default is Persian; `?lang=en` shows the English version.\n- The donation totals on the page are public and updated from daramet.com.\n";
+  return new Response(out, { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "public, max-age=3600" } });
 }
 function handleManifest() {
   const manifest = {

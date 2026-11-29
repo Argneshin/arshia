@@ -22,6 +22,36 @@ export default {
   cardSubtitle: "LINKS · VIDEOS · CODE", //     line on the visitor card image
   showCredit: true, //            small "made with AsliCode" link; false removes it
 
+  // ── Search engines (SEO) and AI answer engines (GEO) ──
+  // These fill <title>, the description, hreflang, structured data (schema.org),
+  // /robots.txt, /sitemap.xml and /llms.txt. Write the name the way people
+  // actually search for it — that is what decides whether you get found.
+  seo: {
+    siteUrl: "https://arshia.rrast.ir", // the real address; previews still point here
+    fullName: { fa: "عرشیا محبی", en: "Arshia Mohebi" },
+    jobTitle: { fa: "برنامه‌نویس و سازندهٔ محتوا", en: "Developer and content creator" },
+    title: {
+      fa: "عرشیا محبی (AsliCode) | لینک‌ها، پروژه‌های کد و ویدیوها",
+      en: "Arshia Mohebi (AsliCode) | Links, code projects and videos"
+    },
+    description: {
+      fa: "صفحهٔ رسمی عرشیا محبی — اصلی کد (AsliCode) و ارگنشین (Argneshin)؛ لینک‌ها، پروژه‌های کد، ویدیوها و راه‌های حمایت در یک جا.",
+      en: "The official page of Arshia Mohebi — AsliCode and Argneshin. Every link, code project, video and way to support, in one place."
+    },
+    // Every spelling people use for you. Goes into schema.org alternateName,
+    // the keyword list, and the visible "about" text below.
+    names: ["عرشیا", "محبی", "عرشیا محبی", "اصلی", "اصلی کد", "ارگنشین", "ارگ نشین", "ارگ", "Arshia", "Mohebi", "Arshia Mohebi", "Asli", "Code", "AsliCode", "Asli Code", "Argneshin", "Arg"],
+    keywords: ["عرشیا محبی", "عرشیا", "محبی", "اصلی کد", "اصلی", "کد", "ارگنشین", "ارگ نشین", "ارگ", "لینکدونی", "برنامه‌نویس ایرانی", "لینوکس", "کلادفلر", "AsliCode", "Arshia Mohebi", "Arshia", "Mohebi", "Asli", "Code", "Argneshin", "Arg", "link in bio", "developer"],
+    sameAs: ["https://github.com/Argneshin", "https://t.me/isAsli", "https://instagram.com/BatVoid"],
+    knowsAbout: ["Linux", "Cloudflare Workers", "JavaScript", "Python", "Web development", "Command line tools", "Link in bio pages"],
+    // The paragraph on the page (also used by /llms.txt). Keep it factual:
+    // answer engines quote these lines, so no claims you cannot back up.
+    about: {
+      fa: "من عرشیا محبی هستم؛ با نام اصلی کد (AsliCode) و نام کاربری ارگنشین (Argneshin) در گیت‌هاب شناخته می‌شوم. این‌جا صفحهٔ رسمی من است: لینک‌ها، پروژه‌های کد، ویدیوها و کانال‌هایم یک‌جا جمع شده‌اند. بیشتر روی لینوکس، ابزارهای آزاد و سرویس‌های کوچک و سریع روی کلادفلر کار می‌کنم و هر چیزی که می‌سازم را همین‌جا و در گیت‌هاب می‌گذارم.",
+      en: "I'm Arshia Mohebi — known online as AsliCode and as Argneshin on GitHub. This is my official page: every link, code project, video and channel of mine in one place. I mostly work with Linux, open tools and small fast services on Cloudflare, and everything I build ends up here and on GitHub."
+    }
+  },
+
   // ── Languages ──
   languages: ["fa", "en"], //     ["fa"] or ["en"] for a single language (hides the switch)
   defaultLang: "fa",
@@ -48,13 +78,16 @@ export default {
 
   // ── Donation card ──
   donate: {
-    enabled: false,
+    enabled: true,
     title: { fa: "حمایت از من", en: "Support me" },
     goalName: { fa: "تجهیزات جدید", en: "New gear" }, // Reymit's own goal name wins when connected
     goal: 10000000, //            goal amount
     currency: { fa: "تومان", en: "Toman" },
-    button: { label: { fa: "حمایت", en: "Donate" }, url: "https://example.com/donate" }, // url "" hides the button
-    crypto: { label: { fa: "کریپتو ⚡", en: "Crypto ⚡" }, url: "" }
+    button: { label: { fa: "حمایت", en: "Donate" }, url: "https://daramet.com/AsliCode" }, // url "" hides the button
+    crypto: { label: { fa: "کریپتو ⚡", en: "Crypto ⚡" }, url: "" },
+    // Daramet (daramet.com) page. Its public embed endpoint feeds the totals below:
+    // raised amount and number of donations are read from it, the goal stays as set above.
+    daramet: { id: "63448", username: "AsliCode" }
   },
 
   // ── Turn parts of the page on / off ──

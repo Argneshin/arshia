@@ -75,7 +75,7 @@
       views: 'بازدید', likes: 'لایک', comments: 'کامنت',
       members: 'عضو', subscribers: 'سابسکرایبر', stars: 'ستاره ★',
       guestbook: 'یادگاری', guestbookTitle: 'پیام‌های یادگاری', gbSubmit: 'ثبت پیام',
-      goalLabel: 'هدف:',
+      goalLabel: 'هدف:', dmSub: 'از طریق دارمت', dmCountUnit: 'حمایت',
       lastSupport: 'آخرین حمایت', newSupport: 'حمایت جدید رسید! 💚', beFirst: 'اولین حامی باش 💎', topDonor: 'حامی طلایی 👑',
       myCard: 'کارت من', achTitle: 'دستاوردها', achNew: 'دستاورد جدید', download: 'دانلود', share: 'اشتراک', cardMaking: 'در حال ساخت کارت…', cardErr: 'ساخت کارت ناموفق بود',
       mapTitle: 'بازدیدکننده‌ها از سراسر دنیا', mapCountries: 'کشور', mapVisits: 'بازدید', mapWeek: 'این هفته', mapYou: 'تو اینجایی',
@@ -90,7 +90,7 @@
       views: 'views', likes: 'likes', comments: 'comments',
       members: 'members', subscribers: 'subscribers', stars: 'stars ★',
       guestbook: 'Guestbook', guestbookTitle: 'Messages', gbSubmit: 'Send Message',
-      goalLabel: 'Goal:',
+      goalLabel: 'Goal:', dmSub: 'via Daramet', dmCountUnit: 'donations',
       lastSupport: 'Latest support', newSupport: 'New support just landed! 💚', beFirst: 'Be the first supporter 💎', topDonor: 'Top Supporter 👑',
       myCard: 'My card', achTitle: 'Achievements', achNew: 'New achievement', download: 'Download', share: 'Share', cardMaking: 'Making your card…', cardErr: 'Could not make the card',
       mapTitle: 'Visitors around the world', mapCountries: 'countries', mapVisits: 'visits', mapWeek: 'this week', mapYou: 'you are here',
@@ -393,9 +393,9 @@
   function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
   
   function loadGb() {
-    gbList.innerHTML = '<div style="text-align:center;color:gray">Loading...</div>';
+    gbList.innerHTML = '<div style="text-align:center;color:var(--muted)">Loading...</div>';
     fetch('/api/guestbook').then(function(r){return r.json()}).then(function(msgs){
-      gbList.innerHTML = msgs.length ? msgs.map(function(m){ return '<div class="gb-msg"><div class="gb-msg-name">' + esc(m.name) + '</div><div class="gb-msg-text">' + esc(m.text) + '</div></div>'}).join('') : '<div style="text-align:center;color:gray">No messages yet. Be the first!</div>';
+      gbList.innerHTML = msgs.length ? msgs.map(function(m){ return '<div class="gb-msg"><div class="gb-msg-name" dir="auto">' + esc(m.name) + '</div><div class="gb-msg-text" dir="auto">' + esc(m.text) + '</div></div>'}).join('') : '<div style="text-align:center;color:var(--muted)">No messages yet. Be the first!</div>';
     }).catch(function(){ gbList.innerHTML = 'Error loading messages.'; });
   }
   
@@ -543,8 +543,23 @@
       }
     }
 
+    var dm = donate && donate.dm;
+    var dmCard = document.getElementById('dm');
+    if (dmCard && dm){
+      dmCard.hidden = false;
+      if (dm.link) dmCard.href = dm.link;
+      var dmName = document.getElementById('dmName');
+      if (dmName && (dm.displayname || dm.username)) dmName.textContent = dm.displayname || dm.username;
+      var dmAv = document.getElementById('dmAv');
+      if (dmAv && dm.avatar){ dmAv.src = dm.avatar; dmAv.hidden = false; }
+      var dmTotal = document.getElementById('dmTotal');
+      if (dmTotal) countTo(dmTotal, dm.total || 0);
+      var dmCount = document.getElementById('dmCount');
+      if (dmCount) dmCount.textContent = fmtT(dm.count || 0);
+    }
+
     var waiting = document.getElementById('dwaiting');
-    var hasSupporters = (top.length > 0) || (donate && donate.last && donate.last.name);
+    var hasSupporters = (top.length > 0) || (donate && donate.last && donate.last.name) || Boolean(dm && dm.total > 0);
     donateExtras(goal, cur);
     if (waiting) {
       waiting.hidden = Boolean(hasSupporters);
@@ -1882,7 +1897,7 @@
     Object.keys(geo.week).forEach(function(k){ weekSum += geo.week[k]; });
     byId('wchips').innerHTML =
       '<span class="wchip"><b>' + fmt(geo.visits) + '</b> ' + I18N[lang].mapVisits + '</span>' +
-      '<span class="wchip"><b>' + keys.length + '</b> ' + I18N[lang].mapCountries + '</span>' +
+      '<span class="wchip"><b>' + keys.length + '</b> ' + (lang === 'en' ? (keys.length === 1 ? 'country' : 'countries') : I18N[lang].mapCountries) + '</span>' +
       '<span class="wchip"><b>' + fmt(weekSum) + '</b> ' + I18N[lang].mapWeek + '</span>';
     var html = '';
     for (i = 0; i < Math.min(6, keys.length); i++){
@@ -2044,7 +2059,7 @@
     document.body.appendChild(cv);
     var r = origin ? origin.getBoundingClientRect() : null, onScreen = r && r.bottom > 0 && r.top < H;
     var ox = onScreen ? r.left + r.width / 2 : W / 2, oy = onScreen ? Math.max(40, r.top + r.height * 0.3) : H * 0.3;
-    var COLS = ['#3f9e78', '#2f7f5f', '#5cbb8e', '#8fd0b4', '#d9b8cb', '#8fd9b5', '#cfe9dd'], bits = [], n = W < 700 ? 70 : 140, i;
+    var COLS = ['#3f9e78', '#2f7f5f', '#5cbb8e', '#8fd0b4', '#b8ecd4', '#8fd9b5', '#cfe9dd'], bits = [], n = W < 700 ? 70 : 140, i;
     for (i = 0; i < n; i++){
       var a = Math.random() * Math.PI * 2, v = 4 + Math.random() * 9;
       bits.push({ x: ox, y: oy, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 7, w: 5 + Math.random() * 6, h: 3 + Math.random() * 4, r: Math.random() * 6, vr: (Math.random() - 0.5) * 0.4, col: COLS[i % COLS.length] });
@@ -2274,7 +2289,7 @@
         c.save(); c.shadowColor = 'rgba(96,180,150,0.95)'; c.shadowBlur = 18;
         c.fillStyle = '#123b2c'; roundRect(c, x, y, sz, sz, cs * 0.24); c.fill(); c.restore();
       } else {
-        c.fillStyle = 'rgba(' + Math.round(90 - 40 * t) + ',' + Math.round(209 - 90 * t) + ',' + Math.round(201 + 40 * t) + ',' + (0.95 - 0.55 * t).toFixed(2) + ')';
+        c.fillStyle = 'rgba(' + Math.round(126 - 79 * t) + ',' + Math.round(207 - 80 * t) + ',' + Math.round(168 - 73 * t) + ',' + (0.95 - 0.55 * t).toFixed(2) + ')';
         roundRect(c, x, y, sz, sz, cs * 0.22); c.fill();
       }
     }

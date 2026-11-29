@@ -90,6 +90,7 @@ main{
 /* ── Header ── */
 .profile{
   display:flex; flex-direction:column; align-items:center; text-align:center;
+  max-width: 100%;
   margin-bottom: 2.1rem;
   animation: card-in .5s var(--ease) .02s backwards;
 }
@@ -125,7 +126,7 @@ h1{
 }
 .tagline{
   margin:0; color: var(--muted); font-size: .95rem; line-height: 1.85;
-  max-width: 320px;
+  max-width: min(320px, 100%);
 }
 .tagline.pending{ visibility: hidden; }
 .tagline .w{
@@ -371,6 +372,7 @@ h1{
 
 .video .vtitle{
   padding: 0 .25rem;
+  unicode-bidi: plaintext;
   font-size:1rem; font-weight:600; line-height:1.7;
   display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;
 }
@@ -440,7 +442,7 @@ h1{
   background: linear-gradient(135deg, rgba(var(--c),.16), rgba(var(--c),.05));
 }
 .post .ptext{
-  font-size:.9rem; line-height:1.75; word-break:break-word;
+  font-size:.9rem; line-height:1.75; word-break:break-word; unicode-bidi: plaintext;
   display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden;
 }
 .post .pinfo{ display:flex; align-items:center; gap:.9rem; font-size:.72rem; color: var(--muted); }
@@ -456,7 +458,7 @@ h1{
 }
 .project .pname svg{ width:20px; height:20px; color: rgb(var(--c)); flex-shrink:0; }
 .project .pdesc{
-  font-size:.88rem; line-height:1.7; color:#58715f;
+  font-size:.88rem; line-height:1.7; color:#58715f; unicode-bidi: plaintext;
   display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;
 }
 .project .pdesc[hidden]{ display:none; }
@@ -623,7 +625,7 @@ h1{
 .term-out .dim{ color: var(--muted); }
 .term-out .ok{ color:#2f7f5f; }
 .term-out .err{ color:#c05a63; }
-.term-out .hl{ color:#3f9e78; font-weight:600; }
+.term-out .hl{ color:#2f7f5f; font-weight:600; }
 .term-in{
   display:flex; align-items:center; gap:.55rem; padding: .7rem 1.05rem .85rem;
   border-top: 1px solid rgba(255,255,255,.08); font: 500 .86rem 'JetBrains Mono', monospace;
@@ -642,7 +644,7 @@ footer .sig{
   border: 1px dashed rgba(255,255,255,0.12);
   direction: ltr; display:inline-block;
 }
-footer .sig .rem{ color: rgba(69,126,100,0.95); }
+footer .sig .rem{ color: #3d6f58; }
 
 button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible,
 .tile:focus-visible, .video:focus-visible, .posts:focus-visible, .project:focus-visible, .lang button:focus-visible{
@@ -666,11 +668,12 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .gb-close{ background:none; border:none; color:var(--muted); cursor:pointer; padding:0; font-size:1.2rem; }
 .gb-body{ padding:20px; overflow-y:auto; height: 350px; display:flex; flex-direction:column; gap:12px; }
 .gb-msg{ background:rgba(255,255,255,.03); padding:12px 14px; border-radius:8px; border:1px solid rgba(255,255,255,.05); }
-.gb-msg-name{ font-weight:bold; color:#2f7f5f; font-size:.9rem; margin-bottom:4px; }
-.gb-msg-text{ font-size:.95rem; line-height:1.4; word-break:break-word; }
+.gb-msg-name{ font-weight:bold; color:#2f7f5f; font-size:.9rem; margin-bottom:4px; unicode-bidi: plaintext; }
+.gb-msg-text{ font-size:.95rem; line-height:1.4; word-break:break-word; unicode-bidi: plaintext; }
 .gb-footer{ padding:15px 20px; border-top: 1px solid rgba(255,255,255,.08); display:flex; flex-direction:column; gap:10px; }
 .gb-input{ background:rgba(255,255,255,.05); border:1px solid rgba(255,255,255,.1); border-radius:6px; padding:10px; color: var(--text); font:inherit; width:100%; outline:none; }
 .gb-input:focus{ border-color:rgba(126,201,166,.5); }
+.gb-input::placeholder{ color: var(--muted); opacity: 1; }
 
 
 .gb-btn{ background:linear-gradient(135deg, rgba(126,201,166,.6), rgba(150,214,186,.6)); border:none; color: var(--text); padding:10px; border-radius:6px; cursor:pointer; font-weight:bold; width:100%; }
@@ -1074,6 +1077,11 @@ html.booting main, html.booting main *, html.booting main *::before, html.bootin
 }
 @keyframes gpulse{ 0%{ box-shadow: 0 0 0 0 rgba(79,191,146,.45); } 70%,100%{ box-shadow: 0 0 0 7px rgba(79,191,146,0); } }
 .greet .gt{ min-width: 0; font-size: .82rem; line-height: 1.7; color: #4f6a5d; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 420px){
+  .greet{ max-width: 100%; align-items: flex-start; }
+  .greet .gdot{ margin-top: .55em; }
+  .greet .gt{ white-space: normal; overflow: visible; }
+}
 @media (prefers-reduced-motion: reduce){ .greet .gdot{ animation: none; } }
 .side footer{ width: 100%; max-width: 340px; }
 .actions{
@@ -1238,9 +1246,9 @@ footer .sig{ display: block; width: 100%; max-width: 340px; margin-inline: auto;
   background: rgba(31,94,70,.45); border:1px solid rgba(var(--c),.3); font: 600 .92rem 'JetBrains Mono', monospace; color:#35564a;
 }
 .tip-cmd .pr{ color:#266a4f; user-select:none; flex-shrink:0; }
-.tip-cmd code{ flex:1; white-space:pre; font:inherit; }
+.tip-cmd code{ flex:1; white-space:pre; font:inherit; unicode-bidi: plaintext; }
 .tip-cmd .act{ flex-shrink:0; }
-.tip-desc{ font-size:.88rem; line-height:1.85; color:#58715f; }
+.tip-desc{ font-size:.88rem; line-height:1.85; color:#58715f; unicode-bidi: plaintext; }
 .tip-actions{ display:flex; gap:.5rem; flex-wrap:wrap; }
 
 .snake-dialog{
@@ -1359,6 +1367,34 @@ body .donate{ gap:1rem; min-height:0; padding:1.4rem 1.35rem 1.3rem; }
 .donate .tank{ order:3; }
 .donate .dremain{ order:4; margin-top:-.45rem; font-size:.84rem; color:var(--muted); text-align:center; }
 .donate .dsupporters{ order:5; margin-top:0; gap:.8rem; }
+/* Daramet strip: totals and page link, fed by its public embed endpoint */
+.dm{
+  order:6; display:flex; align-items:center; gap:.7rem; width:100%;
+  padding:.6rem .75rem; border-radius:14px; text-decoration:none; color:var(--text);
+  background: rgba(255,255,255,.72); border:1px solid rgba(126,201,166,.35);
+  transition: background .2s ease, border-color .2s ease, box-shadow .2s ease;
+}
+.dm[hidden]{ display:none; }
+.dm:hover{ background:#fff; border-color: rgba(79,191,146,.55); box-shadow: 0 10px 24px rgba(31,94,70,.10); }
+.dm:focus-visible{ outline:2px solid #2f7f5f; outline-offset:2px; }
+.dm-av{ flex:none; width:40px; height:40px; border-radius:50%; object-fit:cover; background: rgba(165,230,200,.5); }
+.dm-info{ display:flex; flex-direction:column; min-width:0; line-height:1.35; }
+.dm-name{ font-size:.92rem; font-weight:700; color:#2b7357; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.dm-sub{ font-size:.7rem; color:var(--muted); }
+.dm-stats{ margin-inline-start:auto; display:flex; gap:.7rem; }
+.dm-stat{ display:flex; flex-direction:column; align-items:flex-end; line-height:1.2; }
+html[dir="rtl"] .dm-stat{ align-items:flex-start; }
+.dm-stat b{ font-size:.9rem; font-variant-numeric:tabular-nums; }
+.dm-stat em{ font-style:normal; font-size:.64rem; color:var(--muted); }
+@media (max-width: 420px){
+  .dm{ gap:.55rem; padding:.55rem .6rem; }
+  .dm-av{ width:34px; height:34px; }
+  .dm-stats{ gap:.75rem; }
+}
+@media (max-width: 999px){
+  /* phones: the donate card puts the buttons right under the progress bar, so the Daramet row goes last */
+  .donate .dm{ order:8; }
+}
 .donate .dbtns{ order:9; }
 
 /* goal: name small, the raised amount is the hero */
@@ -1672,7 +1708,7 @@ footer .sig{ background: rgba(255,255,255,.72); border-color: rgba(31,94,70,.2);
 .wlist li{ background: rgba(255,255,255,.72); }
 .wseg{ background: rgba(255,255,255,.8); }
 .wchip{ color:#35564a; }
-.chipbtn{ color:#2f7f5f; background: rgba(126,201,166,.14); border-color: rgba(79,191,146,.4); }
+.chipbtn{ color:#2b7357; background: rgba(126,201,166,.14); border-color: rgba(79,191,146,.4); }
 .chipbtn:hover{ background: rgba(126,201,166,.24); }
 
 .tip-cmd{ background: rgba(231,247,238,.9); color:#35564a; }
@@ -1686,3 +1722,12 @@ footer .sig{ background: rgba(255,255,255,.72); border-color: rgba(31,94,70,.2);
 .cfx-bar{ background: rgba(231,247,238,.75); border-bottom-color: rgba(31,94,70,.1); }
 .sn-board li{ background: rgba(231,247,238,.7); }
 .chip.static .num{ color: var(--muted); }
+
+/* ── About card: the only real text on the page, so search engines and AI
+   assistants have something to quote. One language is shown at a time. ── */
+.posts.about{ cursor: default; gap: .5rem; padding: 1.1rem 1.15rem 1.15rem; }
+.posts.about:hover, .posts.about:active{ transform: none; }
+.about h2{ margin: 0 0 .45rem; font-size: .95rem; font-weight: 700; letter-spacing: -.01em; color: var(--text); }
+.about p{ margin: 0; font-size: .86rem; line-height: 1.95; color: var(--muted); }
+html[data-lang="fa"] .about-en, html[data-lang="en"] .about-fa{ display: none; }
+@media (max-width: 639px){ .posts.about{ padding: 1rem 1.05rem 1.05rem; } .about p{ font-size: .84rem; line-height: 1.9; } }
