@@ -187,6 +187,9 @@ var worker_default = {
     }
     if (path === "/about.md" || path === "/contact.md" || path === "/privacy.md") return handleProseMarkdown(url, path.slice(1, -3));
     if (path === "/about/llms.txt" || path === "/contact/llms.txt" || path === "/privacy/llms.txt") return handleSectionLlms(url, path.split("/")[1]);
+    if (path === "/mcp" || path === "/mcp/") return handleMcp(request, url);
+    if (path === "/mcp/server-card" || path === "/.well-known/mcp/server-card.json") return handleMcpServerCard(url);
+    if (path === "/.well-known/mcp.json") return handleMcpDiscovery(url);
     if (path === "/.well-known/ard.json") return handleArd(url);
     if (path === "/.well-known/ai-catalog.json") return handleAiCatalog(url);
     if (path === "/.well-known/agent-skills/index.json") return handleSkillsIndex();
@@ -3384,6 +3387,7 @@ function handleLlms(url) {
   out += "- Full guidance: " + base + "/.well-known/agent-instructions.md\n";
   out += "- The whole page as markdown: " + base + "/index.md (also " + base + "/llms.md)\n";
   out += "- Send `Accept: text/markdown` to any page on this site and you get markdown instead of HTML.\n";
+  out += "- MCP: POST JSON-RPC 2.0 to " + base + "/mcp (Streamable HTTP, stateless). Tools: get_profile, list_links, get_link, get_contact, get_sections. Server card: " + base + "/mcp/server-card\n";
   out += "\n## Sections\n\n";
   for (const k of ["about", "contact", "privacy"]) out += "- [" + escHtml(tr(PAGES[k].title, "en")) + "](" + base + "/" + k + "/llms.txt) — section index; page: " + base + "/" + k + ", markdown: " + base + "/" + k + ".md\n";
   if (SEO_REPO) {
@@ -3607,7 +3611,7 @@ function mdHome(base, lang) {
   const sameAs = seoSameAs();
   if (sameAs.length) out.push("- Profiles: " + sameAs.join(", "));
   out.push("", "## Machine-readable", "");
-  out.push("- [llms.txt](" + base + "/llms.txt) — fact sheet and agent instructions", "- [sitemap.xml](" + base + "/sitemap.xml)", "- [ARD catalog](" + base + "/.well-known/ard.json)", "- [Agent skills index](" + base + "/.well-known/agent-skills/index.json)");
+  out.push("- [llms.txt](" + base + "/llms.txt) — fact sheet and agent instructions", "- [sitemap.xml](" + base + "/sitemap.xml)", "- [ARD catalog](" + base + "/.well-known/ard.json)", "- [Agent skills index](" + base + "/.well-known/agent-skills/index.json)", "- [MCP server](" + base + "/mcp) — Streamable HTTP, read-only; card at " + base + "/mcp/server-card");
   if (SEO_REPO) out.push("- [Source repository](" + SEO_REPO + ") — AGENTS.md and the plugin.json skill bundle");
   out.push("", "Source of truth: " + base + "/" + (lang === DEFAULT_LANG ? "" : "?lang=" + lang), "");
   return out.filter((l, i, a) => !(l === "" && a[i - 1] === "")).join("\n");
@@ -3635,6 +3639,10 @@ function agentInstructions(base) {
     "- `" + base + "/llms.txt` — facts, sections and links in one file.",
     "- `" + base + "/about`, `/contact`, `/privacy` — the trust-anchor pages.",
     "- Send `Accept: text/markdown` to any page above and you get markdown instead of HTML.",
+    "",
+    "## MCP server", "",
+    "POST JSON-RPC 2.0 to " + base + "/mcp (Streamable HTTP, stateless, no auth). Tools: get_profile, list_links, get_link, get_contact, get_sections. " +
+      "Server card: " + base + "/mcp/server-card; manifest: " + base + "/.well-known/mcp.json. All tools are read-only.",
     "",     "## How to cite it", "",
     "Link the page you used, for example " + base + "/ or " + base + "/about. Facts on this site are date-stamped only by what is written in the text; do not invent dates.", "",
     "## If you are a coding agent", "",
@@ -3689,6 +3697,16 @@ function agentCatalogEntries(base) {
         description: "Agent skill descriptor explaining when to use this site and how to read it as markdown.",
         representativeQueries: ["agent skill for arshia.rrast.ir", "when to use the AsliCode site"],
         trustManifest: { identity: base }
+      },
+      {
+        identifier: "urn:air:arshia.rrast.ir:mcp:site",
+        displayName: "AsliCode MCP server",
+        type: "application/mcp-server-card+json",
+        url: base + "/mcp/server-card",
+        description: "Read-only MCP server (Streamable HTTP at /mcp) with tools for the profile, official links, contact channels and the site's markdown sections.",
+        capabilities: ["tools"],
+        representativeQueries: ["mcp server for arshia.rrast.ir", "agent tools for the AsliCode site"],
+        trustManifest: { identity: base }
       }
   ];
 }
@@ -3702,6 +3720,274 @@ function handleArd(url) {
   return new Response(JSON.stringify(catalog, null, 2), {
     headers: { "content-type": "application/json; charset=utf-8", "cache-control": "public, max-age=3600", "access-control-allow-origin": "*" }
   });
+}
+// ── MCP: a stateless Streamable HTTP server over the same read-only facts ──
+// POST /mcp speaks JSON-RPC 2.0. Every tool answers from what the pages already
+// show; nothing here writes, and there is no session to keep.
+var MCP_PROTOCOL = "2025-06-18";
+var MCP_SERVER = { name: "aslicode-site", title: "AsliCode — Arshia Mohebi", version: "1.0.0" };
+var MCP_INSTRUCTIONS = "Read-only facts from arshia.rrast.ir, the personal site of Arshia Mohebi (AsliCode), a Go developer in the Argneshin team. " +
+  "get_profile says who he is and what he works with, list_links and get_link give his official links, get_contact gives his Telegram, Instagram and contact page, " +
+  "and get_sections points at the about, contact and privacy pages, each also served as markdown. " +
+  "Nothing here changes state, no address, phone number or price is published, and the server speaks only for Arshia Mohebi.";
+var MCP_LANG_ARG = { type: "string", enum: ["fa", "en"], description: "Language for the answer: fa (Persian, the site default) or en (English)." };
+var MCP_READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
+var MCP_TOOLS = [
+  {
+    name: "get_profile",
+    description: "Who this site is about: full name, what Arshia Mohebi (AsliCode) does, a short about text, the names he is known by and the topics he works with. Start here.",
+    inputSchema: { type: "object", properties: { language: MCP_LANG_ARG }, required: [], additionalProperties: false },
+    outputSchema: {
+      type: "object",
+      properties: {
+        name: { type: "string" }, role: { type: "string" }, about: { type: "string" },
+        knownAs: { type: "array", items: { type: "string" } },
+        topics: { type: "array", items: { type: "string" } },
+        languages: { type: "array", items: { type: "string" } }
+      },
+      required: ["name", "role", "about", "knownAs", "topics", "languages"],
+      additionalProperties: false
+    },
+    annotations: MCP_READ_ONLY
+  },
+  {
+    name: "list_links",
+    description: "List every link this page publishes (Telegram, Instagram and the outbound links), with the id each one can be fetched by and its absolute URL. Optional query filters by id or label.",
+    inputSchema: { type: "object", properties: { query: { type: "string", description: "Optional text matched case-insensitively against link ids and labels, for example telegram." } }, required: [], additionalProperties: false },
+    outputSchema: {
+      type: "object",
+      properties: {
+        links: {
+          type: "array",
+          items: { type: "object", properties: { id: { type: "string" }, label: { type: "string" }, url: { type: "string" } }, required: ["id", "label", "url"], additionalProperties: false }
+        }
+      },
+      required: ["links"],
+      additionalProperties: false
+    },
+    annotations: MCP_READ_ONLY
+  },
+  {
+    name: "get_link",
+    description: "Get one published link by its id: the absolute URL, the label and what the link is for. Use list_links first when the id is unknown.",
+    inputSchema: { type: "object", properties: { id: { type: "string", description: "The link id from list_links, for example telegram, instagram or donate." } }, required: ["id"], additionalProperties: false },
+    outputSchema: {
+      type: "object",
+      properties: { id: { type: "string" }, label: { type: "string" }, url: { type: "string" }, note: { type: "string" } },
+      required: ["id", "label", "url"],
+      additionalProperties: false
+    },
+    annotations: MCP_READ_ONLY
+  },
+  {
+    name: "get_contact",
+    description: "How to reach Arshia Mohebi: the contact channels this site publishes, what each is for, and the contact page. No email address or phone number is published.",
+    inputSchema: { type: "object", properties: { language: MCP_LANG_ARG }, required: [], additionalProperties: false },
+    outputSchema: {
+      type: "object",
+      properties: {
+        channels: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: { kind: { type: "string" }, label: { type: "string" }, url: { type: "string" }, note: { type: "string" } },
+            required: ["kind", "label", "url", "note"],
+            additionalProperties: false
+          }
+        }
+      },
+      required: ["channels"],
+      additionalProperties: false
+    },
+    annotations: MCP_READ_ONLY
+  },
+  {
+    name: "get_sections",
+    description: "The prose sections of this site (about, contact, privacy) with their HTML URL and markdown twin, for citing or reading the long text without scraping.",
+    inputSchema: { type: "object", properties: {}, required: [], additionalProperties: false },
+    outputSchema: {
+      type: "object",
+      properties: {
+        sections: {
+          type: "array",
+          items: { type: "object", properties: { title: { type: "string" }, url: { type: "string" }, markdown: { type: "string" } }, required: ["title", "url", "markdown"], additionalProperties: false }
+        }
+      },
+      required: ["sections"],
+      additionalProperties: false
+    },
+    annotations: MCP_READ_ONLY
+  }
+];
+function mcpResponse(body, status) {
+  return new Response(JSON.stringify(body), {
+    status: status || 200,
+    headers: {
+      "content-type": "application/json; charset=utf-8",
+      "cache-control": "no-store",
+      "access-control-allow-origin": "*",
+      "access-control-allow-methods": "POST, OPTIONS",
+      "access-control-allow-headers": "content-type, accept, mcp-protocol-version, mcp-session-id",
+      "mcp-protocol-version": MCP_PROTOCOL
+    }
+  });
+}
+function mcpFacts(base, lang) {
+  const site = clientSite();
+  const a = site.agent || {};
+  const abs = (u) => (/^https?:\/\//i.test(String(u || "")) ? u : base + (u || "/"));
+  return {
+    name: site.name,
+    role: tr(a.role, lang) || "",
+    about: tr(a.about, lang) || tr(SEO.about, lang) || "",
+    knownAs: a.names || [],
+    topics: a.knows || [],
+    languages: site.langs || LANGS,
+    links: (a.links || []).map((l) => ({ id: l.id, label: tr(l.label, lang) || l.id, url: abs(l.url) })),
+    contact: (a.contact || []).map((c) => ({ kind: c.kind, label: c.label, url: abs(c.url), note: tr(c.note, lang) || "" }))
+  };
+}
+function mcpToolResult(text, structured) {
+  return { content: [{ type: "text", text }], structuredContent: structured, isError: false };
+}
+function mcpToolError(text) {
+  return { content: [{ type: "text", text }], isError: true };
+}
+function mcpCallTool(name, args, base) {
+  const lang = args && (args.language === "fa" || args.language === "en") ? args.language : DEFAULT_LANG;
+  const f = mcpFacts(base, lang);
+  if (name === "get_profile") {
+    const out = ["# " + f.name, ""];
+    if (f.role) out.push("Role: " + f.role, "");
+    if (f.about) out.push(f.about, "");
+    if (f.knownAs.length) out.push("Also known as: " + f.knownAs.join(", "));
+    if (f.topics.length) out.push("Works with: " + f.topics.join(", "));
+    out.push("Languages: " + f.languages.join(", "));
+    return mcpToolResult(out.join("\n"), { name: f.name, role: f.role, about: f.about, knownAs: f.knownAs, topics: f.topics, languages: f.languages });
+  }
+  if (name === "list_links") {
+    const q = String((args && args.query) || "").toLowerCase();
+    const links = f.links.filter((l) => !q || (l.id + " " + l.label + " " + l.url).toLowerCase().indexOf(q) !== -1);
+    const text = links.length ? "# Links\n\n" + links.map((l) => "- [" + l.label + "](" + l.url + ") — id: `" + l.id + "`").join("\n") : "No link matches \"" + q + "\". This page publishes " + f.links.length + " link(s); call list_links without a query to see them all.";
+    return mcpToolResult(text, { links });
+  }
+  if (name === "get_link") {
+    const id = String((args && args.id) || "").toLowerCase();
+    const l = f.links.filter((x) => x.id === id)[0];
+    if (!l) return mcpToolError("There is no link with id \"" + id + "\". Available ids: " + f.links.map((x) => x.id).join(", ") + ".");
+    const out = ["# " + l.label, "", "URL: " + l.url];
+    return mcpToolResult(out.join("\n"), { id: l.id, label: l.label, url: l.url });
+  }
+  if (name === "get_contact") {
+    const text = "# Contact\n\n" + f.contact.map((c) => "- [" + c.label + "](" + c.url + ") — " + c.note).join("\n") +
+      "\n\nTelegram is the reliable channel for a reply. No email address or phone number is published on this site.";
+    return mcpToolResult(text, { channels: f.contact });
+  }
+  if (name === "get_sections") {
+    const sections = Object.keys(PAGES).map((k) => ({ title: tr(PAGES[k].title, lang), url: base + "/" + k, markdown: base + "/" + k + ".md" }));
+    const text = "# Sections\n\n" + sections.map((s) => "- [" + s.title + "](" + s.url + ") — markdown: " + s.markdown).join("\n");
+    return mcpToolResult(text, { sections });
+  }
+  return null;
+}
+async function handleMcp(request, url) {
+  const base = seoBase(url);
+  if (request.method === "OPTIONS") {
+    return new Response(null, {
+      status: 204,
+      headers: {
+        "access-control-allow-origin": "*",
+        "access-control-allow-methods": "POST, OPTIONS",
+        "access-control-allow-headers": "content-type, accept, mcp-protocol-version, mcp-session-id",
+        "access-control-max-age": "86400"
+      }
+    });
+  }
+  if (request.method !== "POST") {
+    return new Response(JSON.stringify({ jsonrpc: "2.0", id: null, error: { code: -32000, message: "This MCP endpoint is stateless: send JSON-RPC over POST. GET and DELETE are not supported." } }), {
+      status: 405,
+      headers: { "content-type": "application/json; charset=utf-8", allow: "POST, OPTIONS", "cache-control": "no-store" }
+    });
+  }
+  let body;
+  try {
+    body = await request.json();
+  } catch (e) {
+    return mcpResponse({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error: the body is not valid JSON.", data: { expected: "a JSON-RPC 2.0 object with method, params and an optional id" } } }, 400);
+  }
+  const one = (msg) => {
+    if (!msg || typeof msg !== "object" || typeof msg.method !== "string") {
+      return { jsonrpc: "2.0", id: (msg && msg.id) || null, error: { code: -32600, message: "Invalid Request: expected an object with a string method." } };
+    }
+    const id = Object.prototype.hasOwnProperty.call(msg, "id") ? msg.id : null;
+    const params = msg.params && typeof msg.params === "object" ? msg.params : {};
+    if (msg.method === "initialize") {
+      const asked = String(params.protocolVersion || "");
+      const version = /^20\d\d-\d\d-\d\d$/.test(asked) ? asked : MCP_PROTOCOL;
+      return { jsonrpc: "2.0", id, result: { protocolVersion: version, capabilities: { tools: { listChanged: false } }, serverInfo: MCP_SERVER, instructions: MCP_INSTRUCTIONS } };
+    }
+    if (msg.method === "notifications/initialized" || msg.method === "notifications/cancelled" || msg.method.indexOf("notifications/") === 0) return null;
+    if (msg.method === "ping") return { jsonrpc: "2.0", id, result: {} };
+    if (msg.method === "tools/list") return { jsonrpc: "2.0", id, result: { tools: MCP_TOOLS } };
+    if (msg.method === "tools/call") {
+      const name = String(params.name || "");
+      const tool = MCP_TOOLS.filter((t) => t.name === name)[0];
+      if (!tool) {
+        return { jsonrpc: "2.0", id, error: { code: -32602, message: "Unknown tool \"" + name + "\". This server exposes: " + MCP_TOOLS.map((t) => t.name).join(", ") + ".", data: { tools: MCP_TOOLS.map((t) => t.name) } } };
+      }
+      const args = params.arguments && typeof params.arguments === "object" ? params.arguments : {};
+      const required = (tool.inputSchema && tool.inputSchema.required) || [];
+      const missing = required.filter((k) => args[k] === undefined || args[k] === null || args[k] === "");
+      if (missing.length) {
+        return { jsonrpc: "2.0", id, error: { code: -32602, message: "Missing required argument(s) for " + name + ": " + missing.join(", ") + ".", data: { tool: name, missing, inputSchema: tool.inputSchema } } };
+      }
+      const result = mcpCallTool(name, args, base);
+      return { jsonrpc: "2.0", id, result };
+    }
+    return { jsonrpc: "2.0", id, error: { code: -32601, message: "Method not found: " + msg.method + ". Supported: initialize, ping, tools/list, tools/call.", data: { methods: ["initialize", "ping", "tools/list", "tools/call"] } } };
+  };
+  if (Array.isArray(body)) {
+    if (!body.length) return mcpResponse({ jsonrpc: "2.0", id: null, error: { code: -32600, message: "Invalid Request: empty batch." } }, 400);
+    const out = body.map(one).filter(Boolean);
+    return mcpResponse(out.length ? out : null, out.length ? 200 : 202);
+  }
+  const res = one(body);
+  if (!res) return new Response(null, { status: 202, headers: { "cache-control": "no-store", "access-control-allow-origin": "*" } });
+  return mcpResponse(res);
+}
+function handleMcpServerCard(url) {
+  const base = seoBase(url);
+  const card = {
+    name: MCP_SERVER.name,
+    title: MCP_SERVER.title,
+    description: "Read-only MCP server for arshia.rrast.ir: profile, links, contact channels and the site's markdown sections.",
+    version: MCP_SERVER.version,
+    protocolVersion: MCP_PROTOCOL,
+    transport: { type: "streamable-http", url: base + "/mcp", protocolVersion: MCP_PROTOCOL },
+    endpoint: base + "/mcp",
+    capabilities: { tools: { listChanged: false } },
+    serverInfo: MCP_SERVER,
+    instructions: MCP_INSTRUCTIONS,
+    tools: MCP_TOOLS.map((t) => ({ name: t.name, description: t.description })),
+    homepage: base + "/",
+    repository: SEO_REPO || undefined
+  };
+  return new Response(JSON.stringify(card, null, 2), { headers: { "content-type": "application/json; charset=utf-8", "cache-control": "public, max-age=3600", "access-control-allow-origin": "*" } });
+}
+function handleMcpDiscovery(url) {
+  const base = seoBase(url);
+  const manifest = {
+    mcpServers: {
+      "aslicode-site": {
+        type: "streamable-http",
+        url: base + "/mcp",
+        name: MCP_SERVER.title,
+        description: "Read-only facts about Arshia Mohebi (AsliCode): profile, links, contact channels and markdown sections.",
+        serverCard: base + "/mcp/server-card"
+      }
+    }
+  };
+  return new Response(JSON.stringify(manifest, null, 2), { headers: { "content-type": "application/json; charset=utf-8", "cache-control": "public, max-age=3600", "access-control-allow-origin": "*" } });
 }
 // The legacy AI Catalog path other clients still read first (/.well-known/ai-catalog.json)
 function handleAiCatalog(url) {
