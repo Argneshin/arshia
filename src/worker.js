@@ -205,7 +205,7 @@ var worker_default = {
       if (/\.md$/i.test(rest)) {
         const slug = rest.slice(0, -3);
         if (/^[a-z0-9\u0600-\u06FF-]{1,60}$/i.test(slug)) {
-          const posts = (await getContent(env)).posts;
+          const posts = publishedOnly((await getContent(env)).posts);
           const post = posts.filter((p) => p.slug === slug)[0];
           if (post) return postMarkdown(post, seoBase(url), pageLang(url));
         }
@@ -214,6 +214,7 @@ var worker_default = {
       if (/^[a-z0-9\u0600-\u06FF-]{1,60}$/i.test(rest)) return handleBlogPost(request, url, env, rest);
       return notFoundResponse(path, request);
     }
+    if (path === "/admin/content.json") return handleContentExport(request, env);
     if (path === "/admin/content") return handleAdminContent(request, env);
     if (path === "/api/content" && request.method === "POST") return handleContentPost(request, env);
     if (path === "/mcp" || path === "/mcp/") return handleMcp(request, url);
@@ -3396,7 +3397,7 @@ async function handleSitemap(url, env) {
     return "  <url>\n    <loc>" + escHtml(p.href) + "</loc>\n" + links + "\n    <lastmod>" + day + "</lastmod>\n    <changefreq>monthly</changefreq>\n    <priority>0.6</priority>\n  </url>";
   }).join("\n");
   // Blog posts: one entry per language twin, lastmod is the post date.
-  const posts = await getContent(env).then((c) => c.posts).catch(() => []);
+  const posts = await getContent(env).then((c) => publishedOnly(c.posts)).catch(() => []);
   const postRows = posts.map((post) => {
     const twins = LANGS.map((l) => ({ l, href: postUrl(base, post.slug, l) }));
     const def = twins.filter((x) => x.l === DEFAULT_LANG)[0] || twins[0];
@@ -3737,7 +3738,8 @@ function normContent(raw) {
       url: /^https:\/\/[^\s]+$/i.test(String(p.url || "")) ? String(p.url) : "",
       tags: (Array.isArray(p.tags) ? p.tags : []).map((t) => String(t).slice(0, 24)).filter(Boolean).slice(0, 6),
       year: /^\d{4}$/.test(String(p.year || "")) ? String(p.year) : "",
-      added: /^\d{4}-\d{2}-\d{2}/.test(String(p.added || "")) ? String(p.added).slice(0, 10) : ""
+      added: /^\d{4}-\d{2}-\d{2}/.test(String(p.added || "")) ? String(p.added).slice(0, 10) : "",
+      status: p.status === "draft" ? "draft" : "published"
     }));
   }
   if (Array.isArray(c.posts)) {
@@ -3746,12 +3748,19 @@ function normContent(raw) {
       title: { fa: String(tr(p.title, "fa") || "").slice(0, 140), en: String(tr(p.title, "en") || "").slice(0, 140) },
       desc: { fa: String(tr(p.desc, "fa") || "").slice(0, 300), en: String(tr(p.desc, "en") || "").slice(0, 300) },
       body: { fa: String(tr(p.body, "fa") || "").slice(0, 20000), en: String(tr(p.body, "en") || "").slice(0, 20000) },
-      date: /^\d{4}-\d{2}-\d{2}/.test(String(p.date || "")) ? String(p.date).slice(0, 10) : ""
+      date: /^\d{4}-\d{2}-\d{2}/.test(String(p.date || "")) ? String(p.date).slice(0, 10) : "",
+      status: p.status === "draft" ? "draft" : "published"
     }));
   }
   out.projects.sort((a, b) => String(b.year || "").localeCompare(String(a.year || "")) || String(b.added || "").localeCompare(String(a.added || "")));
   out.posts.sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
   return out;
+}
+// Drafts live in the same KV entry so they can be written and previewed from
+// /admin/content, but every public surface (pages, post URLs, markdown twins,
+// feed and sitemap) reads through this filter.
+function publishedOnly(list) {
+  return (Array.isArray(list) ? list : []).filter((p) => p && p.status !== "draft");
 }
 async function getContent(env) {
   if (!env || !env.STATS_KV) return CONTENT_EMPTY;
@@ -3941,7 +3950,7 @@ async function handleProjectsPage(request, url, env) {
   const base = seoBase(url);
   const c = await getContent(env);
   if (request && wantsMarkdown(request)) return contentMarkdown("projects", base, lang, c);
-  const items = c.projects;
+  const items = publishedOnly(c.projects);
   let body = "<p>" + escHtml(tr(T.projectsLead, lang)) + "</p>";
   if (items.length) {
     body += '<ul class="items">' + items.map((p) => {
@@ -3987,8 +3996,9 @@ async function handleBlogPage(request, url, env) {
   const c = await getContent(env);
   if (request && wantsMarkdown(request)) return contentMarkdown("blog", base, lang, c);
   let body = "<p>" + escHtml(tr(T.blogLead, lang)) + "</p>";
-  if (c.posts.length) {
-    body += '<ul class="items">' + c.posts.map((p) => {
+  const posts = publishedOnly(c.posts);
+  if (posts.length) {
+    body += '<ul class="items">' + posts.map((p) => {
       const u = postUrl(base, p.slug, lang);
       return '<li><h2 dir="auto"><a href="' + escHtml(u) + '">' + escHtml(tr(p.title, lang) || tr(p.title, "en")) + "</a></h2>" +
         '<p class="meta"><time datetime="' + escHtml(p.date) + '">' + escHtml(fmtDate(p.date, lang)) + "</time> · " + readingTime(tr(p.body, lang), lang) + " " + escHtml(tr(T.minRead, lang)) + "</p>" +
@@ -4012,7 +4022,7 @@ async function handleBlogPost(request, url, env, slug) {
   const lang = pageLang(url);
   const base = seoBase(url);
   const c = await getContent(env);
-  const post = c.posts.filter((p) => p.slug === slug)[0];
+  const post = publishedOnly(c.posts).filter((p) => p.slug === slug)[0];
   if (!post) return notFoundResponse("/blog/" + slug, request);
   if (request && wantsMarkdown(request)) return postMarkdown(post, base, lang);
   const u = postUrl(base, slug, lang);
@@ -4050,8 +4060,9 @@ function contentMarkdown(kind, base, lang, c) {
   let out = "";
   if (kind === "projects") {
     out = fm(tr(T.projectsTitle, lang), tr(T.projectsDesc, lang)) + "# " + tr(T.projectsTitle, lang) + "\n\n> " + tr(T.projectsDesc, lang) + "\n\n" + tr(T.projectsLead, lang) + "\n\n";
-    if (!c.projects.length) out += tr(T.projectsEmpty, lang) + "\n";
-    for (const p of c.projects) {
+    const projects = publishedOnly(c.projects);
+    if (!projects.length) out += tr(T.projectsEmpty, lang) + "\n";
+    for (const p of projects) {
       out += "## " + (tr(p.title, lang) || tr(p.title, "en")) + "\n\n";
       const meta = [p.year, p.tags.join(", ")].filter(Boolean).join(" — ");
       if (meta) out += meta + "\n\n";
@@ -4061,8 +4072,9 @@ function contentMarkdown(kind, base, lang, c) {
     }
   } else {
     out = fm(tr(T.blogTitle, lang), tr(T.blogDesc, lang)) + "# " + tr(T.blogTitle, lang) + "\n\n> " + tr(T.blogDesc, lang) + "\n\n" + tr(T.blogLead, lang) + "\n\n";
-    if (!c.posts.length) out += tr(T.blogEmpty, lang) + "\n";
-    for (const p of c.posts) out += "- [" + (tr(p.title, lang) || tr(p.title, "en")) + "](" + postUrl(base, p.slug, lang) + ") — " + p.date + "\n";
+    const posts = publishedOnly(c.posts);
+    if (!posts.length) out += tr(T.blogEmpty, lang) + "\n";
+    for (const p of posts) out += "- [" + (tr(p.title, lang) || tr(p.title, "en")) + "](" + postUrl(base, p.slug, lang) + ") — " + p.date + "\n";
   }
   out += "\n## Links\n\n- [Home](" + base + "/)\n- [Projects](" + base + "/projects.md)\n- [Blog](" + base + "/blog.md)\n- [llms.txt](" + base + "/llms.txt)\n- [sitemap.xml](" + base + "/sitemap.xml)\n";
   return new Response(out, { headers: { "content-type": "text/markdown; charset=UTF-8", "cache-control": "public, max-age=300", vary: "Accept" } });
@@ -4080,7 +4092,7 @@ async function handleBlogFeed(url, env) {
   const base = seoBase(url);
   const c = await getContent(env);
   const lang = DEFAULT_LANG;
-  const items = c.posts.slice(0, 30).map((p) => {
+  const items = publishedOnly(c.posts).slice(0, 30).map((p) => {
     const u = postUrl(base, p.slug, lang);
     return "  <item>\n    <title>" + escHtml(tr(p.title, lang) || tr(p.title, "en")) + "</title>\n    <link>" + escHtml(u) + "</link>\n    <guid isPermaLink=\"true\">" + escHtml(u) + "</guid>\n" +
       "    <pubDate>" + new Date(p.date + "T00:00:00Z").toUTCString() + "</pubDate>\n    <description>" + escHtml(tr(p.desc, lang) || "") + "</description>\n  </item>";
@@ -4091,6 +4103,24 @@ async function handleBlogFeed(url, env) {
     "  <description>" + escHtml(tr(T.blogDesc, lang)) + "</description>\n  <language>" + (lang === "fa" ? "fa-ir" : "en") + "</language>\n" +
     "  <lastBuildDate>" + new Date().toUTCString() + "</lastBuildDate>\n" + (items ? items + "\n" : "") + "</channel>\n</rss>\n";
   return new Response(body, { headers: { "content-type": "application/rss+xml; charset=utf-8", "cache-control": "public, max-age=600" } });
+}
+// /admin/content.json: the whole content:v1 entry as a file, so a bad edit can be
+// restored without copying the KV value by hand. Same Basic auth as the panel.
+async function handleContentExport(request, env) {
+  const guard = basicAuthOr401(request, env, "Content Backup");
+  if (guard) return guard;
+  if (!env.STATS_KV) return new Response("KV not configured", { status: 503 });
+  const content = normContent(await env.STATS_KV.get(CONTENT_KEY, "json"));
+  const day = new Date().toISOString().slice(0, 10);
+  const body = JSON.stringify({ exportedAt: new Date().toISOString(), source: CONTENT_KEY, content }, null, 2) + "\n";
+  return new Response(body, {
+    headers: {
+      "content-type": "application/json; charset=utf-8",
+      "content-disposition": 'attachment; filename="content-v1-' + day + '.json"',
+      "cache-control": "no-store",
+      "x-robots-tag": "noindex, nofollow"
+    }
+  });
 }
 // ── the editing panel: Basic auth with STATS_PASSWORD, never indexed ───────
 async function handleAdminContent(request, env) {
@@ -4105,25 +4135,55 @@ async function handleAdminContent(request, env) {
   const input = "width:100%;padding:.55rem .6rem;border:1px solid #cfe2d8;border-radius:8px;font:inherit;background:#fff;box-sizing:border-box";
   const form = (action, fields) => '<form method="post" action="/api/content"><input type="hidden" name="action" value="' + action + '">' + fields + '<p><button type="submit">Save</button></p></form>';
   const field = (name, labelText, type, extra) => '<label for="' + name + '">' + labelText + '</label><input id="' + name + '" name="' + name + '" type="' + (type || "text") + '" style="' + input + '"' + (extra || "") + ">";
-  const area = (name, labelText) => '<label for="' + name + '">' + labelText + '</label><textarea id="' + name + '" name="' + name + '" style="' + input + ';min-height:9rem"></textarea>';
+  const area = (name, labelText, value) => '<label for="' + name + '">' + labelText + '</label><textarea id="' + name + '" name="' + name + '" style="' + input + ';min-height:9rem">' + escHtml(value || "") + "</textarea>";
+  const val = (v) => ' value="' + escHtml(v || "") + '"';
+  const statusSel = (name, cur) => '<label for="' + name + '">Status</label><select id="' + name + '" name="' + name + '" style="' + input + '"><option value="published"' + (cur === "draft" ? "" : " selected") + '>Published</option><option value="draft"' + (cur === "draft" ? " selected" : "") + '>Draft</option></select>';
+  const chip = (st) => st === "draft" ? '<span class="st draft">Draft</span>' : '<span class="st live">Published</span>';
   const delBtn = (action, name, value, label) => '<form method="post" action="/api/content" style="display:inline"><input type="hidden" name="action" value="' + action + '"><input type="hidden" name="' + name + '" value="' + escHtml(value) + '"><button type="submit" class="del">' + label + "</button></form>";
+  const cell = 'padding:6px 8px;border-bottom:1px solid #dbe9e2';
   const projectRows = c.projects.length ? c.projects.map((p) =>
-    '<tr><td style="padding:6px 8px;border-bottom:1px solid #dbe9e2">' + escHtml(tr(p.title, "en") || tr(p.title, "fa")) + '</td><td style="padding:6px 8px;border-bottom:1px solid #dbe9e2">' + escHtml(p.year || "") +
-    '</td><td style="padding:6px 8px;border-bottom:1px solid #dbe9e2">' + delBtn("project.del", "id", p.id, "Delete") + "</td></tr>").join("") : '<tr><td colspan="3" style="padding:8px">Nothing yet.</td></tr>';
+    '<tr><td style="' + cell + '">' + escHtml(tr(p.title, "en") || tr(p.title, "fa")) + '</td><td style="' + cell + '">' + escHtml(p.year || "") +
+    '</td><td style="' + cell + '">' + chip(p.status) + '</td><td style="' + cell + '">' + delBtn("project.del", "id", p.id, "Delete") + "</td></tr>").join("") : '<tr><td colspan="4" style="padding:8px">Nothing yet.</td></tr>';
   const postRows = c.posts.length ? c.posts.map((p) =>
-    '<tr><td style="padding:6px 8px;border-bottom:1px solid #dbe9e2">' + escHtml(tr(p.title, "en") || tr(p.title, "fa")) + '</td><td style="padding:6px 8px;border-bottom:1px solid #dbe9e2">' + escHtml(p.date) +
-    '</td><td style="padding:6px 8px;border-bottom:1px solid #dbe9e2">' + delBtn("post.del", "slug", p.slug, "Delete") + "</td></tr>").join("") : '<tr><td colspan="3" style="padding:8px">Nothing yet.</td></tr>';
+    '<tr><td style="' + cell + '">' + escHtml(tr(p.title, "en") || tr(p.title, "fa")) + '</td><td style="' + cell + '">' + escHtml(p.date) +
+    '</td><td style="' + cell + '">' + chip(p.status) + '</td><td style="' + cell + '">' + delBtn("post.del", "slug", p.slug, "Delete") + "</td></tr>").join("") : '<tr><td colspan="4" style="padding:8px">Nothing yet.</td></tr>';
+  const projectEdits = c.projects.length ? c.projects.map((p) =>
+    "<details><summary>" + escHtml(tr(p.title, "en") || tr(p.title, "fa")) + " — " + (p.status === "draft" ? "draft" : "published") + "</summary>" +
+    form("project.edit",
+      '<input type="hidden" name="id" value="' + escHtml(p.id) + '">' +
+      field("pTitleEn", "Title (English)", "text", " required" + val(p.title.en)) +
+      field("pTitleFa", "Title (Persian)", "text", val(p.title.fa)) +
+      area("pDescEn", "Description (English)", p.desc.en) +
+      area("pDescFa", "Description (Persian)", p.desc.fa) +
+      field("pUrl", "Link (https://…)", "url", val(p.url)) +
+      field("pTags", "Tags, comma separated (Go, Linux)", "text", val(p.tags.join(", "))) +
+      field("pYear", "Year (2026)", "number", ' min="2000" max="2100"' + val(p.year)) +
+      statusSel("pStatus", p.status)) + "</details>").join("") : '<p class="muted">Nothing to edit yet.</p>';
+  const postEdits = c.posts.length ? c.posts.map((p) =>
+    "<details><summary>" + escHtml(tr(p.title, "en") || tr(p.title, "fa")) + " — " + p.slug + " — " + (p.status === "draft" ? "draft" : "published") + "</summary>" +
+    form("post.edit",
+      '<input type="hidden" name="slug" value="' + escHtml(p.slug) + '">' +
+      field("sTitleEn", "Title (English)", "text", " required" + val(p.title.en)) +
+      field("sTitleFa", "Title (Persian)", "text", val(p.title.fa)) +
+      area("sDescEn", "Summary (English, one or two sentences)", p.desc.en) +
+      area("sDescFa", "Summary (Persian)", p.desc.fa) +
+      field("sDate", "Date (YYYY-MM-DD)", "date", val(p.date)) +
+      area("sBodyEn", "Body (English). ## heading, - list, **bold**, `code`, [text](https://link)", p.body.en) +
+      area("sBodyFa", "Body (Persian). Same markup.", p.body.fa) +
+      statusSel("sStatus", p.status)) + "</details>").join("") : '<p class="muted">Nothing to edit yet.</p>';
   const html = "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">" +
     '<meta name="robots" content="noindex,nofollow"><title>Content · ' + escHtml(SITE.name) + "</title><style>" + PROSE_CSS +
-    ".wrap{max-width:900px}label{display:block;font-size:.9rem;color:var(--muted);margin:.7rem 0 .25rem}fieldset{border:1px solid var(--border);border-radius:18px;padding:1rem 1.1rem;margin:1.4rem 0;background:rgba(255,255,255,.5)}legend{font-weight:700;padding:0 .4rem}input,textarea{max-width:100%}" +
+    ".wrap{max-width:900px}label{display:block;font-size:.9rem;color:var(--muted);margin:.7rem 0 .25rem}fieldset{border:1px solid var(--border);border-radius:18px;padding:1rem 1.1rem;margin:1.4rem 0;background:rgba(255,255,255,.5)}legend{font-weight:700;padding:0 .4rem}input,textarea,select{max-width:100%}" +
     "button.del{background:#b6493f;padding:.3rem .7rem;font-size:.85rem}button.del:hover{background:#9d3d35}" +
+    "details{border:1px solid #dbe9e2;border-radius:14px;padding:.6rem .9rem;margin:.6rem 0;background:#fff}summary{cursor:pointer;font-weight:600;font-size:.92rem}" +
+    ".st{display:inline-block;padding:.1rem .5rem;border-radius:999px;font-size:.78rem;font-weight:600}.st.draft{background:#fdf0d5;color:#8a5a00}.st.live{background:#e3f5ec;color:#1f5e46}" +
     "table{width:100%;border-collapse:collapse;font-size:.9rem;margin:.5rem 0 1rem}td{padding:.5rem .3rem}</style></head><body><div class=\"wrap\">" +
-    '<header class="top"><a class="brand" href="/"><img src="/logo.png" alt="" width="40" height="40" />' + escHtml(SITE.name) + '</a><div class="lang"><a href="/projects">Projects</a><a href="/blog">Blog</a><a href="/admin/guestbook">Guestbook</a><a href="/stats">Stats</a></div></header>' +
+    '<header class="top"><a class="brand" href="/"><img src="/logo.png" alt="" width="40" height="40" />' + escHtml(SITE.name) + '</a><div class="lang"><a href="/projects">Projects</a><a href="/blog">Blog</a><a href="/admin/guestbook">Guestbook</a><a href="/stats">Stats</a><a href="/admin/content.json" download>Backup JSON</a></div></header>' +
     '<main class="card">' +
     "<h1>Projects and posts</h1>" +
-    '<p class="muted">Changes go live within a minute on the page, the markdown twin (/projects.md, /blog.md) and the RSS feed. Nothing here is indexed: /admin/ is blocked in robots.txt.</p>' +
+    '<p class="muted">Changes go live within a minute on the page, the markdown twin (/projects.md, /blog.md) and the RSS feed. Drafts stay out of all of those. <a href="/admin/content.json" download>Download a JSON backup</a> of the whole content entry. Nothing here is indexed: /admin/ is blocked in robots.txt.</p>' +
     (msg ? "<p><strong>" + escHtml(msg) + "</strong></p>" : "") +
-    "<h2>Projects</h2><table><thead><tr><th align=\"left\">Title</th><th align=\"left\">Year</th><th></th></tr></thead><tbody>" + projectRows + "</tbody></table>" +
+    "<h2>Projects</h2><table><thead><tr><th align=\"left\">Title</th><th align=\"left\">Year</th><th align=\"left\">Status</th><th></th></tr></thead><tbody>" + projectRows + "</tbody></table>" +
     "<fieldset><legend>Add a project</legend>" + form("project.add",
       field("pTitleEn", "Title (English)", "text", " required") +
       field("pTitleFa", "Title (Persian)") +
@@ -4131,8 +4191,10 @@ async function handleAdminContent(request, env) {
       area("pDescFa", "Description (Persian)") +
       field("pUrl", "Link (https://…)", "url") +
       field("pTags", "Tags, comma separated (Go, Linux)") +
-      field("pYear", "Year (2026)", "number", ' min="2000" max="2100"')) + "</fieldset>" +
-    "<h2>Posts</h2><table><thead><tr><th align=\"left\">Title</th><th align=\"left\">Date</th><th></th></tr></thead><tbody>" + postRows + "</tbody></table>" +
+      field("pYear", "Year (2026)", "number", ' min="2000" max="2100"') +
+      statusSel("pStatus", "published")) + "</fieldset>" +
+    "<h3>Edit a project</h3>" + projectEdits +
+    "<h2>Posts</h2><table><thead><tr><th align=\"left\">Title</th><th align=\"left\">Date</th><th align=\"left\">Status</th><th></th></tr></thead><tbody>" + postRows + "</tbody></table>" +
     "<fieldset><legend>Write a post</legend>" + form("post.add",
       field("sTitleEn", "Title (English)", "text", " required") +
       field("sTitleFa", "Title (Persian)") +
@@ -4141,7 +4203,9 @@ async function handleAdminContent(request, env) {
       area("sDescFa", "Summary (Persian)") +
       field("sDate", "Date (YYYY-MM-DD, empty = today)", "date") +
       area("sBodyEn", "Body (English). ## heading, - list, **bold**, `code`, [text](https://link)") +
-      area("sBodyFa", "Body (Persian). Same markup.")) + "</fieldset>" +
+      area("sBodyFa", "Body (Persian). Same markup.") +
+      statusSel("sStatus", "published")) + "</fieldset>" +
+    "<h3>Edit a post</h3>" + postEdits +
     "</main></div></body></html>";
   return new Response(html, { headers: { "content-type": "text/html; charset=UTF-8", "cache-control": "no-store", "x-robots-tag": "noindex, nofollow" } });
 }
@@ -4173,9 +4237,21 @@ async function handleContentPost(request, env) {
         url: get("pUrl"),
         tags: get("pTags").split(",").map((t) => t.trim()).filter(Boolean),
         year: get("pYear"),
-        added: new Date().toISOString().slice(0, 10)
+        added: new Date().toISOString().slice(0, 10),
+        status: get("pStatus") === "draft" ? "draft" : "published"
       });
       msg = "Project added.";
+    } else if (action === "project.edit") {
+      const p = current.projects.filter((x) => x.id === get("id"))[0];
+      if (!p) return redirectTo(request, "/admin/content?saved=" + encodeURIComponent("That project no longer exists."));
+      p.title = { en: get("pTitleEn"), fa: get("pTitleFa") };
+      if (!p.title.en && !p.title.fa) return redirectTo(request, "/admin/content?saved=" + encodeURIComponent("A project needs a title."));
+      p.desc = { en: get("pDescEn"), fa: get("pDescFa") };
+      p.url = get("pUrl");
+      p.tags = get("pTags").split(",").map((t) => t.trim()).filter(Boolean);
+      p.year = get("pYear");
+      p.status = get("pStatus") === "draft" ? "draft" : "published";
+      msg = "Project updated.";
     } else if (action === "project.del") {
       current.projects = current.projects.filter((p) => p.id !== get("id"));
       msg = "Project removed.";
@@ -4192,9 +4268,22 @@ async function handleContentPost(request, env) {
         title: { en: get("sTitleEn"), fa: get("sTitleFa") },
         desc: { en: get("sDescEn"), fa: get("sDescFa") },
         body: { en: get("sBodyEn"), fa: get("sBodyFa") },
-        date: /^\d{4}-\d{2}-\d{2}$/.test(get("sDate")) ? get("sDate") : new Date().toISOString().slice(0, 10)
+        date: /^\d{4}-\d{2}-\d{2}$/.test(get("sDate")) ? get("sDate") : new Date().toISOString().slice(0, 10),
+        status: get("sStatus") === "draft" ? "draft" : "published"
       });
-      msg = "Post published at /blog/" + slug + ".";
+      msg = (get("sStatus") === "draft" ? "Draft saved at " : "Post published at ") + "/blog/" + slug + ".";
+    } else if (action === "post.edit") {
+      const p = current.posts.filter((x) => x.slug === get("slug"))[0];
+      if (!p) return redirectTo(request, "/admin/content?saved=" + encodeURIComponent("That post no longer exists."));
+      p.title = { en: get("sTitleEn"), fa: get("sTitleFa") };
+      if (!p.title.en && !p.title.fa) return redirectTo(request, "/admin/content?saved=" + encodeURIComponent("A post needs a title."));
+      p.desc = { en: get("sDescEn"), fa: get("sDescFa") };
+      const bodyEn = get("sBodyEn"), bodyFa = get("sBodyFa");
+      if (!bodyEn && !bodyFa) return redirectTo(request, "/admin/content?saved=" + encodeURIComponent("A post needs a body."));
+      p.body = { en: bodyEn, fa: bodyFa };
+      if (/^\d{4}-\d{2}-\d{2}$/.test(get("sDate"))) p.date = get("sDate");
+      p.status = get("sStatus") === "draft" ? "draft" : "published";
+      msg = "Post updated.";
     } else if (action === "post.del") {
       current.posts = current.posts.filter((p) => p.slug !== get("slug"));
       msg = "Post removed.";
