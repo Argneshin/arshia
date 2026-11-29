@@ -287,12 +287,32 @@ function clientSite() {
     for (const x of EXTRA_LINKS) text[l]["link_" + x.id] = tr(x.label, l) || x.id;
   }
   const ids = ["telegram", "youtube", "instagram", "github"].filter((k) => LINKS[k]).concat(EXTRA_LINKS.map((l) => l.id));
+  // What the in-page WebMCP tools answer from: the same facts the page shows.
+  const LINK_LABELS = { telegram: "Telegram", youtube: "YouTube", instagram: "Instagram", github: "GitHub", donate: "Donate", crypto: "Crypto" };
+  const agentLinks = Object.keys(LINKS).filter((k) => /^https?:\/\//i.test(LINKS[k] || "")).map((k) => {
+    const extra = EXTRA_LINKS.filter((l) => l.id === k)[0];
+    const label = extra ? { fa: tr(extra.label, "fa") || k, en: tr(extra.label, "en") || k } : { fa: LINK_LABELS[k] || k, en: LINK_LABELS[k] || k };
+    return { id: k, label, url: LINKS[k] };
+  });
+  const contact = [];
+  if (LINKS.telegram) contact.push({ kind: "telegram", label: "Telegram", url: LINKS.telegram, note: { fa: "سریع‌ترین راه تماس؛ پیام مستقیم", en: "Fastest way to reach me; direct messages" } });
+  if (LINKS.instagram) contact.push({ kind: "instagram", label: "Instagram", url: LINKS.instagram, note: { fa: "پیام مستقیم خوانده می‌شود", en: "Direct messages are read" } });
+  if (LINKS.github) contact.push({ kind: "github", label: "GitHub", url: LINKS.github, note: { fa: "برای کد و پروژه‌ها: ایشو و پول‌ریکوئست", en: "For code and projects: issues and pull requests" } });
+  contact.push({ kind: "contact-page", label: "Contact page", url: "/contact", note: { fa: "همهٔ راه‌های تماس", en: "Every contact channel" } });
   return {
     name: SITE.name,
     text,
     langs: LANGS,
     defaultLang: DEFAULT_LANG,
     off: offParts(),
+    agent: {
+      about: { fa: tr(SEO.about, "fa"), en: tr(SEO.about, "en") },
+      role: { fa: tr(SEO.jobTitle, "fa"), en: tr(SEO.jobTitle, "en") },
+      knows: SEO_KNOWS,
+      names: SEO_NAMES,
+      links: agentLinks,
+      contact
+    },
     links: ids.map((id) => ({ id, handle: handleOf(id), host: shortUrl(LINKS[id]) })),
     accent: SITE.theme && SITE.theme.accent || null,
     hub: SITE.hubCountry || "DE",
@@ -384,7 +404,13 @@ function renderHome(origin, lang, qr) {
     }
   ] };
   const aboutTitle = lang === "fa" ? "دربارهٔ " + personName : "About " + personName;
-  const aboutHtml = ["fa", "en"].filter((l) => LANGS.indexOf(l) !== -1).map((l) => '<div class="about-' + l + '" lang="' + seoLangTag(l) + '" dir="' + (l === "fa" ? "rtl" : "ltr") + '"><h2>' + escHtml(l === "fa" ? "دربارهٔ " + (tr(SEO.fullName, "fa") || SITE.name) : "About " + (tr(SEO.fullName, "en") || SITE.name)) + "</h2><p>" + escHtml(tr(SEO.about, l)) + "</p></div>").join("");
+  const tgLabel = TELEGRAM_CHANNEL ? "t.me/" + TELEGRAM_CHANNEL : "Telegram";
+  const tgHref = LINKS.telegram || "/contact";
+  const aboutMore = {
+    fa: '<p class="about-more">اگر می‌خواهید تماس بگیرید، تلگرام سریع‌ترین راه است: <a href="' + escHtml(tgHref) + '" rel="noopener">' + escHtml(tgLabel) + '</a>. صفحهٔ <a href="/contact">تماس</a> همهٔ راه‌ها را دارد و صفحهٔ <a href="/privacy">حریم خصوصی</a> می‌گوید این سایت چه داده‌ای نگه می‌دارد.</p>',
+    en: '<p class="about-more">To get in touch, Telegram is the fastest route: <a href="' + escHtml(tgHref) + '" rel="noopener">' + escHtml(tgLabel) + '</a>. The <a href="/contact">contact page</a> lists every channel, and the <a href="/privacy">privacy page</a> explains what this site stores.</p>'
+  };
+  const aboutHtml = ["fa", "en"].filter((l) => LANGS.indexOf(l) !== -1).map((l) => '<div class="about-' + l + '" lang="' + seoLangTag(l) + '" dir="' + (l === "fa" ? "rtl" : "ltr") + '"><h2>' + escHtml(l === "fa" ? "دربارهٔ " + (tr(SEO.fullName, "fa") || SITE.name) : "About " + (tr(SEO.fullName, "en") || SITE.name)) + "</h2><p>" + escHtml(tr(SEO.about, l)) + "</p>" + aboutMore[l] + "</div>").join("");
   return fill(HTML, {
     origin,
     title: escHtml(seoTitle(lang)),
@@ -3644,7 +3670,7 @@ function sha256Hex(text) {
 async function handleSkillsIndex() {
   const digest = await sha256Hex(SKILL_MD);
   const index = {
-    "$schema": "schemas.agentskills.io/discovery/0.2.0/schema.json",
+    "$schema": "https://schemas.agentskills.io/discovery/0.2.0/schema.json",
     skills: [
       {
         name: "aslicode-site",
