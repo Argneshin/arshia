@@ -190,7 +190,6 @@ var worker_default = {
     if (path === "/mcp" || path === "/mcp/") return handleMcp(request, url);
     if (path === "/mcp/server-card" || path === "/.well-known/mcp/server-card.json") return handleMcpServerCard(url);
     if (path === "/.well-known/mcp.json") return handleMcpDiscovery(url);
-    if (path === "/ask") return handleAsk(request, url);
     if (path === "/.well-known/ard.json") return handleArd(url);
     if (path === "/.well-known/ai-catalog.json") return handleAiCatalog(url);
     if (path === "/.well-known/agent-skills/index.json") return handleSkillsIndex();
@@ -3389,7 +3388,6 @@ function handleLlms(url) {
   out += "- The whole page as markdown: " + base + "/index.md (also " + base + "/llms.md)\n";
   out += "- Send `Accept: text/markdown` to any page on this site and you get markdown instead of HTML.\n";
   out += "- MCP: POST JSON-RPC 2.0 to " + base + "/mcp (Streamable HTTP, stateless). Tools: get_profile, list_links, get_link, get_contact, get_sections. Server card: " + base + "/mcp/server-card\n";
-  out += "- NLWeb: `GET " + base + "/ask?query=…` or POST `{\"query\":{\"text\":\"…\"}}`; add `\"prefer\":{\"streaming\":true}` for SSE. Answers are retrieved from this site's own text.\n";
   out += "\n## Sections\n\n";
   for (const k of ["about", "contact", "privacy"]) out += "- [" + escHtml(tr(PAGES[k].title, "en")) + "](" + base + "/" + k + "/llms.txt) — section index; page: " + base + "/" + k + ", markdown: " + base + "/" + k + ".md\n";
   if (SEO_REPO) {
@@ -3721,104 +3719,6 @@ function handleArd(url) {
   };
   return new Response(JSON.stringify(catalog, null, 2), {
     headers: { "content-type": "application/json; charset=utf-8", "cache-control": "public, max-age=3600", "access-control-allow-origin": "*" }
-  });
-}
-// ── NLWeb /ask: answer a question by retrieving from the site's own text ──
-// Retrieval only: the summary is the best matching passage, not a generated claim.
-var NLWEB_VERSION = "0.55";
-var NLWEB_STOP = ["the", "a", "an", "is", "are", "was", "were", "of", "to", "in", "on", "for", "and", "or", "do", "does", "who", "what", "how", "can", "i", "you", "me", "my", "with", "about", "this", "that", "it", "از", "به", "با", "این", "آن", "است", "را", "و", "یا", "چه", "کی", "چطور", "من", "تو", "او", "آیا", "هست", "که", "در", "هم", "یک"];
-function nlwebDocs(base) {
-  const lang = DEFAULT_LANG;
-  const docs = [
-    {
-      type: "ProfilePage",
-      url: base + "/",
-      name: tr(SEO.fullName, lang) || SITE.name,
-      description: [tr(SEO.jobTitle, lang), tr(SEO.about, lang)].filter(Boolean).join(" — "),
-      text: [tr(SEO.fullName, lang), tr(SEO.fullName, "en"), SITE.name, tr(SEO.jobTitle, lang), tr(SEO.about, lang), (SEO_KNOWS || []).join(" "), (SEO_NAMES || []).join(" ")].join(" ")
-    }
-  ];
-  const facts = mcpFacts(base, lang);
-  for (const l of facts.links) {
-    docs.push({ type: "WebPage", url: l.url, name: l.label, description: "Official " + l.label + " link of " + facts.name + ": " + l.url, text: "contact link " + l.id + " " + l.label + " " + l.url });
-  }
-  for (const c of facts.contact) {
-    docs.push({ type: "ContactPage", url: c.url, name: c.label, description: c.note || "Contact channel of " + facts.name + ".", text: "contact " + c.kind + " " + c.label + " " + c.note + " " + c.url });
-  }
-  for (const k of Object.keys(PAGES)) {
-    const paras = tr(PAGES[k].body, lang) || [];
-    docs.push({
-      type: "WebPage",
-      url: base + "/" + k,
-      name: tr(PAGES[k].title, lang),
-      description: tr(PAGES[k].desc, lang),
-      text: [tr(PAGES[k].title, lang), tr(PAGES[k].title, "en"), tr(PAGES[k].desc, lang)].concat(paras).join(" ")
-    });
-  }
-  return docs;
-}
-function nlwebSearch(text, base) {
-  const q = String(text || "").toLowerCase();
-  const tokens = q.split(/[^\p{L}\p{N}]+/u).filter((t) => t.length >= 2 && NLWEB_STOP.indexOf(t) === -1);
-  if (!tokens.length) return [];
-  const hits = [];
-  for (const d of nlwebDocs(base)) {
-    const hay = (d.name + " " + d.description + " " + d.text).toLowerCase();
-    let score = 0;
-    for (const t of tokens) {
-      if (hay.indexOf(t) === -1) continue;
-      score += 1;
-      if (String(d.name).toLowerCase().indexOf(t) !== -1) score += 2;
-    }
-    if (score > 0) hits.push({ score, doc: d });
-  }
-  hits.sort((a, b) => b.score - a.score);
-  return hits.slice(0, 5).map((h) => h.doc);
-}
-function nlwebAnswer(text, base) {
-  const docs = nlwebSearch(text, base);
-  if (!docs.length) {
-    return {
-      _meta: { response_type: "failure", version: NLWEB_VERSION },
-      error: { code: "NO_RESULTS", message: "Nothing on arshia.rrast.ir matches that question. This site covers Arshia Mohebi (AsliCode), his official links and how to reach him." }
-    };
-  }
-  const best = docs.slice(0, 3).sort((a, b) => String(b.description || "").length - String(a.description || "").length)[0] || docs[0];
-  const summary = String(best.description || best.text || "").replace(/\s+/g, " ").trim().slice(0, 320);
-  const results = [{ "@type": "SearchSummary", text: summary, grounding: { source: best.url } }];
-  for (const d of docs) results.push({ "@type": d.type, url: d.url, name: d.name, description: d.description, grounding: { source: d.url } });
-  return { _meta: { response_type: "answer", response_format: "conversational_search", version: NLWEB_VERSION }, results };
-}
-async function handleAsk(request, url) {
-  const base = seoBase(url);
-  let payload = {};
-  if (request.method === "POST") {
-    try {
-      payload = await request.json();
-    } catch (e) {
-      payload = {};
-    }
-  }
-  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: { "access-control-allow-origin": "*", "access-control-allow-methods": "GET, POST, OPTIONS", "access-control-allow-headers": "content-type, accept" } });
-  if (request.method !== "POST" && request.method !== "GET") {
-    return new Response(JSON.stringify({ _meta: { response_type: "failure", version: NLWEB_VERSION }, error: { code: "INVALID_QUERY", message: "Use GET with ?query= or POST with a JSON body." } }), { status: 405, headers: { "content-type": "application/json; charset=utf-8", allow: "GET, POST, OPTIONS", "cache-control": "no-store" } });
-  }
-  const text = (payload && payload.query && payload.query.text) || url.searchParams.get("query") || url.searchParams.get("q") || "";
-  const answer = nlwebAnswer(String(text), base);
-  const wantsStream = (payload && payload.prefer && payload.prefer.streaming === true) || /text\/event-stream/i.test(request.headers.get("accept") || "") || url.searchParams.get("streaming") === "true";
-  if (!wantsStream) {
-    return new Response(JSON.stringify(answer), {
-      headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "access-control-allow-origin": "*", vary: "accept" }
-    });
-  }
-  const lines = [];
-  const push = (event, data) => lines.push("event: " + event + "\ndata: " + JSON.stringify(data) + "\n\n");
-  push("start", { _meta: { response_type: answer._meta.response_type, version: NLWEB_VERSION, streaming: true } });
-  if (answer.results) answer.results.forEach((item, i) => push("result", { index: i, item }));
-  else push("error", answer);
-  push("complete", { _meta: { response_type: answer._meta.response_type, version: NLWEB_VERSION } });
-  return new Response(lines.join(""), {
-    headers: { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-store", "access-control-allow-origin": "*", vary: "accept" }
   });
 }
 // ── MCP: a stateless Streamable HTTP server over the same read-only facts ──
