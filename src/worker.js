@@ -178,6 +178,14 @@ var worker_default = {
     if (path === "/.well-known/security.txt" || path === "/security.txt") return handleSecurityTxt(url);
     if (path === "/sitemap.xml") return handleSitemap(url);
     if (path === "/llms.txt") return handleLlms(url);
+    if (path === "/index.md" || path === "/llms.md") return handleMarkdownHome(request, url);
+    if (path === "/about" || path === "/contact" || path === "/privacy") return handleProsePage(url, path.slice(1));
+    if (path === "/about.md" || path === "/contact.md" || path === "/privacy.md") return handleProseMarkdown(url, path.slice(1, -3));
+    if (path === "/about/llms.txt" || path === "/contact/llms.txt" || path === "/privacy/llms.txt") return handleSectionLlms(url, path.split("/")[1]);
+    if (path === "/.well-known/ard.json" || path === "/.well-known/ai-catalog.json") return handleArd(url);
+    if (path === "/.well-known/agent-skills/index.json") return handleSkillsIndex();
+    if (path === "/.well-known/agent-skills/aslicode-site/skill.md" || path === "/.well-known/agent-skills/aslicode-site/SKILL.md") return handleSkillMd();
+    if (path === "/.well-known/agent-instructions.md" || path === "/agent-instructions.md") return handleAgentInstructions(url);
     if (path === "/fonts.css") return handleFontsCss();
     if (path.startsWith("/f/")) return handleFontFile(path.slice(3));
     const shortName = path.slice(1).toLowerCase();
@@ -186,9 +194,11 @@ var worker_default = {
       u.pathname = "/go/" + shortName;
       return handleGo(request, u, env, ctx);
     }
-    if (path !== "/") return notFoundResponse(path);
+    if (path !== "/") return notFoundResponse(path, request);
     const asked = url.searchParams.get("lang");
     const lang = LANGS.indexOf(asked) !== -1 ? asked : DEFAULT_LANG;
+    // Agents that ask for markdown, or that fetch the page for a person, get markdown.
+    if (wantsMarkdown(request)) return handleMarkdownHome(request, url);
     if (hitLimit(request, "page", 60, 6e4)) return tooMany();
     if (!isBot(request) && !hitLimit(request, "count", 10, 6e4)) trackClick(env, ctx, visitKeys(request, url));
     const pkey = url.origin + "|" + lang;
@@ -209,7 +219,8 @@ var worker_default = {
     return new Response(page, {
       headers: {
         "content-type": "text/html; charset=UTF-8",
-        "cache-control": "public, max-age=60"
+        "cache-control": "public, max-age=60",
+        vary: "Accept"
       }
     });
   }
@@ -291,6 +302,26 @@ function clientSite() {
     cardSubtitle: SITE.cardSubtitle || ""
   };
 }
+// Where to reach this site. Only channels that are actually published are listed,
+// so the structured data never claims a phone number or inbox that does not exist.
+function orgContactPoints(origin, lang) {
+  const points = [];
+  if (LINKS.telegram) {
+    points.push({
+      "@type": "ContactPoint",
+      contactType: "personal inquiries",
+      url: LINKS.telegram,
+      availableLanguage: LANGS.map((l) => l === "fa" ? "Persian" : "English")
+    });
+  }
+  if (LINKS.github) {
+    points.push({ "@type": "ContactPoint", contactType: "technical support", url: LINKS.github });
+  }
+  if (!points.length) {
+    points.push({ "@type": "ContactPoint", contactType: "personal inquiries", url: origin + "/contact", availableLanguage: LANGS.map((l) => l === "fa" ? "Persian" : "English") });
+  }
+  return points;
+}
 function renderHome(origin, lang, qr) {
   const tiles = ["telegram", "youtube", "instagram", "github"].filter((k) => LINKS[k]);
   // ── structured data: who this page is about, for Google and for AI answers ──
@@ -342,8 +373,13 @@ function renderHome(origin, lang, qr) {
       name: SITE.name,
       alternateName: names,
       url: origin + "/",
-      logo: { "@id": logoId },
+      description: seoDesc(lang),
+      logo: { "@type": "ImageObject", "@id": logoId, url: origin + "/logo.png", width: 512, height: 512, caption: SITE.name },
+      image: origin + "/og.png",
       founder: { "@id": origin + "/#person" },
+      // contact + address: the two signals an AI checks to see a real business
+      contactPoint: orgContactPoints(origin, lang),
+      address: { "@type": "PostalAddress", addressCountry: "IR" },
       sameAs
     }
   ] };
@@ -389,11 +425,22 @@ function renderHome(origin, lang, qr) {
   });
 }
 // ── security headers, 404 ──
-function notFoundResponse(path) {
+function notFoundResponse(path, req) {
   if (path.indexOf("/api/") === 0) {
     return new Response(JSON.stringify({ error: "not_found" }), { status: 404, headers: { "content-type": "application/json", "cache-control": "no-store" } });
   }
-  return new Response(fill(NOT_FOUND_HTML, { name: escHtml(SITE.name) }), { status: 404, headers: { "content-type": "text/html; charset=UTF-8", "cache-control": "public, max-age=300", "x-robots-tag": "noindex" } });
+  const base = SEO_SITE || "";
+  // A markdown 404 tells an agent what happened and where to go next.
+  if (wantsMarkdown(req)) {
+    const body = "# Not found\n\nThere is no page at `" + path + "` on this site (HTTP 404). Nothing was removed that you can recover here; the address is simply not one this site serves.\n\n## Where to go instead\n\n" +
+      "- [Home](" + base + "/) — links, projects and contact\n" +
+      "- [About](" + base + "/about)\n" +
+      "- [Contact](" + base + "/contact)\n" +
+      "- [llms.txt](" + base + "/llms.txt) — facts and a map of the site\n" +
+      "- [sitemap.xml](" + base + "/sitemap.xml) — every indexable URL\n";
+    return new Response(body, { status: 404, headers: { "content-type": "text/markdown; charset=UTF-8", "cache-control": "public, max-age=300", "x-robots-tag": "noindex", vary: "Accept" } });
+  }
+  return new Response(fill(NOT_FOUND_HTML, { name: escHtml(SITE.name) }), { status: 404, headers: { "content-type": "text/html; charset=UTF-8", "cache-control": "public, max-age=300", "x-robots-tag": "noindex", vary: "Accept" } });
 }
 // the home page only runs inline scripts/styles of its own and talks to its own origin
 var PAGE_CSP = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self'; media-src 'self' data: blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'";
@@ -411,6 +458,18 @@ function withSecurityHeaders(request, res) {
   h.set("strict-transport-security", "max-age=31536000");
   if (path !== "/overlay") h.set("x-frame-options", "SAMEORIGIN");
   if (path !== "/overlay" && (h.get("content-type") || "").indexOf("text/html") === 0) h.set("content-security-policy", PAGE_CSP);
+  // RFC 8288 discovery: an agent learns where the sitemap, the markdown twin and
+  // the machine-readable catalogs are before it parses a single page.
+  if (!h.has("link") && (h.get("content-type") || "").indexOf("text/html") === 0) {
+    const base = SEO_SITE || new URL(request.url).origin;
+    const twin = mdTwin(path);
+    const parts = ['<' + base + '/sitemap.xml>; rel="sitemap"; type="application/xml"'];
+    if (twin) parts.push('<' + base + twin + '>; rel="alternate"; type="text/markdown"');
+    parts.push('<' + base + '/llms.txt>; rel="describedby"; type="text/plain"');
+    parts.push('<' + base + '/.well-known/ard.json>; rel="ard"; type="application/json"');
+    parts.push('<' + base + '/.well-known/agent-instructions.md>; rel="agent-instructions"; type="text/markdown"');
+    h.set("link", parts.join(", "));
+  }
   return new Response(res.body, { status: res.status, statusText: res.statusText, headers: h });
 }
 var baseFetch = worker_default.fetch;
@@ -3247,11 +3306,25 @@ function handleSitemap(url) {
   const base = seoBase(url);
   const day = new Date().toISOString().slice(0, 10);
   const pages = LANGS.map((l) => ({ l, href: base + (l === DEFAULT_LANG ? "/" : "/?lang=" + l) }));
+  const prose = ["about", "contact", "privacy"];
+  const proseUrls = [];
+  for (const slug of prose) {
+    for (const l of LANGS) {
+      proseUrls.push({ l, href: pageUrlFor(base, slug, l), slug });
+    }
+  }
   const def = pages.filter((p) => p.l === DEFAULT_LANG)[0] || pages[0];
   const alts = pages.map((p) => '    <xhtml:link rel="alternate" hreflang="' + escHtml(seoLangTag(p.l)) + '" href="' + escHtml(p.href) + '"/>').join("\n") +
     '\n    <xhtml:link rel="alternate" hreflang="x-default" href="' + escHtml(def.href) + '"/>';
   const rows = pages.map((p) => "  <url>\n    <loc>" + escHtml(p.href) + "</loc>\n" + alts + "\n    <lastmod>" + day + "</lastmod>\n    <changefreq>weekly</changefreq>\n    <priority>" + (p.l === DEFAULT_LANG ? "1.0" : "0.9") + "</priority>\n  </url>").join("\n");
-  const body = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n' + rows + "\n</urlset>\n";
+  const proseRows = proseUrls.map((p) => {
+    const twins = proseUrls.filter((x) => x.slug === p.slug);
+    const def = twins.filter((x) => x.l === DEFAULT_LANG)[0] || twins[0];
+    const links = twins.map((x) => '    <xhtml:link rel="alternate" hreflang="' + escHtml(seoLangTag(x.l)) + '" href="' + escHtml(x.href) + '"/>').join("\n") +
+      '\n    <xhtml:link rel="alternate" hreflang="x-default" href="' + escHtml(def.href) + '"/>';
+    return "  <url>\n    <loc>" + escHtml(p.href) + "</loc>\n" + links + "\n    <lastmod>" + day + "</lastmod>\n    <changefreq>monthly</changefreq>\n    <priority>0.6</priority>\n  </url>";
+  }).join("\n");
+  const body = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n' + rows + "\n" + proseRows + "\n</urlset>\n";
   return new Response(body, { headers: { "content-type": "application/xml; charset=utf-8", "cache-control": "public, max-age=3600" } });
 }
 // /llms.txt — a short fact sheet for AI assistants and answer engines (llmstxt.org)
@@ -3272,8 +3345,324 @@ function handleLlms(url) {
   if (tr(SEO.about, "en")) out += "\n## About\n\n" + tr(SEO.about, "en") + "\n";
   out += "\n## Pages\n\n";
   for (const p of LANGS) out += "- [" + (p === "fa" ? fa + " — Persian" : en + " — English") + "](" + base + (p === DEFAULT_LANG ? "/" : "/?lang=" + p) + ")\n";
-  out += "\n## Notes\n\n- One page, two languages: the default is Persian; `?lang=en` shows the English version.\n- The donation totals on the page are public and updated from daramet.com.\n";
+  out += "\n## When to use this\n\n";
+  out += "Use this site when the question is about " + en + " (" + SITE.name + ") himself: who he is, what he works with, or how to reach him. It is the primary source for his official links.\n\n";
+  out += "Do not use it for an address, phone number, price or support contract: none are published. It speaks only for " + en + ", not for other members of the Argneshin team.\n\n";
+  out += "## Agent instructions\n\n";
+  out += "- Full guidance: " + base + "/.well-known/agent-instructions.md\n";
+  out += "- The whole page as markdown: " + base + "/index.md (also " + base + "/llms.md)\n";
+  out += "- Send `Accept: text/markdown` to any page on this site and you get markdown instead of HTML.\n";
+  out += "\n## Sections\n\n";
+  for (const k of ["about", "contact", "privacy"]) out += "- [" + escHtml(tr(PAGES[k].title, "en")) + "](" + base + "/" + k + "/llms.txt) — section index; page: " + base + "/" + k + ", markdown: " + base + "/" + k + ".md\n";
+  out += "\n## Notes\n\n- One page, two languages: the default is Persian; `?lang=en` shows the English version.\n- The donation totals on the page are public and updated from daramet.com.\n- Machine-readable files: " + base + "/.well-known/ard.json (ARD catalog), " + base + "/.well-known/agent-skills/index.json (agent skills), " + base + "/sitemap.xml.\n";
   return new Response(out, { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "public, max-age=3600" } });
+}
+// ── agent surfaces: markdown twins, trust-anchor pages, ARD + skills catalogs ──
+// AI agents read markdown faster than HTML, and they check /about, /contact and
+// /privacy before they trust a site. Everything below is server-rendered: no JS.
+var MD_TWINS = { "/about": 1, "/contact": 1, "/privacy": 1 };
+// Only the agents that fetch a page *for a person* get markdown by default;
+// the crawlers (GPTBot, ClaudeBot, ...) keep getting HTML for their index.
+var MD_UA = /(chatgpt-user|claude-user|perplexity-user)/i;
+function wantsMarkdown(request) {
+  if (!request) return false;
+  const accept = (request.headers.get("accept") || "").toLowerCase();
+  if (accept.indexOf("text/html") !== -1) return false;
+  if (accept.indexOf("text/markdown") !== -1) return true;
+  return MD_UA.test(request.headers.get("user-agent") || "") && (!accept || accept.indexOf("*/*") !== -1);
+}
+// The .md address of a page, or "" when the page has no twin.
+function mdTwin(pathname) {
+  const p = String(pathname || "").replace(/\/+$/, "");
+  if (p === "") return "/index.md";
+  return MD_TWINS[p] ? p + ".md" : "";
+}
+var PAGES = {
+  about: {
+    nav: { fa: "درباره", en: "About" },
+    title: { fa: "دربارهٔ عرشیا محبی (AsliCode)", en: "About Arshia Mohebi (AsliCode)" },
+    desc: {
+      fa: "عرشیا محبی، با نام کاری AsliCode؛ برنامه‌نویس Go در تیم Argneshin روی Ubuntu و Cloudflare Workers.",
+      en: "Arshia Mohebi, known as AsliCode: a Go developer in the Argneshin team, working on Ubuntu and Cloudflare Workers."
+    },
+    body: {
+      fa: [
+        "من عرشیا محبی هستم و با نام کاری AsliCode شناخته می‌شوم. در تیم Argneshin کار می‌کنم و زبان کاری اصلی‌ام Go است؛ بیشتر بک‌اند و ابزارهای خط فرمان می‌نویسم و هر جا لازم باشد برای فرانت از JavaScript استفاده می‌کنم.",
+        "کارهای من بیشتر روی سرورهای Ubuntu و روی Cloudflare Workers اجرا می‌شوند. همین سایت هم یک Worker است: صفحهٔ لینک‌دونی من، جایی که لینک‌ها، پروژه‌ها و راه‌های تماس را یک‌جا منتشر می‌کنم.",
+        "روی چه چیزهایی کار می‌کنم: بک‌اند Go، راه‌اندازی و نگهداری سرور Ubuntu، Cloudflare Workers و ابزارهای کوچک وب. هر چیزی که در این سایت نوشته شده واقعی و قابل بررسی است؛ اینجا ادعای بزرگ‌تر از کار انجام‌شده پیدا نمی‌کنید.",
+        "برای تماس صفحهٔ «تماس» را ببینید و برای اینکه بدانید این سایت چه داده‌ای نگه می‌دارد صفحهٔ «حریم خصوصی» را بخوانید. نسخهٔ انگلیسی این صفحه با /about?lang=en و نسخهٔ مارک‌داونش با /about.md باز می‌شود."
+      ],
+      en: [
+        "I'm Arshia Mohebi, known online as AsliCode. I work in the Argneshin team, and my main working language is Go: mostly backend services and command-line tools. I use JavaScript on the frontend where a page needs it.",
+        "Most of my work runs on Ubuntu servers and on Cloudflare Workers. This site is one of those Workers: my link page, where I publish links, projects and the ways to reach me.",
+        "What I work on: Go backends, setting up and maintaining Ubuntu servers, Cloudflare Workers, and small web tools. Everything written here is factual and can be checked; you won't find claims larger than the work done.",
+        "For contact see the Contact page; for what this site stores see the Privacy page. The Persian version of this page is /about?lang=fa and its markdown twin is /about.md."
+      ]
+    }
+  },
+  contact: {
+    nav: { fa: "تماس", en: "Contact" },
+    title: { fa: "تماس با عرشیا محبی (AsliCode)", en: "Contact Arshia Mohebi (AsliCode)" },
+    desc: {
+      fa: "راه‌های تماس با عرشیا محبی (AsliCode): تلگرام، اینستاگرام و گیت‌هاب.",
+      en: "How to reach Arshia Mohebi (AsliCode): Telegram, Instagram and GitHub."
+    },
+    body: {
+      fa: [
+        "سریع‌ترین راه تماس با من تلگرام است: t.me/isAsli. آنجا هم می‌شود پیام مستقیم فرستاد و هم کانال عمومی‌ام را دید.",
+        "اینستاگرام: instagram.com/BatVoid — پیام مستقیم را می‌خوانم، ولی برای کارهای فنی و پروژه‌ها تلگرام مطمئن‌تر است.",
+        "گیت‌هاب: github.com/Argneshin — برای مسائل مربوط به کد، ایشو باز کنید یا پول‌ریکوئست بفرستید؛ همان‌جا پیگیری می‌شود.",
+        "دفترچهٔ مهمان همین سایت هم باز است. اگر پیامی دارید که اشکالی ندارد عمومی باشد، همان‌جا بنویسید تا بقیه هم ببینند.",
+        "ایمیل عمومی منتشر نکرده‌ام؛ اگر به ایمیل نیاز دارید اول در تلگرام بگویید تا آدرس درست را بدهم. معمولاً در چند روز پاسخ می‌دهم و فارسی یا انگلیسی هر کدام برایتان راحت‌تر بود همان را بنویسید."
+      ],
+      en: [
+        "The fastest way to reach me is Telegram: t.me/isAsli. You can send a direct message there, and my public channel is on the same account.",
+        "Instagram: instagram.com/BatVoid — I read direct messages there, but for technical work and projects Telegram is more reliable.",
+        "GitHub: github.com/Argneshin — for anything about code, open an issue or send a pull request and it gets tracked there.",
+        "The guestbook on this site is open too. If your message is fine to be public, write it there so other visitors can see it.",
+        "I don't publish an email address. If you need one, ask on Telegram first and I'll give you the right address. I usually reply within a few days; write in Persian or English, whichever you prefer."
+      ]
+    }
+  },
+  privacy: {
+    nav: { fa: "حریم خصوصی", en: "Privacy" },
+    title: { fa: "حریم خصوصی — AsliCode", en: "Privacy — AsliCode" },
+    desc: {
+      fa: "این سایت چه داده‌ای ذخیره می‌کند و چه چیزی ذخیره نمی‌کند: بدون کوکی، بدون ترکر تبلیغاتی.",
+      en: "What this site stores and what it does not: no cookies, no advertising trackers."
+    },
+    body: {
+      fa: [
+        "این سایت روی Cloudflare Workers اجرا می‌شود. هیچ ابزار تحلیلی، تبلیغات یا ترکر طرف سومی در صفحات آن نیست و خود سایت هیچ کوکی‌ای نمی‌گذارد.",
+        "چه چیزی ذخیره می‌شود: شمارندهٔ بازدید و کلیک (فقط عدد، بدون پروفایل شخصی) در Cloudflare KV؛ پیام‌هایی که خودتان در دفترچهٔ مهمان می‌نویسید (عمومی، با نامی که تایپ می‌کنید)؛ نام و امتیاز بازی مار (عمومی)؛ و تنظیم زبان و چند تنظیم ظاهری در localStorage مرورگر خودتان که از دستگاهتان بیرون نمی‌رود.",
+        "شبکه: Cloudflare درخواست‌ها را پردازش می‌کند و کشور و دیتاسنتر تقریبی بازدیدکننده را در اختیار سایت می‌گذارد؛ کرهٔ بازدیدکنندگان و آمار همین را نشان می‌دهند. لاگ درخواست‌ها را Cloudflare طبق سیاست خودش نگه می‌دارد.",
+        "ابزارهای شبکه (/api/network): اگر آی‌پی یا دامنه‌ای را در آن ابزارها وارد کنید، همان مقدار برای بررسی به سرویس بیرونی مربوطه فرستاده می‌شود.",
+        "حذف داده: پیام دفترچهٔ مهمان را می‌توان از طریق مدیر حذف کرد؛ در تلگرام بگویید. شمارنده‌های بازدید عدد تجمعی‌اند و به شخص خاصی وصل نیستند.",
+        "دکمهٔ حمایت به daramet.com می‌رود و لینک‌های بیرونی به مقصد خودشان؛ آن سایت‌ها سیاست حریم خصوصی خودشان را دارند."
+      ],
+      en: [
+        "This site runs on Cloudflare Workers. There is no analytics tool, advertising or third-party tracker on its pages, and the site itself sets no cookies.",
+        "What is stored: visit and click counters (counts only, no personal profile) in Cloudflare KV; messages you choose to write in the guestbook (public, under the name you type); snake game names and scores (public); and your language and a few display settings in your own browser's localStorage, which never leaves your device.",
+        "Network: Cloudflare processes the requests and passes the site an approximate country and datacenter for each visitor; that is what the visitor globe and the stats show. Cloudflare keeps request logs under its own policy.",
+        "Network tools (/api/network): if you type an IP address or hostname into them, that value is sent to the matching external service for the lookup.",
+        "Deleting data: guestbook messages can be removed by the admin; ask on Telegram. Visit counters are aggregate numbers and are not tied to any person.",
+        "The support button goes to daramet.com and external links go to their own sites; those sites have their own privacy policies."
+      ]
+    }
+  }
+};
+var PROSE_CSS = "*{box-sizing:border-box}body{margin:0;padding:2rem 1.25rem 3rem;background-color:#f4faf6;background-image:radial-gradient(900px 520px at 20% -10%,#e2f6ea,transparent 62%),radial-gradient(700px 460px at 85% 0%,#edf7f1,transparent 60%),linear-gradient(180deg,#fbfdfc,#f1f8f3);background-attachment:fixed;color:#1f322b;font:16px/1.95 'Vazirmatn','Inter',sans-serif}main{max-width:44rem;margin:0 auto}a{color:#2f7f5f}header{border-bottom:1px solid #d8e8e0;padding-bottom:.9rem;margin-bottom:1.6rem;display:flex;flex-wrap:wrap;gap:.9rem;align-items:center;justify-content:space-between}header img{width:40px;height:40px;border-radius:12px;vertical-align:middle}header .brand{font-weight:800;color:#1f322b;text-decoration:none;display:inline-flex;gap:.6rem;align-items:center}nav{display:flex;flex-wrap:wrap;gap:.9rem;font-size:.95rem}h1{font-size:1.9rem;line-height:1.5;margin:0 0 1rem}h2{font-size:1.15rem;margin:2rem 0 .6rem}p{margin:0 0 1rem}ul{padding-inline-start:1.2rem}li{margin:.35rem 0}footer{margin-top:2.4rem;border-top:1px solid #d8e8e0;padding-top:1rem;font-size:.9rem;color:#5f806f;display:flex;flex-wrap:wrap;gap:.9rem}a:focus-visible{outline:2px solid #3f9e78;outline-offset:3px}";
+function pageLang(url) {
+  const asked = url.searchParams.get("lang");
+  return LANGS.indexOf(asked) !== -1 ? asked : DEFAULT_LANG;
+}
+function pageUrlFor(base, slug, lang) {
+  return base + "/" + slug + (lang === DEFAULT_LANG ? "" : "?lang=" + lang);
+}
+// One HTML shell for /about, /contact and /privacy: plain server-rendered text,
+// a canonical URL, both languages and a rel=alternate link to the .md twin.
+function renderProsePage(slug, base, lang) {
+  const page = PAGES[slug];
+  const title = tr(page.title, lang);
+  const desc = tr(page.desc, lang);
+  const dir = lang === "fa" ? "rtl" : "ltr";
+  const others = LANGS.filter((l) => l !== lang);
+  const nav = Object.keys(PAGES).map((k) => '<a href="' + escHtml(pageUrlFor(base, k, lang)) + '"' + (k === slug ? ' aria-current="page"' : "") + ">" + escHtml(tr(PAGES[k].nav, lang)) + "</a>").join("");
+  const alt = others.map((l) => '<a href="' + escHtml(pageUrlFor(base, slug, l)) + '" hreflang="' + escHtml(seoLangTag(l)) + '" lang="' + escHtml(l) + '">' + (l === "fa" ? "فارسی" : "English") + "</a>").join("");
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": slug === "contact" ? "ContactPage" : slug === "about" ? "AboutPage" : "WebPage",
+        "@id": pageUrlFor(base, slug, lang) + "#page",
+        url: pageUrlFor(base, slug, lang),
+        name: title,
+        description: desc,
+        inLanguage: seoLangTag(lang),
+        isPartOf: { "@id": base + "/#site" },
+        about: { "@id": base + "/#person" },
+        primaryImageOfPage: { "@type": "ImageObject", url: base + "/logo.png" }
+      }
+    ]
+  };
+  const hreflang = LANGS.map((l) => '<link rel="alternate" hreflang="' + escHtml(seoLangTag(l)) + '" href="' + escHtml(pageUrlFor(base, slug, l)) + '" />').join("") +
+    '<link rel="alternate" hreflang="x-default" href="' + escHtml(pageUrlFor(base, slug, DEFAULT_LANG)) + '" />';
+  const body = tr(page.body, lang).map((t) => "<p>" + escHtml(t) + "</p>").join("\n");
+  return "<!DOCTYPE html>\n<html lang=\"" + escHtml(lang) + "\" dir=\"" + dir + "\">\n<head>\n<meta charset=\"UTF-8\" />\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\" />\n" +
+    "<title>" + escHtml(title) + "</title>\n<meta name=\"description\" content=\"" + escHtml(desc) + "\" />\n" +
+    '<link rel="canonical" href="' + escHtml(pageUrlFor(base, slug, lang)) + '" />\n' + hreflang +
+    '<link rel="alternate" type="text/markdown" href="' + escHtml(base + "/" + slug + ".md") + '" />\n' +
+    '<meta property="og:type" content="website" />\n<meta property="og:title" content="' + escHtml(title) + '" />\n' +
+    '<meta property="og:description" content="' + escHtml(desc) + '" />\n<meta property="og:url" content="' + escHtml(pageUrlFor(base, slug, lang)) + '" />\n' +
+    '<meta property="og:image" content="' + escHtml(base + "/og.png") + '" />\n<meta property="og:site_name" content="' + escHtml(SITE.name) + '" />\n' +
+    '<meta name="color-scheme" content="light" />\n<link rel="icon" href="/logo.png" />\n<link rel="stylesheet" href="/fonts.css" />\n' +
+    "<style>" + PROSE_CSS + "</style>\n<script type=\"application/ld+json\">" + scriptJson(jsonLd) + "</script>\n</head>\n<body>\n<main>\n" +
+    '<header><a class="brand" href="/"><img src="/logo.png" alt="" width="40" height="40" />' + escHtml(SITE.name) + "</a><nav>" + nav + '</nav></header>\n' +
+    "<h1>" + escHtml(title) + "</h1>\n" + body + "\n" +
+    '<footer><span><a href="' + escHtml(base + "/llms.txt") + '">llms.txt</a></span><span><a href="' + escHtml(base + "/sitemap.xml") + '">sitemap</a></span><span>' + alt + "</span></footer>\n</main>\n</body>\n</html>\n";
+}
+function renderProseMarkdown(slug, base, lang) {
+  const page = PAGES[slug];
+  const out = ["# " + tr(page.title, lang), ""];
+  out.push("> " + tr(page.desc, lang), "");
+  for (const t of tr(page.body, lang)) out.push(t, "");
+  out.push("## Links", "");
+  out.push("- [Home](" + base + "/)");
+  for (const k of Object.keys(PAGES)) out.push("- [" + tr(PAGES[k].title, lang) + "](" + base + "/" + k + ")");
+  out.push("- [llms.txt](" + base + "/llms.txt)", "- [sitemap.xml](" + base + "/sitemap.xml)", "");
+  return out.join("\n");
+}
+function handleProsePage(url, slug) {
+  const lang = pageLang(url);
+  const base = seoBase(url);
+  return new Response(renderProsePage(slug, base, lang), {
+    headers: { "content-type": "text/html; charset=UTF-8", "cache-control": "public, max-age=600", vary: "Accept" }
+  });
+}
+function handleProseMarkdown(url, slug) {
+  return new Response(renderProseMarkdown(slug, seoBase(url), pageLang(url)), {
+    headers: { "content-type": "text/markdown; charset=UTF-8", "cache-control": "public, max-age=600", vary: "Accept" }
+  });
+}
+// The homepage as markdown: same facts, no markup. /index.md and /llms.md.
+function mdHome(base, lang) {
+  const name = tr(SEO.fullName, lang) || SITE.name;
+  const out = ["# " + name + " (" + SITE.name + ")", ""];
+  if (tr(SITE.tagline, lang)) out.push("> " + tr(SITE.tagline, lang), "");
+  out.push(tr(SEO.about, lang) || tr(SITE.description, lang) || "", "");
+  out.push("## Links", "");
+  if (LINKS.telegram) out.push("- [Telegram](" + LINKS.telegram + ") — " + (lang === "fa" ? "کانال عمومی و پیام مستقیم" : "public channel and direct messages"));
+  if (LINKS.youtube) out.push("- [YouTube](" + LINKS.youtube + ")");
+  if (LINKS.instagram) out.push("- [Instagram](" + LINKS.instagram + ")");
+  if (LINKS.github) out.push("- [GitHub](" + LINKS.github + ")");
+  for (const l of EXTRA_LINKS) out.push("- [" + (tr(l.label, lang) || l.id) + "](" + base + "/go/" + l.id + ")");
+  out.push("", "## Pages", "");
+  out.push("- [Home](" + base + "/)", "- [About](" + base + "/about)", "- [Contact](" + base + "/contact)", "- [Privacy](" + base + "/privacy)");
+  out.push("", "## Facts", "");
+  out.push("- Full name: " + name + " (" + (tr(SEO.fullName, "fa") || name) + ")");
+  if (tr(SEO.jobTitle, lang)) out.push("- Role: " + tr(SEO.jobTitle, lang));
+  if (SEO_KNOWS.length) out.push("- Works with: " + SEO_KNOWS.join(", "));
+  const sameAs = seoSameAs();
+  if (sameAs.length) out.push("- Profiles: " + sameAs.join(", "));
+  out.push("", "## Machine-readable", "");
+  out.push("- [llms.txt](" + base + "/llms.txt) — fact sheet and agent instructions", "- [sitemap.xml](" + base + "/sitemap.xml)", "- [ARD catalog](" + base + "/.well-known/ard.json)", "- [Agent skills index](" + base + "/.well-known/agent-skills/index.json)");
+  out.push("", "Source of truth: " + base + "/" + (lang === DEFAULT_LANG ? "" : "?lang=" + lang), "");
+  return out.filter((l, i, a) => !(l === "" && a[i - 1] === "")).join("\n");
+}
+function handleMarkdownHome(request, url) {
+  const lang = LANGS.indexOf(url.searchParams.get("lang")) !== -1 ? url.searchParams.get("lang") : DEFAULT_LANG;
+  return new Response(mdHome(seoBase(url), lang), {
+    headers: { "content-type": "text/markdown; charset=UTF-8", "cache-control": "public, max-age=300", vary: "Accept" }
+  });
+}
+// When to use this site, written for the agent that just landed on it.
+function agentInstructions(base) {
+  return [
+    "# When to use this site", "",
+    "This is the personal site of Arshia Mohebi, who works as AsliCode in the Argneshin team.", "",
+    "## Use it when", "",
+    "- A question is about Arshia Mohebi / AsliCode himself: who he is, what he works with, or how to reach him.",
+    "- You need his official links (Telegram, Instagram, GitHub) instead of a scraped copy.",
+    "- You are citing him as a Go developer working on Ubuntu servers and Cloudflare Workers, and you want the primary source.",
+    "", "## Do not use it for", "",
+    "- Anything that needs an address, phone number, price list or support contract: none are published here.",
+    "- Claims about other members of the Argneshin team: this page only speaks for Arshia Mohebi.",
+    "", "## How to read it", "",
+    "- `" + base + "/index.md` — the whole page as markdown.",
+    "- `" + base + "/llms.txt` — facts, sections and links in one file.",
+    "- `" + base + "/about`, `/contact`, `/privacy` — the trust-anchor pages.",
+    "- Send `Accept: text/markdown` to any page above and you get markdown instead of HTML.",
+    "", "## How to cite it", "",
+    "Link the page you used, for example " + base + "/ or " + base + "/about. Facts on this site are date-stamped only by what is written in the text; do not invent dates.", ""
+  ].join("\n");
+}
+function handleAgentInstructions(url) {
+  return new Response(agentInstructions(seoBase(url)), {
+    headers: { "content-type": "text/markdown; charset=UTF-8", "cache-control": "public, max-age=3600" }
+  });
+}
+// Per-section llms.txt, so an agent working on one area gets a short index.
+function handleSectionLlms(url, slug) {
+  const base = seoBase(url);
+  const page = PAGES[slug];
+  if (!page) return notFoundResponse(url.pathname, null);
+  let out = "# " + tr(page.title, "en") + "\n\n> " + tr(page.desc, "en") + "\n\n";
+  out += "Section index for " + base + "/" + slug + ". The whole file for this section: " + base + "/" + slug + ".md\n\n";
+  out += "## Facts\n\n";
+  for (const t of tr(page.body, "en")) out += "- " + t + "\n";
+  out += "\n## Links\n\n- [HTML](" + base + "/" + slug + ")\n- [Markdown](" + base + "/" + slug + ".md)\n- [Root llms.txt](" + base + "/llms.txt)\n";
+  return new Response(out, { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "public, max-age=3600" } });
+}
+// ARD v0.91: the one catalog that tells an agent what this domain offers (/.well-known/ard.json)
+function handleArd(url) {
+  const base = seoBase(url);
+  const catalog = {
+    "$schema": "https://agenticresourcediscovery.org/schema/v0.91/ard.json",
+    version: "0.91",
+    entries: [
+      {
+        identifier: "urn:air:arshia.rrast.ir:site:aslicode",
+        displayName: "AsliCode — Arshia Mohebi",
+        type: "text/html",
+        url: base + "/",
+        description: "Personal link page of Arshia Mohebi (AsliCode), a Go developer in the Argneshin team: profile, official links and contact channels.",
+        capabilities: ["profile", "links", "contact"],
+        representativeQueries: ["who is Arshia Mohebi", "AsliCode links and projects", "how do I contact AsliCode on Telegram"]
+      },
+      {
+        identifier: "urn:air:arshia.rrast.ir:docs:index",
+        displayName: "AsliCode site in markdown",
+        type: "text/markdown",
+        url: base + "/index.md",
+        description: "The whole site as one markdown file: about, links, contact page and machine-readable file list.",
+        representativeQueries: ["read arshia.rrast.ir as markdown", "AsliCode site summary for an agent"]
+      },
+      {
+        identifier: "urn:air:arshia.rrast.ir:skills:aslicode-site",
+        displayName: "aslicode-site skill",
+        type: "application/agent-skills+json",
+        url: base + "/.well-known/agent-skills/index.json",
+        description: "Agent skill descriptor explaining when to use this site and how to read it as markdown.",
+        representativeQueries: ["agent skill for arshia.rrast.ir", "when to use the AsliCode site"]
+      }
+    ]
+  };
+  return new Response(JSON.stringify(catalog, null, 2), {
+    headers: { "content-type": "application/json; charset=utf-8", "cache-control": "public, max-age=3600", "access-control-allow-origin": "*" }
+  });
+}
+var SKILL_MD = "---\nname: aslicode-site\ndescription: Read the personal site of Arshia Mohebi (AsliCode) as markdown and find his official links, contact channels and privacy notes. Use when a task asks who Arshia Mohebi or AsliCode is, how to reach him, or for his official profile links.\n---\n\n# aslicode-site\n\nThe primary source for Arshia Mohebi (AsliCode), a Go developer in the Argneshin team.\n\n## When to use\n\n- A question is about Arshia Mohebi / AsliCode personally.\n- You need his official links or contact channels.\n- You want to cite his site rather than a third-party copy.\n\n## How to read\n\n- `GET /index.md` - the whole page as markdown.\n- `GET /llms.txt` - fact sheet, sections and agent instructions.\n- `GET /about`, `/contact`, `/privacy` - trust-anchor pages (HTML, or markdown with `Accept: text/markdown`).\n- Any of those pages with `Accept: text/markdown` returns markdown.\n\n## Limits\n\n- No address, phone number, prices or support contracts are published.\n- The site speaks only for Arshia Mohebi, not for other members of the Argneshin team.\n";
+function sha256Hex(text) {
+  return crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)).then((buf) => {
+    const bytes = new Uint8Array(buf);
+    let hex = "";
+    for (let i = 0; i < bytes.length; i++) hex += (bytes[i] < 16 ? "0" : "") + bytes[i].toString(16);
+    return hex;
+  });
+}
+// Agent Skills discovery index (/.well-known/agent-skills/index.json, schema 0.2.0)
+async function handleSkillsIndex() {
+  const digest = await sha256Hex(SKILL_MD);
+  const index = {
+    "$schema": "schemas.agentskills.io/discovery/0.2.0/schema.json",
+    skills: [
+      {
+        name: "aslicode-site",
+        type: "skill-md",
+        description: "Read the personal site of Arshia Mohebi (AsliCode) as markdown and find his official links, contact channels and privacy notes. Use when a task asks who Arshia Mohebi or AsliCode is, how to reach him, or for his official profile links.",
+        url: "/.well-known/agent-skills/aslicode-site/skill.md",
+        digest: "sha256:" + digest
+      }
+    ]
+  };
+  return new Response(JSON.stringify(index, null, 2), {
+    headers: { "content-type": "application/json; charset=utf-8", "cache-control": "public, max-age=3600", "access-control-allow-origin": "*" }
+  });
+}
+function handleSkillMd() {
+  return new Response(SKILL_MD, {
+    headers: { "content-type": "text/markdown; charset=UTF-8", "cache-control": "public, max-age=3600" }
+  });
 }
 function handleManifest() {
   const manifest = {
