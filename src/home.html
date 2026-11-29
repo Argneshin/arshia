@@ -74,6 +74,7 @@
 <noscript><style>.tagline.pending{ visibility: visible; }</style></noscript>
 </head>
 <body class="{{off}}">
+  <a class="skip" href="#main" data-i18n="skipToContent">{{skip}}</a>
   <canvas id="kinetic-grid"></canvas>
 
   <button type="button" class="ach-btn" id="achBtn" aria-label="Achievements">
@@ -86,7 +87,7 @@
     <button type="button" data-set-lang="en" aria-pressed="false">EN</button>
   </div>
 
-  <main>
+  <main id="main" tabindex="-1">
     <div class="side">
     <div class="profile">
       <div class="mark-wrap">

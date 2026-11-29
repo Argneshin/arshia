@@ -483,6 +483,7 @@ function renderHome(origin, lang, qr) {
     defaultLang: DEFAULT_LANG,
     off: offParts().map((k) => "off-" + k).concat(tiles.length ? ["tiles-" + tiles.length, "last-" + tiles[tiles.length - 1]] : []).join(" "),
     name: escHtml(SITE.name),
+    skip: escHtml(skipLabel(lang)),
     desc: escHtml(tr(SITE.description, lang)),
     tagline: escHtml(tr(SITE.tagline, lang)),
     signature: escHtml(SITE.signature || ""),
@@ -521,7 +522,48 @@ function notFoundResponse(path, req) {
       "- [sitemap.xml](" + base + "/sitemap.xml) — every indexable URL\n";
     return new Response(body, { status: 404, headers: { "content-type": "text/markdown; charset=UTF-8", "cache-control": "public, max-age=300", "x-robots-tag": "noindex", vary: "Accept" } });
   }
-  return new Response(fill(NOT_FOUND_HTML, { name: escHtml(SITE.name) }), { status: 404, headers: { "content-type": "text/html; charset=UTF-8", "cache-control": "public, max-age=300", "x-robots-tag": "noindex", vary: "Accept" } });
+  let lang = DEFAULT_LANG;
+  try {
+    if (req && req.url) lang = pageLang(new URL(req.url));
+  } catch (e) {
+  }
+  return new Response(renderNotFound(path, lang), { status: 404, headers: { "content-type": "text/html; charset=UTF-8", "cache-control": "public, max-age=300", "x-robots-tag": "noindex", "content-language": lang, vary: "Accept" } });
+}
+// The 404 is a real page in the visitor's language: same shell as the prose
+// pages, a switch to the other language for this exact address, and the main
+// pages one tap away. It stays out of the index in every language.
+var NF_CSS = ".code{margin:0 0 .15rem;font:800 2.6rem/1 'Inter',sans-serif;color:var(--accent);letter-spacing:.08em}.asked{color:var(--muted);font-size:.9rem;margin:0 0 1.3rem}.asked code{unicode-bidi:plaintext;overflow-wrap:anywhere;direction:ltr;display:inline-block}";
+function renderNotFound(path, lang) {
+  const base = SEO_SITE || "";
+  const dir = lang === "fa" ? "rtl" : "ltr";
+  const safePath = String(path || "/").slice(0, 180);
+  const home = base + (lang === DEFAULT_LANG ? "/" : "/?lang=" + lang);
+  const switchHtml = LANGS.map((l) =>
+    '<a href="' + escHtml(safePath + (l === DEFAULT_LANG ? "" : "?lang=" + l)) + '" hreflang="' + escHtml(seoLangTag(l)) + '" lang="' + escHtml(l) + '"' + (l === lang ? ' aria-current="true"' : "") + ">" + (l === "fa" ? "فارسی" : "English") + "</a>"
+  ).join("");
+  const mainLinks = [["", lang === "fa" ? "صفحهٔ اصلی" : "Home"]].concat(["projects", "blog", "about", "contact"].map((k) => [k, tr(NAV_LABELS[k], lang)]));
+  const links = mainLinks.map(([slug, label]) =>
+    '<a href="' + escHtml(slug ? pageUrlFor(base, slug, lang) : home) + '">' + escHtml(label) + "</a>"
+  ).join("");
+  return fill(NOT_FOUND_HTML, {
+    lang,
+    dir,
+    title: escHtml((lang === "fa" ? "صفحه پیدا نشد" : "Page not found") + " | " + SITE.name),
+    name: escHtml(SITE.name),
+    home: escHtml(home),
+    skip: escHtml(skipLabel(lang)),
+    heading: escHtml(lang === "fa" ? "صفحه پیدا نشد" : "Page not found"),
+    msg: escHtml(lang === "fa"
+      ? "این آدرس روی سایت وجود ندارد؛ ممکن است نشانی عوض شده باشد یا هرگز چنین صفحه‌ای نبوده باشد."
+      : "There is nothing at this address. It may have moved, or it never existed."),
+    askedLabel: escHtml(lang === "fa" ? "نشانی درخواستی:" : "Requested address:"),
+    path: escHtml(safePath),
+    links,
+    switch: switchHtml,
+    langLabel: escHtml(lang === "fa" ? "زبان" : "Language"),
+    navLabel: escHtml(lang === "fa" ? "صفحه‌های اصلی" : "Main pages"),
+    css: PROSE_CSS + A11Y_CSS + NF_CSS
+  });
 }
 // the home page only runs inline scripts/styles of its own and talks to its own origin
 var PAGE_CSP = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self'; media-src 'self' data: blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'";
@@ -1218,6 +1260,10 @@ var STAT_LABELS = [["page", "Page views"]].concat(
 );
 function escHtml(s) {
   return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+var SKIP_TEXT = { fa: "رفتن به محتوا", en: "Skip to content" };
+function skipLabel(lang) {
+  return tr(SKIP_TEXT, lang);
 }
 function countryLabel(code) {
   if (code === "XX") return "Unknown";
@@ -3598,6 +3644,9 @@ var PAGES = {
     }
   }
 };
+// The home page gets these from public/style.css; the server-rendered pages do
+// not load that file, so the skip link and the motion setting live here too.
+var A11Y_CSS = ".skip{position:fixed;inset-inline-start:12px;top:12px;z-index:1000;padding:.6rem 1rem;border-radius:999px;background:#fff;color:var(--link,#245f47);border:1px solid rgba(31,94,70,.18);box-shadow:0 8px 24px rgba(31,94,70,.18);font-size:.9rem;font-weight:700;text-decoration:none;transform:translateY(-160%);transition:transform .2s var(--ease,ease)}.skip:focus,.skip:focus-visible{transform:none;outline:2px solid var(--accent,#3f9e78);outline-offset:3px}main:focus{outline:none}@media (prefers-reduced-motion: reduce){*,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important;scroll-behavior:auto!important}html{scroll-behavior:auto}.cursor{display:none}}";
 var PROSE_CSS = `:root{--bg:#f4faf6;--accent:#3f9e78;--accent-dark:#378c69;--link:#2b7355;--link-dark:#245f47;--surface:rgba(255,255,255,.72);--border:rgba(31,94,70,.12);--text:#1f322b;--muted:#5b7767;--ink-soft:#4f6a5d;--green-4:#e7f7ee;--shadow:0 12px 30px rgba(31,94,70,.08);--ease:cubic-bezier(.16,.8,.24,1);color-scheme:light}
 *{box-sizing:border-box}
 html{overflow-x:hidden;scroll-behavior:smooth}
@@ -3951,10 +4000,11 @@ function docShell(o) {
     '<meta property="og:site_name" content="' + escHtml(SITE.name) + '" />\n' +
     '<meta property="og:locale" content="' + (lang === "fa" ? "fa_IR" : "en_US") + '" />\n' + articleMeta +
     '<meta name="twitter:card" content="summary_large_image" />\n<meta name="twitter:title" content="' + escHtml(o.title) + '" />\n<meta name="twitter:description" content="' + escHtml(o.desc) + '" />\n<meta name="twitter:image" content="' + escHtml(base + "/og.png") + '" />\n' +
-    (o.head || "") + "<style>" + PROSE_CSS + "</style>\n" + jsonLd + "</head>\n<body>\n<div class=\"wrap\">\n" +
+    (o.head || "") + "<style>" + PROSE_CSS + A11Y_CSS + "</style>\n" + jsonLd + "</head>\n<body>\n" +
+    '<a class="skip" href="#main">' + escHtml(skipLabel(lang)) + "</a>\n<div class=\"wrap\">\n" +
     '<header class="top"><a class="brand" href="' + escHtml(homeFor(lang)) + '"><img src="/logo.png" alt="" width="40" height="40" />' + escHtml(SITE.name) + '</a><div class="lang">' + langSwitch + "</div></header>\n" +
     '<nav class="pills">' + nav + "</nav>\n" +
-    "<main class=\"card\">\n<h1>" + escHtml(o.title) + "</h1>\n" + lede + o.body + "\n" + updated + "\n</main>\n" +
+    "<main class=\"card\" id=\"main\" tabindex=\"-1\">\n<h1>" + escHtml(o.title) + "</h1>\n" + lede + o.body + "\n" + updated + "\n</main>\n" +
     '<footer class="bot"><a href="' + escHtml(base + "/") + '">' + escHtml(lang === "fa" ? "صفحهٔ اصلی" : "Home") + "</a>" +
     '<a href="' + escHtml(base + "/index.md") + '">index.md</a>' +
     '<a href="' + escHtml(base + "/llms.txt") + '">llms.txt</a>' +
