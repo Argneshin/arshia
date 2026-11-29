@@ -103,6 +103,14 @@ var SEO_KNOWS = (Array.isArray(SEO.knowsAbout) ? SEO.knowsAbout : []).filter((x)
 var SEO_EXTRA_SAME = (Array.isArray(SEO.sameAs) ? SEO.sameAs : []).filter((u) => /^https:\/\/[^\s]+$/i.test(String(u || "")));
 // Public source repo: AGENTS.md, the plugin manifest and the skill live there.
 var SEO_REPO = /^https:\/\/[^\s]+$/i.test(String(SEO.repo || "")) ? String(SEO.repo).replace(/\/+$/, "") : "";
+// Contact and identity facts: these are published in the page, the Person schema and /llms.txt.
+var SEO_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(SEO.email || "").trim()) ? String(SEO.email).trim() : "";
+var SEO_CITY = SEO.location && SEO.location.city ? SEO.location.city : "";
+var SEO_COUNTRY = /^[A-Z]{2}$/.test(String(SEO.location && SEO.location.country || "")) ? String(SEO.location.country) : "";
+var SEO_SINCE = /^\d{4}$/.test(String(SEO.since || "")) ? String(SEO.since) : "";
+var SEO_UPDATED = /^\d{4}-\d{2}-\d{2}$/.test(String(SEO.updated || "")) ? String(SEO.updated) : "";
+var SEO_ORG_URL = "https://github.com/Argneshin";
+var SEO_FAQ = (Array.isArray(SEO.faq) ? SEO.faq : []).filter((x) => x && x.q && x.a && (tr(x.q, "en") || tr(x.q, "fa")) && (tr(x.a, "en") || tr(x.a, "fa")));
 // The address this page claims to live at, whatever host it was opened on.
 function seoBase(url) {
   return SEO_SITE || url.origin;
@@ -178,7 +186,7 @@ var worker_default = {
     if (path === "/manifest.webmanifest") return handleManifest();
     if (path === "/robots.txt") return handleRobots(url);
     if (path === "/.well-known/security.txt" || path === "/security.txt") return handleSecurityTxt(url);
-    if (path === "/sitemap.xml") return handleSitemap(url);
+    if (path === "/sitemap.xml") return handleSitemap(url, env);
     if (path === "/llms.txt") return handleLlms(url);
     if (path === "/index.md" || path === "/llms.md") return handleMarkdownHome(request, url);
     if (path === "/about" || path === "/contact" || path === "/privacy") {
@@ -187,6 +195,27 @@ var worker_default = {
     }
     if (path === "/about.md" || path === "/contact.md" || path === "/privacy.md") return handleProseMarkdown(url, path.slice(1, -3));
     if (path === "/about/llms.txt" || path === "/contact/llms.txt" || path === "/privacy/llms.txt") return handleSectionLlms(url, path.split("/")[1]);
+    if (path === "/projects") return handleProjectsPage(request, url, env);
+    if (path === "/blog") return handleBlogPage(request, url, env);
+    if (path === "/projects.md") return contentMarkdown("projects", seoBase(url), pageLang(url), await getContent(env));
+    if (path === "/blog.md") return contentMarkdown("blog", seoBase(url), pageLang(url), await getContent(env));
+    if (path === "/blog/feed.xml" || path === "/blog/rss.xml") return handleBlogFeed(url, env);
+    if (path.indexOf("/blog/") === 0) {
+      const rest = path.slice(6).replace(/\/+$/, "");
+      if (/\.md$/i.test(rest)) {
+        const slug = rest.slice(0, -3);
+        if (/^[a-z0-9\u0600-\u06FF-]{1,60}$/i.test(slug)) {
+          const posts = (await getContent(env)).posts;
+          const post = posts.filter((p) => p.slug === slug)[0];
+          if (post) return postMarkdown(post, seoBase(url), pageLang(url));
+        }
+        return notFoundResponse(path, request);
+      }
+      if (/^[a-z0-9\u0600-\u06FF-]{1,60}$/i.test(rest)) return handleBlogPost(request, url, env, rest);
+      return notFoundResponse(path, request);
+    }
+    if (path === "/admin/content") return handleAdminContent(request, env);
+    if (path === "/api/content" && request.method === "POST") return handleContentPost(request, env);
     if (path === "/mcp" || path === "/mcp/") return handleMcp(request, url);
     if (path === "/mcp/server-card" || path === "/.well-known/mcp/server-card.json") return handleMcpServerCard(url);
     if (path === "/.well-known/mcp.json") return handleMcpDiscovery(url);
@@ -305,6 +334,7 @@ function clientSite() {
   });
   const contact = [];
   if (LINKS.telegram) contact.push({ kind: "telegram", label: "Telegram", url: LINKS.telegram, note: { fa: "سریع‌ترین راه تماس؛ پیام مستقیم", en: "Fastest way to reach me; direct messages" } });
+  if (SEO_EMAIL) contact.push({ kind: "email", label: "Email", url: "mailto:" + SEO_EMAIL, note: { fa: "برای پیام‌های رسمی‌تر", en: "For more formal messages" } });
   if (LINKS.instagram) contact.push({ kind: "instagram", label: "Instagram", url: LINKS.instagram, note: { fa: "پیام مستقیم خوانده می‌شود", en: "Direct messages are read" } });
   if (LINKS.github) contact.push({ kind: "github", label: "GitHub", url: LINKS.github, note: { fa: "برای کد و پروژه‌ها: ایشو و پول‌ریکوئست", en: "For code and projects: issues and pull requests" } });
   contact.push({ kind: "contact-page", label: "Contact page", url: "/contact", note: { fa: "همهٔ راه‌های تماس", en: "Every contact channel" } });
@@ -343,6 +373,9 @@ function orgContactPoints(origin, lang) {
       availableLanguage: LANGS.map((l) => l === "fa" ? "Persian" : "English")
     });
   }
+  if (SEO_EMAIL) {
+    points.push({ "@type": "ContactPoint", contactType: "formal inquiries", email: SEO_EMAIL, availableLanguage: LANGS.map((l) => l === "fa" ? "Persian" : "English") });
+  }
   if (LINKS.github) {
     points.push({ "@type": "ContactPoint", contactType: "technical support", url: LINKS.github });
   }
@@ -372,6 +405,15 @@ function renderHome(origin, lang, qr) {
   if (tr(SEO.jobTitle, lang)) person.jobTitle = tr(SEO.jobTitle, lang);
   if (sameAs.length) person.sameAs = sameAs;
   if (SEO_KNOWS.length) person.knowsAbout = SEO_KNOWS;
+  if (SEO_EMAIL) person.email = "mailto:" + SEO_EMAIL;
+  if (SEO_CITY || SEO_COUNTRY) {
+    person.address = { "@type": "PostalAddress" };
+    if (SEO_CITY) person.address.addressLocality = tr(SEO_CITY, lang) || tr(SEO_CITY, "en");
+    if (SEO_COUNTRY) person.address.addressCountry = SEO_COUNTRY;
+  }
+  // Who he works with: an entity an answer engine can link the person to.
+  person.worksFor = { "@type": "Organization", name: "Argneshin", url: SEO_ORG_URL };
+  if (SEO_SINCE) person.hasOccupation = { "@type": "Occupation", name: tr(SEO.jobTitle, lang) || "Developer", description: tr(SEO.about, lang) };
   const jsonLd = { "@context": "https://schema.org", "@graph": [
     {
       "@type": "WebSite",
@@ -416,8 +458,8 @@ function renderHome(origin, lang, qr) {
   const tgLabel = TELEGRAM_CHANNEL ? "t.me/" + TELEGRAM_CHANNEL : "Telegram";
   const tgHref = LINKS.telegram || "/contact";
   const aboutMore = {
-    fa: '<p class="about-more">اگر می‌خواهید تماس بگیرید، تلگرام سریع‌ترین راه است: <a href="' + escHtml(tgHref) + '" rel="noopener">' + escHtml(tgLabel) + '</a>. صفحهٔ <a href="/contact">تماس</a> همهٔ راه‌ها را دارد و صفحهٔ <a href="/privacy">حریم خصوصی</a> می‌گوید این سایت چه داده‌ای نگه می‌دارد.</p>',
-    en: '<p class="about-more">To get in touch, Telegram is the fastest route: <a href="' + escHtml(tgHref) + '" rel="noopener">' + escHtml(tgLabel) + '</a>. The <a href="/contact">contact page</a> lists every channel, and the <a href="/privacy">privacy page</a> explains what this site stores.</p>'
+    fa: '<p class="about-more">اگر می‌خواهید تماس بگیرید، تلگرام سریع‌ترین راه است: <a href="' + escHtml(tgHref) + '" rel="noopener">' + escHtml(tgLabel) + '</a>. صفحهٔ <a href="/contact">تماس</a> همهٔ راه‌ها را دارد، <a href="/projects">پروژه‌ها</a> و <a href="/blog">نوشته‌ها</a> کارهای منتشرشده‌ام را نشان می‌دهند و صفحهٔ <a href="/privacy">حریم خصوصی</a> می‌گوید این سایت چه داده‌ای نگه می‌دارد.</p>',
+    en: '<p class="about-more">To get in touch, Telegram is the fastest route: <a href="' + escHtml(tgHref) + '" rel="noopener">' + escHtml(tgLabel) + '</a>. The <a href="/contact">contact page</a> lists every channel, <a href="/projects">projects</a> and <a href="/blog">writing</a> show what is published, and the <a href="/privacy">privacy page</a> explains what this site stores.</p>'
   };
   const aboutHtml = ["fa", "en"].filter((l) => LANGS.indexOf(l) !== -1).map((l) => '<div class="about-' + l + '" lang="' + seoLangTag(l) + '" dir="' + (l === "fa" ? "rtl" : "ltr") + '"><h2>' + escHtml(l === "fa" ? "دربارهٔ " + (tr(SEO.fullName, "fa") || SITE.name) : "About " + (tr(SEO.fullName, "en") || SITE.name)) + "</h2><p>" + escHtml(tr(SEO.about, l)) + "</p>" + aboutMore[l] + "</div>").join("");
   return fill(HTML, {
@@ -3337,11 +3379,11 @@ function handleSecurityTxt(url) {
   const body = "Contact: " + SITE.securityContact + "\nExpires: " + exp + "\nPreferred-Languages: " + LANGS.join(", ") + "\nCanonical: " + url.origin + "/.well-known/security.txt\n";
   return new Response(body, { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "public, max-age=3600" } });
 }
-function handleSitemap(url) {
+async function handleSitemap(url, env) {
   const base = seoBase(url);
-  const day = new Date().toISOString().slice(0, 10);
+  const day = SEO_UPDATED || new Date().toISOString().slice(0, 10);
   const pages = LANGS.map((l) => ({ l, href: base + (l === DEFAULT_LANG ? "/" : "/?lang=" + l) }));
-  const prose = ["about", "contact", "privacy"];
+  const prose = ["about", "projects", "blog", "contact", "privacy"];
   const proseUrls = [];
   for (const slug of prose) {
     for (const l of LANGS) {
@@ -3359,7 +3401,16 @@ function handleSitemap(url) {
       '\n    <xhtml:link rel="alternate" hreflang="x-default" href="' + escHtml(def.href) + '"/>';
     return "  <url>\n    <loc>" + escHtml(p.href) + "</loc>\n" + links + "\n    <lastmod>" + day + "</lastmod>\n    <changefreq>monthly</changefreq>\n    <priority>0.6</priority>\n  </url>";
   }).join("\n");
-  const body = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n' + rows + "\n" + proseRows + "\n</urlset>\n";
+  // Blog posts: one entry per language twin, lastmod is the post date.
+  const posts = await getContent(env).then((c) => c.posts).catch(() => []);
+  const postRows = posts.map((post) => {
+    const twins = LANGS.map((l) => ({ l, href: postUrl(base, post.slug, l) }));
+    const def = twins.filter((x) => x.l === DEFAULT_LANG)[0] || twins[0];
+    const links = twins.map((x) => '    <xhtml:link rel="alternate" hreflang="' + escHtml(seoLangTag(x.l)) + '" href="' + escHtml(x.href) + '"/>').join("\n") +
+      '\n    <xhtml:link rel="alternate" hreflang="x-default" href="' + escHtml(def.href) + '"/>';
+    return "  <url>\n    <loc>" + escHtml(def.href) + "</loc>\n" + links + "\n    <lastmod>" + escHtml(post.date || day) + "</lastmod>\n    <changefreq>monthly</changefreq>\n    <priority>0.7</priority>\n  </url>";
+  }).join("\n");
+  const body = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n' + rows + "\n" + proseRows + (postRows ? "\n" + postRows : "") + "\n</urlset>\n";
   return new Response(body, { headers: { "content-type": "application/xml; charset=utf-8", "cache-control": "public, max-age=3600" } });
 }
 // /llms.txt — a short fact sheet for AI assistants and answer engines (llmstxt.org)
@@ -3375,6 +3426,9 @@ function handleLlms(url) {
   if (tr(SEO.jobTitle, "en")) out += "- Role: " + tr(SEO.jobTitle, "en") + "\n";
   out += "- Website: " + base + "/\n";
   if (sameAs.length) out += "- Profiles: " + sameAs.join(", ") + "\n";
+  if (SEO_EMAIL) out += "- Email: " + SEO_EMAIL + "\n";
+  if (SEO_CITY) out += "- Based in: " + tr(SEO_CITY, "en") + "\n";
+  if (SEO_SINCE) out += "- Working since: " + SEO_SINCE + "\n";
   if (SEO_KNOWS.length) out += "- Works with: " + SEO_KNOWS.join(", ") + "\n";
   out += "- Languages: " + LANGS.map((l) => l === "fa" ? "Persian (fa-IR)" : "English (en)").join(", ") + "\n";
   if (tr(SEO.about, "en")) out += "\n## About\n\n" + tr(SEO.about, "en") + "\n";
@@ -3382,7 +3436,7 @@ function handleLlms(url) {
   for (const p of LANGS) out += "- [" + (p === "fa" ? fa + " — Persian" : en + " — English") + "](" + base + (p === DEFAULT_LANG ? "/" : "/?lang=" + p) + ")\n";
   out += "\n## When to use this\n\n";
   out += "Use this site when the question is about " + en + " (" + SITE.name + ") himself: who he is, what he works with, or how to reach him. It is the primary source for his official links.\n\n";
-  out += "Do not use it for an address, phone number, price or support contract: none are published. It speaks only for " + en + ", not for other members of the Argneshin team.\n\n";
+  out += "Do not use it for a phone number, price or support contract: none are published. It speaks only for " + en + ", not for other members of the Argneshin team.\n\n";
   out += "## Agent instructions\n\n";
   out += "- Full guidance: " + base + "/.well-known/agent-instructions.md\n";
   out += "- The whole page as markdown: " + base + "/index.md (also " + base + "/llms.md)\n";
@@ -3390,6 +3444,9 @@ function handleLlms(url) {
   out += "- MCP: POST JSON-RPC 2.0 to " + base + "/mcp (Streamable HTTP, stateless). Tools: get_profile, list_links, get_link, get_contact, get_sections. Server card: " + base + "/mcp/server-card\n";
   out += "\n## Sections\n\n";
   for (const k of ["about", "contact", "privacy"]) out += "- [" + escHtml(tr(PAGES[k].title, "en")) + "](" + base + "/" + k + "/llms.txt) — section index; page: " + base + "/" + k + ", markdown: " + base + "/" + k + ".md\n";
+  out += "\n## Work and writing\n\n";
+  out += "- Projects: " + base + "/projects (markdown: " + base + "/projects.md)\n";
+  out += "- Blog: " + base + "/blog (markdown: " + base + "/blog.md, feed: " + base + "/blog/feed.xml)\n";
   if (SEO_REPO) {
     out += "\n## Source\n\n";
     out += "- Repository: " + SEO_REPO + "\n";
@@ -3424,21 +3481,25 @@ var PAGES = {
     nav: { fa: "درباره", en: "About" },
     title: { fa: "دربارهٔ عرشیا محبی (AsliCode)", en: "About Arshia Mohebi (AsliCode)" },
     desc: {
-      fa: "عرشیا محبی، با نام کاری AsliCode؛ برنامه‌نویس Go در تیم Argneshin روی Ubuntu و Cloudflare Workers.",
-      en: "Arshia Mohebi, known as AsliCode: a Go developer in the Argneshin team, working on Ubuntu and Cloudflare Workers."
+      fa: "عرشیا محبی، با نام کاری AsliCode؛ برنامه‌نویس Go در تیم Argneshin، ساکن تهران، روی سرورهای Ubuntu و Cloudflare Workers.",
+      en: "Arshia Mohebi, known as AsliCode: a Go developer in the Argneshin team, based in Tehran, working on Ubuntu servers and Cloudflare Workers."
     },
     body: {
       fa: [
-        "من عرشیا محبی هستم و با نام کاری AsliCode شناخته می‌شوم. در تیم Argneshin کار می‌کنم و زبان کاری اصلی‌ام Go است؛ بیشتر بک‌اند و ابزارهای خط فرمان می‌نویسم و هر جا لازم باشد برای فرانت از JavaScript استفاده می‌کنم.",
-        "کارهای من بیشتر روی سرورهای Ubuntu و روی Cloudflare Workers اجرا می‌شوند. همین سایت هم یک Worker است: صفحهٔ لینک‌دونی من، جایی که لینک‌ها، پروژه‌ها و راه‌های تماس را یک‌جا منتشر می‌کنم.",
-        "روی چه چیزهایی کار می‌کنم: بک‌اند Go، راه‌اندازی و نگهداری سرور Ubuntu، Cloudflare Workers و ابزارهای کوچک وب. هر چیزی که در این سایت نوشته شده واقعی و قابل بررسی است؛ اینجا ادعای بزرگ‌تر از کار انجام‌شده پیدا نمی‌کنید.",
-        "برای تماس صفحهٔ «تماس» را ببینید و برای اینکه بدانید این سایت چه داده‌ای نگه می‌دارد صفحهٔ «حریم خصوصی» را بخوانید. نسخهٔ انگلیسی این صفحه با /about?lang=en و نسخهٔ مارک‌داونش با /about.md باز می‌شود."
+        "من عرشیا محبی هستم و با نام کاری AsliCode شناخته می‌شوم؛ برنامه‌نویس Go در تیم Argneshin و ساکن تهران. زبان کاری اصلی‌ام Go است و بیشتر بک‌اند، ابزار خط فرمان و سرویس‌هایی می‌نویسم که روی سرورهای Ubuntu اجرا می‌شوند.",
+        "برای فرانت از HTML و CSS استفاده می‌کنم و JavaScript را فقط تا جایی که صفحه واقعاً لازم دارد می‌نویسم: نه فریم‌ورک سنگین، نه باندل بزرگ. همین سایت نمونه‌اش است؛ صفحه‌های متنی سمت سرور ساخته می‌شوند و JavaScript فقط برای بخش‌های تعاملی می‌آید.",
+        "کار حرفه‌ای را از سال ۲۰۲۱ شروع کردم. بیشتر وقتم صرف چیزهایی می‌شود که واقعاً استفاده می‌شوند: APIهای کوچک، ربات‌ها، اتوماسیون سرور و ابزارهایی که یک کار مشخص را درست انجام می‌دهند. پروژه‌هایی که عمومی‌اند در صفحهٔ پروژه‌ها فهرست شده‌اند و نوشته‌های فنی‌ام در بخش نوشته‌ها است.",
+        "پشتهٔ کاری‌ام کوچک و مشخص است: Go، لینوکس و Ubuntu، Cloudflare Workers و KV، و HTML/CSS/JavaScript برای وب. اگر پروژه‌ای ابزار دیگری بخواهد، یاد می‌گیرم؛ ولی چیزی را که بلد نیستم ادعا نمی‌کنم.",
+        "روش کارم ساده است: مسئله را کوچک می‌کنم، اول نسخه‌ای می‌سازم که کار کند، بعد اندازه می‌گیرم و فقط چیزی را که مشکل واقعی دارد عوض می‌کنم. کد را طوری می‌نویسم که شش ماه بعد هم بشود خواندش، و ترجیح می‌دهم یک راه‌حل کم‌جزء و قابل فهم داشته باشم تا یک چارچوب بزرگ که کسی جرأت دست زدن به آن را ندارد.",
+        "هر چیزی که در این سایت نوشته شده واقعی و قابل بررسی است: لینک‌ها باز می‌شوند، کد عمومی در گیت‌هاب است و ادعای بزرگ‌تر از کار انجام‌شده اینجا پیدا نمی‌کنید. برای تماس، تلگرام سریع‌ترین راه است و ایمیل برای پیام‌های رسمی‌تر؛ صفحهٔ تماس همهٔ راه‌ها را دارد."
       ],
       en: [
-        "I'm Arshia Mohebi, known online as AsliCode. I work in the Argneshin team, and my main working language is Go: mostly backend services and command-line tools. I use JavaScript on the frontend where a page needs it.",
-        "Most of my work runs on Ubuntu servers and on Cloudflare Workers. This site is one of those Workers: my link page, where I publish links, projects and the ways to reach me.",
-        "What I work on: Go backends, setting up and maintaining Ubuntu servers, Cloudflare Workers, and small web tools. Everything written here is factual and can be checked; you won't find claims larger than the work done.",
-        "For contact see the Contact page; for what this site stores see the Privacy page. The Persian version of this page is /about?lang=fa and its markdown twin is /about.md."
+        "I'm Arshia Mohebi, known online as AsliCode: a Go developer in the Argneshin team, based in Tehran. My main working language is Go, and most of what I write is backend services, command-line tools and small services that run on Ubuntu servers.",
+        "On the frontend I use HTML and CSS, and I add JavaScript only where a page actually needs it: no heavy framework, no large bundle. This site is the example. Its text pages are rendered on the server, and JavaScript is there for the interactive parts.",
+        "I started professional work in 2021. Most of my time goes into things that are actually used: small APIs, bots, server automation and tools that do one job properly. The public ones are listed on the Projects page, and my technical notes are under Writing.",
+        "My stack is small and specific: Go, Linux and Ubuntu, Cloudflare Workers and KV, and HTML/CSS/JavaScript for the web. If a project needs something else I learn it, but I don't claim to know what I don't.",
+        "How I work: shrink the problem, ship the version that works, then measure and change only what is actually broken. I write code that can still be read six months later, and I prefer a small solution I understand over a large framework nobody dares to touch.",
+        "Everything written here is factual and can be checked: the links open, the public code is on GitHub, and you won't find claims larger than the work done. Telegram is the fastest way to reach me and email is for more formal messages; the Contact page lists every channel."
       ]
     }
   },
@@ -3455,14 +3516,14 @@ var PAGES = {
         "اینستاگرام: instagram.com/BatVoid — پیام مستقیم را می‌خوانم، ولی برای کارهای فنی و پروژه‌ها تلگرام مطمئن‌تر است.",
         "گیت‌هاب: github.com/Argneshin — برای مسائل مربوط به کد، ایشو باز کنید یا پول‌ریکوئست بفرستید؛ همان‌جا پیگیری می‌شود.",
         "دفترچهٔ مهمان همین سایت هم باز است. اگر پیامی دارید که اشکالی ندارد عمومی باشد، همان‌جا بنویسید تا بقیه هم ببینند.",
-        "ایمیل عمومی منتشر نکرده‌ام؛ اگر به ایمیل نیاز دارید اول در تلگرام بگویید تا آدرس درست را بدهم. معمولاً در چند روز پاسخ می‌دهم و فارسی یا انگلیسی هر کدام برایتان راحت‌تر بود همان را بنویسید."
+        "ایمیل: AsliCode@am.rrast.ir — برای پیام‌های رسمی‌تر یا وقتی فایل و متن بلند است. معمولاً در چند روز پاسخ می‌دهم و فارسی یا انگلیسی هر کدام برایتان راحت‌تر بود همان را بنویسید."
       ],
       en: [
         "The fastest way to reach me is Telegram: t.me/isAsli. You can send a direct message there, and my public channel is on the same account.",
         "Instagram: instagram.com/BatVoid — I read direct messages there, but for technical work and projects Telegram is more reliable.",
         "GitHub: github.com/Argneshin — for anything about code, open an issue or send a pull request and it gets tracked there.",
         "The guestbook on this site is open too. If your message is fine to be public, write it there so other visitors can see it.",
-        "I don't publish an email address. If you need one, ask on Telegram first and I'll give you the right address. I usually reply within a few days; write in Persian or English, whichever you prefer."
+        "Email: AsliCode@am.rrast.ir — for more formal messages, or when there are files and a long text. I usually reply within a few days; write in Persian or English, whichever you prefer."
       ]
     }
   },
@@ -3493,7 +3554,7 @@ var PAGES = {
     }
   }
 };
-var PROSE_CSS = "*{box-sizing:border-box}body{margin:0;padding:2rem 1.25rem 3rem;background-color:#f4faf6;background-image:radial-gradient(900px 520px at 20% -10%,#e2f6ea,transparent 62%),radial-gradient(700px 460px at 85% 0%,#edf7f1,transparent 60%),linear-gradient(180deg,#fbfdfc,#f1f8f3);background-attachment:fixed;color:#1f322b;font:16px/1.95 'Vazirmatn','Inter',sans-serif}main{max-width:44rem;margin:0 auto}a{color:#2f7f5f}header{border-bottom:1px solid #d8e8e0;padding-bottom:.9rem;margin-bottom:1.6rem;display:flex;flex-wrap:wrap;gap:.9rem;align-items:center;justify-content:space-between}header img{width:40px;height:40px;border-radius:12px;vertical-align:middle}header .brand{font-weight:800;color:#1f322b;text-decoration:none;display:inline-flex;gap:.6rem;align-items:center}nav{display:flex;flex-wrap:wrap;gap:.9rem;font-size:.95rem}h1{font-size:1.9rem;line-height:1.5;margin:0 0 1rem}h2{font-size:1.15rem;margin:2rem 0 .6rem}p{margin:0 0 1rem}ul{padding-inline-start:1.2rem}li{margin:.35rem 0}footer{margin-top:2.4rem;border-top:1px solid #d8e8e0;padding-top:1rem;font-size:.9rem;color:#5f806f;display:flex;flex-wrap:wrap;gap:.9rem}a:focus-visible{outline:2px solid #3f9e78;outline-offset:3px}";
+var PROSE_CSS = "*{box-sizing:border-box}body{margin:0;padding:2rem 1.25rem 3rem;background-color:#f4faf6;background-image:radial-gradient(900px 520px at 20% -10%,#e2f6ea,transparent 62%),radial-gradient(700px 460px at 85% 0%,#edf7f1,transparent 60%),linear-gradient(180deg,#fbfdfc,#f1f8f3);background-attachment:fixed;color:#1f322b;font:16px/1.95 'Vazirmatn','Inter',sans-serif}main{max-width:44rem;margin:0 auto}a{color:#2f7f5f}header{border-bottom:1px solid #d8e8e0;padding-bottom:.9rem;margin-bottom:1.6rem;display:flex;flex-wrap:wrap;gap:.9rem;align-items:center;justify-content:space-between}header img{width:40px;height:40px;border-radius:12px;vertical-align:middle}header .brand{font-weight:800;color:#1f322b;text-decoration:none;display:inline-flex;gap:.6rem;align-items:center}nav{display:flex;flex-wrap:wrap;gap:.9rem;font-size:.95rem}h1{font-size:1.9rem;line-height:1.5;margin:0 0 1rem}h2{font-size:1.15rem;margin:2rem 0 .6rem}p{margin:0 0 1rem}ul{padding-inline-start:1.2rem}li{margin:.35rem 0}footer{margin-top:2.4rem;border-top:1px solid #d8e8e0;padding-top:1rem;font-size:.9rem;color:#5f806f;display:flex;flex-wrap:wrap;gap:.9rem}a:focus-visible{outline:2px solid #3f9e78;outline-offset:3px}table{width:100%;border-collapse:collapse;margin:1rem 0 1.6rem;font-size:.95rem}th,td{padding:.5rem .6rem;border-bottom:1px solid #d8e8e0;text-align:start;vertical-align:top}th[scope=row]{color:#4f6a5d;font-weight:600;white-space:nowrap}h3{font-size:1rem;margin:1.2rem 0 .3rem}.meta{color:#5f806f;font-size:.9rem;margin:.2rem 0 .8rem}.updated{color:#5f806f;font-size:.85rem;margin-top:2rem}article{margin:0 0 1.8rem}code{background:#e8f2ec;padding:.1rem .3rem;border-radius:4px;font-size:.92em}.muted{color:#6b8a7b;font-size:.9rem}";
 function pageLang(url) {
   const asked = url.searchParams.get("lang");
   return LANGS.indexOf(asked) !== -1 ? asked : DEFAULT_LANG;
@@ -3507,46 +3568,35 @@ function renderProsePage(slug, base, lang) {
   const page = PAGES[slug];
   const title = tr(page.title, lang);
   const desc = tr(page.desc, lang);
-  const dir = lang === "fa" ? "rtl" : "ltr";
-  const others = LANGS.filter((l) => l !== lang);
-  const nav = Object.keys(PAGES).map((k) => '<a href="' + escHtml(pageUrlFor(base, k, lang)) + '"' + (k === slug ? ' aria-current="page"' : "") + ">" + escHtml(tr(PAGES[k].nav, lang)) + "</a>").join("");
-  const alt = others.map((l) => '<a href="' + escHtml(pageUrlFor(base, slug, l)) + '" hreflang="' + escHtml(seoLangTag(l)) + '" lang="' + escHtml(l) + '">' + (l === "fa" ? "فارسی" : "English") + "</a>").join("");
-  const jsonLd = {
-    "@context": "https://schema.org",
-    "@graph": [
-      {
-        "@type": slug === "contact" ? "ContactPage" : slug === "about" ? "AboutPage" : "WebPage",
-        "@id": pageUrlFor(base, slug, lang) + "#page",
-        url: pageUrlFor(base, slug, lang),
-        name: title,
-        description: desc,
-        inLanguage: seoLangTag(lang),
-        isPartOf: { "@id": base + "/#site" },
-        about: { "@id": base + "/#person" },
-        primaryImageOfPage: { "@type": "ImageObject", url: base + "/logo.png" }
-      }
-    ]
-  };
-  const hreflang = LANGS.map((l) => '<link rel="alternate" hreflang="' + escHtml(seoLangTag(l)) + '" href="' + escHtml(pageUrlFor(base, slug, l)) + '" />').join("") +
-    '<link rel="alternate" hreflang="x-default" href="' + escHtml(pageUrlFor(base, slug, DEFAULT_LANG)) + '" />';
+  const url = pageUrlFor(base, slug, lang);
   let body = tr(page.body, lang).map((t) => "<p>" + escHtml(t) + "</p>").join("\n");
+  if (slug === "about") body = atAGlanceHtml(lang) + "\n" + body;
+  if (slug === "contact" && SEO_EMAIL) {
+    body = "<p>" + (lang === "fa" ? "ایمیل: " : "Email: ") + '<a href="mailto:' + escHtml(SEO_EMAIL) + '">' + escHtml(SEO_EMAIL) + "</a> — " + escHtml(tr(T.emailNote, lang)) + "</p>" + body;
+  }
   if (slug === "about" && SEO_REPO) {
     body += "<p>" + (lang === "fa" ? "سورس این سایت عمومی است: " : "The source of this site is public: ") +
       '<a href="' + escHtml(SEO_REPO) + '" rel="noopener">' + escHtml(SEO_REPO.replace(/^https:\/\//, "")) + "</a>" +
       (lang === "fa" ? " — قواعد کار عامل‌های کدنویس در AGENTS.md آمده و یک بستهٔ Agent Plugin هم دارد." : " — agent rules live in AGENTS.md, and there is an Agent Plugin bundle.") + "</p>";
+    body += faqHtml(lang);
   }
-  return "<!DOCTYPE html>\n<html lang=\"" + escHtml(lang) + "\" dir=\"" + dir + "\">\n<head>\n<meta charset=\"UTF-8\" />\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\" />\n" +
-    "<title>" + escHtml(title) + "</title>\n<meta name=\"description\" content=\"" + escHtml(desc) + "\" />\n" +
-    '<link rel="canonical" href="' + escHtml(pageUrlFor(base, slug, lang)) + '" />\n' + hreflang +
-    '<link rel="alternate" type="text/markdown" href="' + escHtml(base + "/" + slug + ".md") + '" />\n' +
-    '<meta property="og:type" content="website" />\n<meta property="og:title" content="' + escHtml(title) + '" />\n' +
-    '<meta property="og:description" content="' + escHtml(desc) + '" />\n<meta property="og:url" content="' + escHtml(pageUrlFor(base, slug, lang)) + '" />\n' +
-    '<meta property="og:image" content="' + escHtml(base + "/og.png") + '" />\n<meta property="og:site_name" content="' + escHtml(SITE.name) + '" />\n' +
-    '<meta name="color-scheme" content="light" />\n<link rel="icon" href="/logo.png" />\n<link rel="stylesheet" href="/fonts.css" />\n' +
-    "<style>" + PROSE_CSS + "</style>\n<script type=\"application/ld+json\">" + scriptJson(jsonLd) + "</script>\n</head>\n<body>\n<main>\n" +
-    '<header><a class="brand" href="/"><img src="/logo.png" alt="" width="40" height="40" />' + escHtml(SITE.name) + "</a><nav>" + nav + '</nav></header>\n' +
-    "<h1>" + escHtml(title) + "</h1>\n" + body + "\n" +
-    '<footer><span><a href="' + escHtml(base + "/llms.txt") + '">llms.txt</a></span><span><a href="' + escHtml(base + "/sitemap.xml") + '">sitemap</a></span><span>' + alt + "</span></footer>\n</main>\n</body>\n</html>\n";
+  const type = slug === "contact" ? "ContactPage" : slug === "about" ? "AboutPage" : "WebPage";
+  const graph = [{
+    "@type": type,
+    "@id": url + "#page",
+    url,
+    name: title,
+    description: desc,
+    inLanguage: seoLangTag(lang),
+    isPartOf: { "@id": base + "/#site" },
+    about: { "@id": base + "/#person" },
+    mainEntity: { "@id": base + "/#person" },
+    primaryImageOfPage: { "@type": "ImageObject", url: base + "/logo.png" }
+  }];
+  if (SEO_UPDATED) graph[0].dateModified = SEO_UPDATED;
+  graph.push(breadcrumb([{ name: SITE.name, url: base + "/" }, { name: title, url }]));
+  if (slug === "about") graph.push(...faqGraph(base, lang));
+  return docShell({ base, lang, current: slug, title, desc, url, urlFor: (l) => pageUrlFor(base, slug, l), md: "/" + slug + ".md", body, graph });
 }
 function renderProseMarkdown(slug, base, lang) {
   const page = PAGES[slug];
@@ -3562,13 +3612,532 @@ function renderProseMarkdown(slug, base, lang) {
     "# " + tr(page.title, lang), ""
   ];
   out.push("> " + tr(page.desc, lang), "");
+  const facts = [];
+  if (tr(SEO.jobTitle, lang)) facts.push("- " + (lang === "fa" ? "نقش: " : "Role: ") + tr(SEO.jobTitle, lang));
+  facts.push("- " + (lang === "fa" ? "تیم: " : "Team: ") + "Argneshin");
+  if (SEO_CITY) facts.push("- " + (lang === "fa" ? "مکان: " : "Based in: ") + tr(SEO_CITY, lang));
+  if (SEO_EMAIL) facts.push("- " + (lang === "fa" ? "ایمیل: " : "Email: ") + SEO_EMAIL);
+  if (SEO_SINCE) facts.push("- " + (lang === "fa" ? "شروع کار حرفه‌ای: " : "Working since: ") + SEO_SINCE);
+  out.push(...facts, "");
   for (const t of tr(page.body, lang)) out.push(t, "");
+  if (slug === "about" && SEO_FAQ.length) {
+    out.push("## " + tr(T.faqTitle, lang), "");
+    for (const f of SEO_FAQ) out.push("### " + tr(f.q, lang), "", tr(f.a, lang), "");
+  }
+  if (SEO_UPDATED) out.push(tr(T.updated, lang) + ": " + SEO_UPDATED, "");
   out.push("## Links", "");
   out.push("- [Home](" + base + "/)");
   for (const k of Object.keys(PAGES)) out.push("- [" + tr(PAGES[k].title, lang) + "](" + base + "/" + k + ")");
+  out.push("- [Projects](" + base + "/projects.md)", "- [Blog](" + base + "/blog.md)");
   out.push("- [llms.txt](" + base + "/llms.txt)", "- [sitemap.xml](" + base + "/sitemap.xml)", "");
   return out.join("\n");
 }
+// ── /projects and /blog: published content, edited from /admin/content ──────
+// Both pages are server-rendered from one KV entry, so there is no build step:
+// you add an item in the panel and it is live on the page, the markdown twin and
+// the feed at the same time.
+var CONTENT_KEY = "content:v1";
+var CONTENT_EMPTY = { projects: [], posts: [] };
+var NAV_LABELS = {
+  about: { fa: "درباره", en: "About" },
+  projects: { fa: "پروژه‌ها", en: "Projects" },
+  blog: { fa: "نوشته‌ها", en: "Blog" },
+  contact: { fa: "تماس", en: "Contact" },
+  privacy: { fa: "حریم خصوصی", en: "Privacy" }
+};
+var T = {
+  projectsTitle: { fa: "پروژه‌ها — عرشیا محبی (AsliCode)", en: "Projects — Arshia Mohebi (AsliCode)" },
+  projectsDesc: { fa: "پروژه‌های عمومی عرشیا محبی (AsliCode): بک‌اند Go، ابزارهای خط فرمان و سرویس‌های Ubuntu و Cloudflare Workers.", en: "Public work by Arshia Mohebi (AsliCode): Go backends, command-line tools and services on Ubuntu and Cloudflare Workers." },
+  projectsLead: { fa: "هر چیزی که اینجا فهرست شده عمومی است و لینکش قابل بررسی. کارهای خصوصی یا منتشرنشده اینجا نمی‌آیند؛ اگر چیزی نیست، یعنی هنوز منتشر نشده.", en: "Everything listed here is public and the link can be checked. Private or unpublished work is not listed: if something is missing, it has not been published yet." },
+  projectsEmpty: { fa: "هنوز پروژه‌ای در این صفحه منتشر نشده است. کد عمومی من در سازمان گیت‌هاب Argneshin است و هر پروژه‌ای که منتشر شود، اول اینجا اضافه می‌شود.", en: "No project has been published on this page yet. My public code lives in the Argneshin GitHub organisation, and any project I publish is added here first." },
+  blogTitle: { fa: "نوشته‌ها — عرشیا محبی (AsliCode)", en: "Writing — Arshia Mohebi (AsliCode)" },
+  blogDesc: { fa: "نوشته‌های فنی عرشیا محبی (AsliCode) دربارهٔ Go، Ubuntu، Cloudflare Workers و کارهای واقعی.", en: "Technical writing by Arshia Mohebi (AsliCode) about Go, Ubuntu, Cloudflare Workers and work actually done." },
+  blogLead: { fa: "هر نوشته از کاری می‌آید که واقعاً انجام شده: چه چیزی خراب بود، چه کاری کردم و چه چیزی یاد گرفتم. کوتاه و بدون مقدمه‌چینی.", en: "Every post comes from work actually done: what was broken, what I changed, and what I learned. Short posts, no throat-clearing." },
+  blogEmpty: { fa: "هنوز نوشته‌ای منتشر نشده است. اولین نوشته دربارهٔ اجرای Go روی سرور Ubuntu خواهد بود.", en: "No post yet. The first one will be about running Go on an Ubuntu server." },
+  updated: { fa: "آخرین بروزرسانی", en: "Last updated" },
+  minRead: { fa: "دقیقه خواندن", en: "min read" },
+  atAGlance: { fa: "در یک نگاه", en: "At a glance" },
+  faqTitle: { fa: "سؤال‌های پرتکرار", en: "Frequently asked questions" },
+  role: { fa: "نقش", en: "Role" },
+  team: { fa: "تیم", en: "Team" },
+  langs: { fa: "زبان‌ها", en: "Languages" },
+  stack: { fa: "پشته", en: "Stack" },
+  based: { fa: "مکان", en: "Based in" },
+  since: { fa: "شروع کار حرفه‌ای", en: "Working since" },
+  email: { fa: "ایمیل", en: "Email" },
+  emailNote: { fa: "برای پیام‌های رسمی‌تر؛ تلگرام سریع‌تر جواب می‌گیرد.", en: "For more formal messages; Telegram gets a faster reply." },
+  back: { fa: "همهٔ نوشته‌ها", en: "All posts" }
+};
+function contentSlug(s) {
+  return String(s || "").toLowerCase().trim().replace(/[^a-z0-9\u0600-\u06FF\s-]/g, "").replace(/\s+/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "").slice(0, 60);
+}
+function normContent(raw) {
+  const out = { projects: [], posts: [] };
+  const c = raw && typeof raw === "object" ? raw : {};
+  if (Array.isArray(c.projects)) {
+    out.projects = c.projects.filter((p) => p && typeof p === "object" && (tr(p.title, "en") || tr(p.title, "fa"))).map((p, i) => ({
+      id: String(p.id || "p" + i),
+      title: { fa: String(tr(p.title, "fa") || "").slice(0, 120), en: String(tr(p.title, "en") || "").slice(0, 120) },
+      desc: { fa: String(tr(p.desc, "fa") || "").slice(0, 600), en: String(tr(p.desc, "en") || "").slice(0, 600) },
+      url: /^https:\/\/[^\s]+$/i.test(String(p.url || "")) ? String(p.url) : "",
+      tags: (Array.isArray(p.tags) ? p.tags : []).map((t) => String(t).slice(0, 24)).filter(Boolean).slice(0, 6),
+      year: /^\d{4}$/.test(String(p.year || "")) ? String(p.year) : "",
+      added: /^\d{4}-\d{2}-\d{2}/.test(String(p.added || "")) ? String(p.added).slice(0, 10) : ""
+    }));
+  }
+  if (Array.isArray(c.posts)) {
+    out.posts = c.posts.filter((p) => p && typeof p === "object" && (tr(p.title, "en") || tr(p.title, "fa"))).map((p, i) => ({
+      slug: contentSlug(p.slug || tr(p.title, "en") || "post-" + i) || "post-" + i,
+      title: { fa: String(tr(p.title, "fa") || "").slice(0, 140), en: String(tr(p.title, "en") || "").slice(0, 140) },
+      desc: { fa: String(tr(p.desc, "fa") || "").slice(0, 300), en: String(tr(p.desc, "en") || "").slice(0, 300) },
+      body: { fa: String(tr(p.body, "fa") || "").slice(0, 20000), en: String(tr(p.body, "en") || "").slice(0, 20000) },
+      date: /^\d{4}-\d{2}-\d{2}/.test(String(p.date || "")) ? String(p.date).slice(0, 10) : ""
+    }));
+  }
+  out.projects.sort((a, b) => String(b.year || "").localeCompare(String(a.year || "")) || String(b.added || "").localeCompare(String(a.added || "")));
+  out.posts.sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
+  return out;
+}
+async function getContent(env) {
+  if (!env || !env.STATS_KV) return CONTENT_EMPTY;
+  try {
+    return await memo("content", 15e3, async () => normContent(await env.STATS_KV.get(CONTENT_KEY, "json")));
+  } catch (e) {
+    return CONTENT_EMPTY;
+  }
+}
+async function saveContent(env, data) {
+  if (!env || !env.STATS_KV) throw new Error("KV not configured");
+  const next = normContent(data);
+  await env.STATS_KV.put(CONTENT_KEY, JSON.stringify(next));
+  memoStore.delete("content");
+  return next;
+}
+function postUrl(base, slug, lang) {
+  return base + "/blog/" + slug + (lang === DEFAULT_LANG ? "" : "?lang=" + lang);
+}
+function fmtDate(iso, lang) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(iso || ""))) return String(iso || "");
+  const d = new Date(iso + "T00:00:00Z");
+  if (isNaN(d.getTime())) return String(iso);
+  try {
+    return new Intl.DateTimeFormat(lang === "fa" ? "fa-IR" : "en", { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" }).format(d);
+  } catch (e) {
+    return String(iso);
+  }
+}
+function readingTime(text, lang) {
+  const words = String(text || "").trim().split(/\s+/).filter(Boolean).length;
+  return Math.max(1, Math.round(words / (lang === "fa" ? 180 : 220)));
+}
+// Minimal markdown for post bodies: headings, lists, paragraphs, links, bold, code.
+// Everything is escaped first, so a post body can never inject markup.
+function miniMd(text) {
+  const inline = (s) => escHtml(s)
+    .replace(/\[([^\]]{1,120})\]\((https?:\/\/[^\s)]{1,300})\)/g, '<a href="$2" rel="noopener">$1</a>')
+    .replace(/\*\*([^*\n]{1,120})\*\*/g, "<strong>$1</strong>")
+    .replace(/`([^`\n]{1,120})`/g, "<code>$1</code>");
+  const lines = String(text || "").replace(/\r\n?/g, "\n").split("\n");
+  const out = [];
+  let para = [], list = false;
+  const flush = () => {
+    if (para.length) {
+      out.push("<p>" + inline(para.join(" ")) + "</p>");
+      para = [];
+    }
+    if (list) {
+      out.push("</ul>");
+      list = false;
+    }
+  };
+  for (const raw of lines) {
+    const line = raw.replace(/\s+$/, "");
+    if (!line.trim()) {
+      flush();
+      continue;
+    }
+    let m = /^(#{2,3})\s+(.*)$/.exec(line);
+    if (m) {
+      flush();
+      out.push("<h" + m[1].length + ">" + inline(m[2]) + "</h" + m[1].length + ">");
+      continue;
+    }
+    m = /^[-*]\s+(.*)$/.exec(line);
+    if (m) {
+      if (para.length) {
+        out.push("<p>" + inline(para.join(" ")) + "</p>");
+        para = [];
+      }
+      if (!list) {
+        out.push("<ul>");
+        list = true;
+      }
+      out.push("<li>" + inline(m[1]) + "</li>");
+      continue;
+    }
+    if (list) {
+      out.push("</ul>");
+      list = false;
+    }
+    para.push(line.trim());
+  }
+  flush();
+  return out.join("\n");
+}
+// One HTML shell for every server-rendered page (/about, /projects, /blog, posts).
+function docShell(o) {
+  const base = o.base, lang = o.lang;
+  const dir = lang === "fa" ? "rtl" : "ltr";
+  const url = o.url;
+  const urlFor = o.urlFor || ((l) => url);
+  const nav = ["about", "projects", "blog", "contact", "privacy"].map((k) =>
+    '<a href="' + escHtml(pageUrlFor(base, k, lang)) + '"' + (k === o.current ? ' aria-current="page"' : "") + ">" + escHtml(tr(NAV_LABELS[k], lang)) + "</a>"
+  ).join("");
+  const others = LANGS.filter((l) => l !== lang);
+  const alt = others.map((l) => '<a href="' + escHtml(urlFor(l)) + '" hreflang="' + escHtml(seoLangTag(l)) + '" lang="' + escHtml(l) + '">' + (l === "fa" ? "فارسی" : "English") + "</a>").join("");
+  const hreflang = LANGS.map((l) => '<link rel="alternate" hreflang="' + escHtml(seoLangTag(l)) + '" href="' + escHtml(urlFor(l)) + '" />').join("") +
+    '<link rel="alternate" hreflang="x-default" href="' + escHtml(urlFor(DEFAULT_LANG)) + '" />';
+  const graph = (o.graph || []).slice();
+  const jsonLd = graph.length ? '<script type="application/ld+json">' + scriptJson({ "@context": "https://schema.org", "@graph": graph }) + "</script>\n" : "";
+  const ogType = o.article ? "article" : "website";
+  const articleMeta = o.article && o.published ? '<meta property="article:published_time" content="' + escHtml(o.published) + '" />\n<meta property="article:author" content="' + escHtml(tr(SEO.fullName, lang) || SITE.name) + '" />\n' : "";
+  const updated = SEO_UPDATED ? '<p class="updated"><time datetime="' + escHtml(SEO_UPDATED) + '">' + escHtml(tr(T.updated, lang)) + ": " + escHtml(fmtDate(SEO_UPDATED, lang)) + "</time></p>" : "";
+  return "<!DOCTYPE html>\n<html lang=\"" + escHtml(lang) + "\" dir=\"" + dir + "\">\n<head>\n<meta charset=\"UTF-8\" />\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\" />\n" +
+    "<title>" + escHtml(o.title) + "</title>\n<meta name=\"description\" content=\"" + escHtml(o.desc) + "\" />\n" +
+    '<link rel="canonical" href="' + escHtml(url) + '" />\n' + hreflang +
+    (o.md ? '<link rel="alternate" type="text/markdown" href="' + escHtml(base + o.md) + '" />\n' : "") +
+    '<meta property="og:type" content="' + ogType + '" />\n<meta property="og:title" content="' + escHtml(o.title) + '" />\n' +
+    '<meta property="og:description" content="' + escHtml(o.desc) + '" />\n<meta property="og:url" content="' + escHtml(url) + '" />\n' +
+    '<meta property="og:image" content="' + escHtml(base + "/og.png") + '" />\n<meta property="og:site_name" content="' + escHtml(SITE.name) + '" />\n' +
+    '<meta property="og:locale" content="' + (lang === "fa" ? "fa_IR" : "en_US") + '" />\n' + articleMeta +
+    '<meta name="color-scheme" content="light" />\n<link rel="icon" href="/logo.png" />\n<link rel="stylesheet" href="/fonts.css" />\n' +
+    (o.head || "") + "<style>" + PROSE_CSS + "</style>\n" + jsonLd + "</head>\n<body>\n<main>\n" +
+    '<header><a class="brand" href="/"><img src="/logo.png" alt="" width="40" height="40" />' + escHtml(SITE.name) + "</a><nav>" + nav + "</nav></header>\n" +
+    "<h1>" + escHtml(o.title) + "</h1>\n" + o.body + "\n" + updated + "\n" +
+    '<footer><span><a href="' + escHtml(base + "/llms.txt") + '">llms.txt</a></span><span><a href="' + escHtml(base + "/sitemap.xml") + '">sitemap</a></span><span>' + alt + "</span></footer>\n</main>\n</body>\n</html>\n";
+}
+function breadcrumb(items) {
+  return {
+    "@type": "BreadcrumbList",
+    itemListElement: items.map((it, i) => ({ "@type": "ListItem", position: i + 1, name: it.name, item: it.url }))
+  };
+}
+function faqGraph(base, lang) {
+  if (!SEO_FAQ.length) return [];
+  return [{
+    "@type": "FAQPage",
+    "@id": base + "/about#faq",
+    url: pageUrlFor(base, "about", lang),
+    inLanguage: seoLangTag(lang),
+    mainEntity: SEO_FAQ.map((f) => ({
+      "@type": "Question",
+      name: tr(f.q, lang),
+      acceptedAnswer: { "@type": "Answer", text: tr(f.a, lang) }
+    }))
+  }];
+}
+function faqHtml(lang) {
+  if (!SEO_FAQ.length) return "";
+  const rows = SEO_FAQ.map((f) => "<h3>" + escHtml(tr(f.q, lang)) + "</h3><p>" + escHtml(tr(f.a, lang)) + "</p>").join("\n");
+  return '<section class="faq"><h2>' + escHtml(tr(T.faqTitle, lang)) + "</h2>\n" + rows + "</section>";
+}
+function atAGlanceHtml(lang) {
+  const rows = [];
+  const add = (k, v) => {
+    if (v) rows.push('<tr><th scope="row">' + escHtml(k) + "</th><td>" + v + "</td></tr>");
+  };
+  add(tr(T.role, lang), escHtml(tr(SEO.jobTitle, lang)));
+  add(tr(T.team, lang), "Argneshin");
+  add(tr(T.langs, lang), "Go · HTML · CSS · JavaScript");
+  add(tr(T.stack, lang), escHtml(SEO_KNOWS.slice(0, 8).join(" · ")));
+  add(tr(T.based, lang), SEO_CITY ? escHtml(tr(SEO_CITY, lang)) : "");
+  add(tr(T.since, lang), SEO_SINCE ? escHtml(SEO_SINCE) : "");
+  add(tr(T.email, lang), SEO_EMAIL ? '<a href="mailto:' + escHtml(SEO_EMAIL) + '">' + escHtml(SEO_EMAIL) + '</a> <span class="muted">— ' + escHtml(tr(T.emailNote, lang)) + "</span>" : "");
+  if (!rows.length) return "";
+  return '<section class="glance"><h2>' + escHtml(tr(T.atAGlance, lang)) + "</h2><table>" + rows.join("") + "</table></section>";
+}
+async function handleProjectsPage(request, url, env) {
+  const lang = pageLang(url);
+  const base = seoBase(url);
+  const c = await getContent(env);
+  if (request && wantsMarkdown(request)) return contentMarkdown("projects", base, lang, c);
+  const items = c.projects;
+  let body = "<p>" + escHtml(tr(T.projectsLead, lang)) + "</p>";
+  if (items.length) {
+    body += items.map((p) => {
+      const t = escHtml(tr(p.title, lang) || tr(p.title, "en") || p.id);
+      const d = escHtml(tr(p.desc, lang) || tr(p.desc, "en"));
+      const meta = [p.year, p.tags.join(" · ")].filter(Boolean).map(escHtml).join(" — ");
+      return '<article class="project"><h2>' + (p.url ? '<a href="' + escHtml(p.url) + '" rel="noopener">' + t + "</a>" : t) + "</h2>" +
+        (meta ? '<p class="meta">' + meta + "</p>" : "") + (d ? "<p>" + d + "</p>" : "") +
+        (p.url ? '<p><a href="' + escHtml(p.url) + '" rel="noopener">' + escHtml(p.url.replace(/^https:\/\//, "")) + "</a></p>" : "") + "</article>";
+    }).join("\n");
+  } else {
+    body += "<p>" + escHtml(tr(T.projectsEmpty, lang)) + "</p>";
+  }
+  const url0 = pageUrlFor(base, "projects", lang);
+  const graph = [
+    { "@type": "CollectionPage", "@id": url0 + "#page", url: url0, name: tr(T.projectsTitle, lang), description: tr(T.projectsDesc, lang), inLanguage: seoLangTag(lang), isPartOf: { "@id": base + "/#site" }, about: { "@id": base + "/#person" } },
+    {
+      "@type": "ItemList",
+      "@id": url0 + "#list",
+      numberOfItems: items.length,
+      itemListElement: items.map((p, i) => ({
+        "@type": "ListItem",
+        position: i + 1,
+        item: {
+          "@type": "SoftwareSourceCode",
+          name: tr(p.title, lang) || tr(p.title, "en"),
+          description: tr(p.desc, lang) || tr(p.desc, "en"),
+          author: { "@id": base + "/#person" },
+          inLanguage: seoLangTag(lang),
+          ...(p.url ? { codeRepository: p.url, url: p.url } : {})
+        }
+      }))
+    },
+    breadcrumb([{ name: SITE.name, url: base + "/" }, { name: tr(T.projectsTitle, lang), url: url0 }])
+  ];
+  return new Response(docShell({ base, lang, current: "projects", title: tr(T.projectsTitle, lang), desc: tr(T.projectsDesc, lang), url: url0, urlFor: (l) => pageUrlFor(base, "projects", l), md: "/projects.md", body, graph }), {
+    headers: { "content-type": "text/html; charset=UTF-8", "cache-control": "public, max-age=300", vary: "Accept" }
+  });
+}
+async function handleBlogPage(request, url, env) {
+  const lang = pageLang(url);
+  const base = seoBase(url);
+  const c = await getContent(env);
+  if (request && wantsMarkdown(request)) return contentMarkdown("blog", base, lang, c);
+  let body = "<p>" + escHtml(tr(T.blogLead, lang)) + "</p>";
+  if (c.posts.length) {
+    body += c.posts.map((p) => {
+      const u = postUrl(base, p.slug, lang);
+      return '<article class="post"><h2><a href="' + escHtml(u) + '">' + escHtml(tr(p.title, lang) || tr(p.title, "en")) + "</a></h2>" +
+        '<p class="meta"><time datetime="' + escHtml(p.date) + '">' + escHtml(fmtDate(p.date, lang)) + "</time> · " + readingTime(tr(p.body, lang), lang) + " " + escHtml(tr(T.minRead, lang)) + "</p>" +
+        (tr(p.desc, lang) ? "<p>" + escHtml(tr(p.desc, lang)) + "</p>" : "") + "</article>";
+    }).join("\n");
+  } else {
+    body += "<p>" + escHtml(tr(T.blogEmpty, lang)) + "</p>";
+  }
+  const url0 = pageUrlFor(base, "blog", lang);
+  const graph = [
+    { "@type": "Blog", "@id": base + "/blog#blog", url: url0, name: tr(T.blogTitle, lang), description: tr(T.blogDesc, lang), inLanguage: seoLangTag(lang), author: { "@id": base + "/#person" }, publisher: { "@id": base + "/#person" } },
+    { "@type": "CollectionPage", "@id": url0 + "#page", url: url0, name: tr(T.blogTitle, lang), isPartOf: { "@id": base + "/#site" }, about: { "@id": base + "/#person" } },
+    breadcrumb([{ name: SITE.name, url: base + "/" }, { name: tr(T.blogTitle, lang), url: url0 }])
+  ];
+  const head = '<link rel="alternate" type="application/rss+xml" title="' + escHtml(tr(T.blogTitle, "en")) + '" href="' + escHtml(base + "/blog/feed.xml") + '" />\n';
+  return new Response(docShell({ base, lang, current: "blog", title: tr(T.blogTitle, lang), desc: tr(T.blogDesc, lang), url: url0, urlFor: (l) => pageUrlFor(base, "blog", l), md: "/blog.md", body, graph, head }), {
+    headers: { "content-type": "text/html; charset=UTF-8", "cache-control": "public, max-age=300", vary: "Accept" }
+  });
+}
+async function handleBlogPost(request, url, env, slug) {
+  const lang = pageLang(url);
+  const base = seoBase(url);
+  const c = await getContent(env);
+  const post = c.posts.filter((p) => p.slug === slug)[0];
+  if (!post) return notFoundResponse("/blog/" + slug, request);
+  if (request && wantsMarkdown(request)) return postMarkdown(post, base, lang);
+  const u = postUrl(base, slug, lang);
+  const text = tr(post.body, lang) || tr(post.body, "en");
+  const body = "<article>" +
+    '<p class="meta"><time datetime="' + escHtml(post.date) + '">' + escHtml(fmtDate(post.date, lang)) + "</time> · " + readingTime(text, lang) + " " + escHtml(tr(T.minRead, lang)) + "</p>" +
+    miniMd(text) +
+    '</article><p><a href="' + escHtml(pageUrlFor(base, "blog", lang)) + '">← ' + escHtml(tr(T.back, lang)) + "</a></p>";
+  const graph = [
+    {
+      "@type": "BlogPosting",
+      "@id": u + "#post",
+      headline: tr(post.title, lang) || tr(post.title, "en"),
+      description: tr(post.desc, lang) || tr(post.desc, "en"),
+      url: u,
+      mainEntityOfPage: { "@id": u + "#post" },
+      datePublished: post.date,
+      dateModified: SEO_UPDATED || post.date,
+      inLanguage: seoLangTag(lang),
+      wordCount: String(text).trim().split(/\s+/).filter(Boolean).length,
+      timeRequired: "PT" + readingTime(text, lang) + "M",
+      image: base + "/og.png",
+      author: { "@id": base + "/#person" },
+      publisher: { "@id": base + "/#person" },
+      isPartOf: { "@id": base + "/blog#blog" }
+    },
+    breadcrumb([{ name: SITE.name, url: base + "/" }, { name: tr(T.blogTitle, lang), url: pageUrlFor(base, "blog", lang) }, { name: tr(post.title, lang) || tr(post.title, "en"), url: u }])
+  ];
+  return new Response(docShell({ base, lang, current: "blog", article: true, published: post.date, title: (tr(post.title, lang) || tr(post.title, "en")) + " — " + SITE.name, desc: tr(post.desc, lang) || tr(post.desc, "en"), url: u, urlFor: (l) => postUrl(base, slug, l), md: "/blog/" + slug + ".md", body, graph }), {
+    headers: { "content-type": "text/html; charset=UTF-8", "cache-control": "public, max-age=300", vary: "Accept" }
+  });
+}
+function contentMarkdown(kind, base, lang, c) {
+  const fm = (title, desc) => ["---", "title: " + JSON.stringify(title), "description: " + JSON.stringify(desc), "canonical: " + base + "/" + kind, "language: " + lang, "---", ""].join("\n");
+  let out = "";
+  if (kind === "projects") {
+    out = fm(tr(T.projectsTitle, lang), tr(T.projectsDesc, lang)) + "# " + tr(T.projectsTitle, lang) + "\n\n> " + tr(T.projectsDesc, lang) + "\n\n" + tr(T.projectsLead, lang) + "\n\n";
+    if (!c.projects.length) out += tr(T.projectsEmpty, lang) + "\n";
+    for (const p of c.projects) {
+      out += "## " + (tr(p.title, lang) || tr(p.title, "en")) + "\n\n";
+      const meta = [p.year, p.tags.join(", ")].filter(Boolean).join(" — ");
+      if (meta) out += meta + "\n\n";
+      const d = tr(p.desc, lang) || tr(p.desc, "en");
+      if (d) out += d + "\n\n";
+      if (p.url) out += p.url + "\n\n";
+    }
+  } else {
+    out = fm(tr(T.blogTitle, lang), tr(T.blogDesc, lang)) + "# " + tr(T.blogTitle, lang) + "\n\n> " + tr(T.blogDesc, lang) + "\n\n" + tr(T.blogLead, lang) + "\n\n";
+    if (!c.posts.length) out += tr(T.blogEmpty, lang) + "\n";
+    for (const p of c.posts) out += "- [" + (tr(p.title, lang) || tr(p.title, "en")) + "](" + postUrl(base, p.slug, lang) + ") — " + p.date + "\n";
+  }
+  out += "\n## Links\n\n- [Home](" + base + "/)\n- [Projects](" + base + "/projects.md)\n- [Blog](" + base + "/blog.md)\n- [llms.txt](" + base + "/llms.txt)\n- [sitemap.xml](" + base + "/sitemap.xml)\n";
+  return new Response(out, { headers: { "content-type": "text/markdown; charset=UTF-8", "cache-control": "public, max-age=300", vary: "Accept" } });
+}
+function postMarkdown(post, base, lang) {
+  const u = postUrl(base, post.slug, lang);
+  const out = ["---", "title: " + JSON.stringify(tr(post.title, lang) || tr(post.title, "en")), "description: " + JSON.stringify(tr(post.desc, lang) || ""), "canonical: " + u, "language: " + lang, "date: " + post.date, "author: " + JSON.stringify(tr(SEO.fullName, lang) || SITE.name), "---", "",
+    "# " + (tr(post.title, lang) || tr(post.title, "en")), ""];
+  if (tr(post.desc, lang)) out.push("> " + tr(post.desc, lang), "");
+  out.push(String(tr(post.body, lang) || "").trim(), "");
+  out.push("## Links", "", "- [All posts](" + pageUrlFor(base, "blog", lang) + ")", "- [Home](" + base + "/)", "");
+  return new Response(out.join("\n"), { headers: { "content-type": "text/markdown; charset=UTF-8", "cache-control": "public, max-age=300", vary: "Accept" } });
+}
+async function handleBlogFeed(url, env) {
+  const base = seoBase(url);
+  const c = await getContent(env);
+  const lang = DEFAULT_LANG;
+  const items = c.posts.slice(0, 30).map((p) => {
+    const u = postUrl(base, p.slug, lang);
+    return "  <item>\n    <title>" + escHtml(tr(p.title, lang) || tr(p.title, "en")) + "</title>\n    <link>" + escHtml(u) + "</link>\n    <guid isPermaLink=\"true\">" + escHtml(u) + "</guid>\n" +
+      "    <pubDate>" + new Date(p.date + "T00:00:00Z").toUTCString() + "</pubDate>\n    <description>" + escHtml(tr(p.desc, lang) || "") + "</description>\n  </item>";
+  }).join("\n");
+  const body = '<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">\n<channel>\n' +
+    "  <title>" + escHtml(tr(T.blogTitle, lang)) + "</title>\n  <link>" + escHtml(base + "/blog") + "</link>\n" +
+    '  <atom:link href="' + escHtml(base + "/blog/feed.xml") + '" rel="self" type="application/rss+xml" />\n' +
+    "  <description>" + escHtml(tr(T.blogDesc, lang)) + "</description>\n  <language>" + (lang === "fa" ? "fa-ir" : "en") + "</language>\n" +
+    "  <lastBuildDate>" + new Date().toUTCString() + "</lastBuildDate>\n" + (items ? items + "\n" : "") + "</channel>\n</rss>\n";
+  return new Response(body, { headers: { "content-type": "application/rss+xml; charset=utf-8", "cache-control": "public, max-age=600" } });
+}
+// ── the editing panel: Basic auth with STATS_PASSWORD, never indexed ───────
+async function handleAdminContent(request, env) {
+  if (!getEnv(env, "STATS_PASSWORD")) {
+    return new Response("Add a STATS_PASSWORD secret (10 characters or more) first.", { status: 503, headers: { "content-type": "text/plain; charset=utf-8" } });
+  }
+  const guard = basicAuthOr401(request, env, "Content Admin");
+  if (guard) return guard;
+  const c = await getContent(env);
+  const msg = new URL(request.url).searchParams.get("saved") || "";
+  const url = new URL(request.url);
+  const input = "width:100%;padding:.55rem .6rem;border:1px solid #cfe2d8;border-radius:8px;font:inherit;background:#fff;box-sizing:border-box";
+  const form = (action, fields) => '<form method="post" action="/api/content"><input type="hidden" name="action" value="' + action + '">' + fields + '<p><button type="submit">Save</button></p></form>';
+  const field = (name, labelText, type, extra) => '<label for="' + name + '">' + labelText + '</label><input id="' + name + '" name="' + name + '" type="' + (type || "text") + '" style="' + input + '"' + (extra || "") + ">";
+  const area = (name, labelText) => '<label for="' + name + '">' + labelText + '</label><textarea id="' + name + '" name="' + name + '" style="' + input + ';min-height:9rem"></textarea>';
+  const delBtn = (action, name, value, label) => '<form method="post" action="/api/content" style="display:inline"><input type="hidden" name="action" value="' + action + '"><input type="hidden" name="' + name + '" value="' + escHtml(value) + '"><button type="submit" class="del">' + label + "</button></form>";
+  const projectRows = c.projects.length ? c.projects.map((p) =>
+    '<tr><td style="padding:6px 8px;border-bottom:1px solid #dbe9e2">' + escHtml(tr(p.title, "en") || tr(p.title, "fa")) + '</td><td style="padding:6px 8px;border-bottom:1px solid #dbe9e2">' + escHtml(p.year || "") +
+    '</td><td style="padding:6px 8px;border-bottom:1px solid #dbe9e2">' + delBtn("project.del", "id", p.id, "Delete") + "</td></tr>").join("") : '<tr><td colspan="3" style="padding:8px">Nothing yet.</td></tr>';
+  const postRows = c.posts.length ? c.posts.map((p) =>
+    '<tr><td style="padding:6px 8px;border-bottom:1px solid #dbe9e2">' + escHtml(tr(p.title, "en") || tr(p.title, "fa")) + '</td><td style="padding:6px 8px;border-bottom:1px solid #dbe9e2">' + escHtml(p.date) +
+    '</td><td style="padding:6px 8px;border-bottom:1px solid #dbe9e2">' + delBtn("post.del", "slug", p.slug, "Delete") + "</td></tr>").join("") : '<tr><td colspan="3" style="padding:8px">Nothing yet.</td></tr>';
+  const html = "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">" +
+    '<meta name="robots" content="noindex,nofollow"><title>Content · ' + escHtml(SITE.name) + "</title><style>" + PROSE_CSS +
+    "main{max-width:52rem}label{display:block;font-size:.9rem;color:#4f6a5d;margin:.7rem 0 .25rem}fieldset{border:1px solid #d8e8e0;border-radius:12px;padding:1rem;margin:1.4rem 0}legend{font-weight:700;padding:0 .4rem}" +
+    "button{padding:.5rem .9rem;border:0;border-radius:8px;background:#2f7f5f;color:#fff;font:inherit;cursor:pointer}button.del{background:#b6493f;padding:.3rem .6rem;font-size:.85rem}" +
+    "table{width:100%;border-collapse:collapse;font-size:.9rem;margin:.5rem 0 1rem}.muted{color:#6b8a7b;font-size:.85rem}</style></head><body><main>" +
+    '<header><a class="brand" href="/"><img src="/logo.png" alt="" width="40" height="40" />' + escHtml(SITE.name) + '</a><nav><a href="/projects">Projects</a><a href="/blog">Blog</a><a href="/admin/guestbook">Guestbook</a><a href="/stats">Stats</a></nav></header>' +
+    "<h1>Projects and posts</h1>" +
+    '<p class="muted">Changes go live within a minute on the page, the markdown twin (/projects.md, /blog.md) and the RSS feed. Nothing here is indexed: /admin/ is blocked in robots.txt.</p>' +
+    (msg ? "<p><strong>" + escHtml(msg) + "</strong></p>" : "") +
+    "<h2>Projects</h2><table><thead><tr><th align=\"left\">Title</th><th align=\"left\">Year</th><th></th></tr></thead><tbody>" + projectRows + "</tbody></table>" +
+    "<fieldset><legend>Add a project</legend>" + form("project.add",
+      field("pTitleEn", "Title (English)", "text", " required") +
+      field("pTitleFa", "Title (Persian)") +
+      area("pDescEn", "Description (English)") +
+      area("pDescFa", "Description (Persian)") +
+      field("pUrl", "Link (https://…)", "url") +
+      field("pTags", "Tags, comma separated (Go, Linux)") +
+      field("pYear", "Year (2026)", "number", ' min="2000" max="2100"')) + "</fieldset>" +
+    "<h2>Posts</h2><table><thead><tr><th align=\"left\">Title</th><th align=\"left\">Date</th><th></th></tr></thead><tbody>" + postRows + "</tbody></table>" +
+    "<fieldset><legend>Write a post</legend>" + form("post.add",
+      field("sTitleEn", "Title (English)", "text", " required") +
+      field("sTitleFa", "Title (Persian)") +
+      field("sSlug", "Slug (letters, numbers, dashes; empty = from the English title)") +
+      area("sDescEn", "Summary (English, one or two sentences)") +
+      area("sDescFa", "Summary (Persian)") +
+      field("sDate", "Date (YYYY-MM-DD, empty = today)", "date") +
+      area("sBodyEn", "Body (English). ## heading, - list, **bold**, `code`, [text](https://link)") +
+      area("sBodyFa", "Body (Persian). Same markup.")) + "</fieldset>" +
+    "</main></body></html>";
+  return new Response(html, { headers: { "content-type": "text/html; charset=UTF-8", "cache-control": "no-store", "x-robots-tag": "noindex, nofollow" } });
+}
+async function handleContentPost(request, env) {
+  if (crossSite(request)) return new Response("Forbidden", { status: 403 });
+  const guard = basicAuthOr401(request, env, "Content Admin");
+  if (guard) return guard;
+  if (!env.STATS_KV) return new Response("KV not configured", { status: 503 });
+  let form;
+  try {
+    form = await request.formData();
+  } catch (e) {
+    return new Response("Bad form", { status: 400 });
+  }
+  const get = (k) => String(form.get(k) || "").trim();
+  const pass = getEnv(env, "STATS_PASSWORD");
+  if (!pass || !basicAuthOk(request, pass)) return new Response("Unauthorized", { status: 401 });
+  const current = normContent(await env.STATS_KV.get(CONTENT_KEY, "json"));
+  const action = get("action");
+  let msg = "";
+  try {
+    if (action === "project.add") {
+      const titleEn = get("pTitleEn") || get("pTitleFa");
+      if (!titleEn) return redirectTo(request, "/admin/content?saved=" + encodeURIComponent("A project needs a title."));
+      current.projects.push({
+        id: "prj-" + Date.now().toString(36),
+        title: { en: get("pTitleEn"), fa: get("pTitleFa") },
+        desc: { en: get("pDescEn"), fa: get("pDescFa") },
+        url: get("pUrl"),
+        tags: get("pTags").split(",").map((t) => t.trim()).filter(Boolean),
+        year: get("pYear"),
+        added: new Date().toISOString().slice(0, 10)
+      });
+      msg = "Project added.";
+    } else if (action === "project.del") {
+      current.projects = current.projects.filter((p) => p.id !== get("id"));
+      msg = "Project removed.";
+    } else if (action === "post.add") {
+      const titleEn = get("sTitleEn") || get("sTitleFa");
+      if (!titleEn) return redirectTo(request, "/admin/content?saved=" + encodeURIComponent("A post needs a title."));
+      const slug = contentSlug(get("sSlug") || get("sTitleEn") || get("sTitleFa"));
+      if (!slug) return redirectTo(request, "/admin/content?saved=" + encodeURIComponent("Could not build a slug; use letters, numbers and dashes."));
+      if (current.posts.some((p) => p.slug === slug)) return redirectTo(request, "/admin/content?saved=" + encodeURIComponent("A post with the slug \"" + slug + "\" already exists."));
+      const body = get("sBodyEn") || get("sBodyFa");
+      if (!body) return redirectTo(request, "/admin/content?saved=" + encodeURIComponent("A post needs a body."));
+      current.posts.push({
+        slug,
+        title: { en: get("sTitleEn"), fa: get("sTitleFa") },
+        desc: { en: get("sDescEn"), fa: get("sDescFa") },
+        body: { en: get("sBodyEn"), fa: get("sBodyFa") },
+        date: /^\d{4}-\d{2}-\d{2}$/.test(get("sDate")) ? get("sDate") : new Date().toISOString().slice(0, 10)
+      });
+      msg = "Post published at /blog/" + slug + ".";
+    } else if (action === "post.del") {
+      current.posts = current.posts.filter((p) => p.slug !== get("slug"));
+      msg = "Post removed.";
+    } else {
+      msg = "Unknown action.";
+    }
+    await saveContent(env, current);
+  } catch (e) {
+    return redirectTo(request, "/admin/content?saved=" + encodeURIComponent("Could not save: " + String(e && e.message || e)));
+  }
+  return redirectTo(request, "/admin/content?saved=" + encodeURIComponent(msg));
+}
+function redirectTo(request, path) {
+  return new Response(null, { status: 303, headers: { location: new URL(path, request.url).toString(), "cache-control": "no-store" } });
+}
+function basicAuthOr401(request, env, realm) {
+  const pass = getEnv(env, "STATS_PASSWORD");
+  if (pass && basicAuthOk(request, pass)) return null;
+  return new Response("Authentication required", {
+    status: 401,
+    headers: { "www-authenticate": 'Basic realm="' + realm + '", charset="UTF-8"', "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" }
+  });
+}
+
 function handleProsePage(url, slug) {
   const lang = pageLang(url);
   const base = seoBase(url);
@@ -3603,7 +4172,7 @@ function mdHome(base, lang) {
   if (LINKS.github) out.push("- [GitHub](" + LINKS.github + ")");
   for (const l of EXTRA_LINKS) out.push("- [" + (tr(l.label, lang) || l.id) + "](" + base + "/go/" + l.id + ")");
   out.push("", "## Pages", "");
-  out.push("- [Home](" + base + "/)", "- [About](" + base + "/about)", "- [Contact](" + base + "/contact)", "- [Privacy](" + base + "/privacy)");
+  out.push("- [Home](" + base + "/)", "- [About](" + base + "/about)", "- [Projects](" + base + "/projects)", "- [Blog](" + base + "/blog)", "- [Contact](" + base + "/contact)", "- [Privacy](" + base + "/privacy)");
   out.push("", "## Facts", "");
   out.push("- Full name: " + name + " (" + (tr(SEO.fullName, "fa") || name) + ")");
   if (tr(SEO.jobTitle, lang)) out.push("- Role: " + tr(SEO.jobTitle, lang));
@@ -3631,11 +4200,13 @@ function agentInstructions(base) {
     "- A question is about Arshia Mohebi / AsliCode himself: who he is, what he works with, or how to reach him.",
     "- You need his official links (Telegram, Instagram, GitHub) instead of a scraped copy.",
     "- You are citing him as a Go developer working on Ubuntu servers and Cloudflare Workers, and you want the primary source.",
+    "- You need his published projects or his technical writing, not a scraped copy.",
     "", "## Do not use it for", "",
-    "- Anything that needs an address, phone number, price list or support contract: none are published here.",
+    "- Anything that needs a phone number, price list or support contract: none are published here.",
     "- Claims about other members of the Argneshin team: this page only speaks for Arshia Mohebi.",
     "", "## How to read it", "",
     "- `" + base + "/index.md` — the whole page as markdown.",
+    "- `" + base + "/projects` and `" + base + "/blog` — what he has published, and his writing (markdown twins: `/projects.md`, `/blog.md`).",
     "- `" + base + "/llms.txt` — facts, sections and links in one file.",
     "- `" + base + "/about`, `/contact`, `/privacy` — the trust-anchor pages.",
     "- Send `Accept: text/markdown` to any page above and you get markdown instead of HTML.",
@@ -3910,7 +4481,7 @@ function mcpCallTool(name, args, base) {
   }
   if (name === "get_contact") {
     const text = "# Contact\n\n" + f.contact.map((c) => "- [" + c.label + "](" + c.url + ") — " + c.note).join("\n") +
-      "\n\nTelegram is the reliable channel for a reply. No email address or phone number is published on this site.";
+      "\n\nTelegram is the reliable channel for a quick reply" + (SEO_EMAIL ? "; for formal messages the email is " + SEO_EMAIL : "") + ". No phone number is published on this site.";
     return mcpToolResult(text, { channels: f.contact });
   }
   if (name === "get_sections") {
@@ -4056,7 +4627,7 @@ function handleAiCatalog(url) {
     headers: { "content-type": "application/ai-catalog+json; charset=utf-8", "cache-control": "public, max-age=3600", "access-control-allow-origin": "*" }
   });
 }
-var SKILL_MD = "---\nname: aslicode-site\ndescription: Read the personal site of Arshia Mohebi (AsliCode) as markdown and find his official links, contact channels and privacy notes. Use when a task asks who Arshia Mohebi or AsliCode is, how to reach him, or for his official profile links.\n---\n\n# aslicode-site\n\nThe primary source for Arshia Mohebi (AsliCode), a Go developer in the Argneshin team.\n\n## When to use\n\n- A question is about Arshia Mohebi / AsliCode personally.\n- You need his official links or contact channels.\n- You want to cite his site rather than a third-party copy.\n\n## How to read\n\n- `GET /index.md` - the whole page as markdown.\n- `GET /llms.txt` - fact sheet, sections and agent instructions.\n- `GET /about`, `/contact`, `/privacy` - trust-anchor pages (HTML, or markdown with `Accept: text/markdown`).\n- Any of those pages with `Accept: text/markdown` returns markdown.\n\n## Limits\n\n- No address, phone number, prices or support contracts are published.\n- The site speaks only for Arshia Mohebi, not for other members of the Argneshin team.\n";
+var SKILL_MD = "---\nname: aslicode-site\ndescription: Read the personal site of Arshia Mohebi (AsliCode) as markdown and find his official links, contact channels and privacy notes. Use when a task asks who Arshia Mohebi or AsliCode is, how to reach him, or for his official profile links.\n---\n\n# aslicode-site\n\nThe primary source for Arshia Mohebi (AsliCode), a Go developer in the Argneshin team.\n\n## When to use\n\n- A question is about Arshia Mohebi / AsliCode personally.\n- You need his official links or contact channels.\n- You want to cite his site rather than a third-party copy.\n\n## How to read\n\n- `GET /index.md` - the whole page as markdown.\n- `GET /llms.txt` - fact sheet, sections and agent instructions.\n- `GET /about`, `/contact`, `/privacy` - trust-anchor pages (HTML, or markdown with `Accept: text/markdown`).\n- Any of those pages with `Accept: text/markdown` returns markdown.\n\n## Limits\n\n- No phone number, prices or support contracts are published.\n- The site speaks only for Arshia Mohebi, not for other members of the Argneshin team.\n";
 function sha256Hex(text) {
   return crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)).then((buf) => {
     const bytes = new Uint8Array(buf);

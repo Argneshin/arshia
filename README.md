@@ -92,7 +92,7 @@ Set them in the Cloudflare dashboard (worker → **Settings** → **Variables an
 
 | Name | What it does |
 |---|---|
-| `STATS_PASSWORD` | 10 characters or more. Opens the private pages `/stats` and `/admin/guestbook` (any username) |
+| `STATS_PASSWORD` | 10 characters or more. Opens the private pages `/stats`, `/admin/guestbook` and `/admin/content` (any username) |
 | `YOUTUBE_API_KEY` | Exact subscriber count, likes and comments. Without it the public page is read |
 | `GITHUB_TOKEN` | Higher GitHub limit. A token with no permissions is enough |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | Bot token from [@BotFather](https://t.me/BotFather) and your own numeric id |

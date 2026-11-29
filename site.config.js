@@ -47,12 +47,64 @@ export default {
     // instructions so coding agents can find AGENTS.md and the plugin manifest.
     repo: "https://github.com/Argneshin/arshia",
     knowsAbout: ["Go", "Linux", "Ubuntu", "Cloudflare Workers", "HTML", "CSS", "JavaScript", "Web development", "Command line tools", "Link in bio pages"],
-    // The paragraph on the page (also used by /llms.txt). Keep it factual:
+// The paragraph on the page (also used by /llms.txt). Keep it factual:
     // answer engines quote these lines, so no claims you cannot back up.
     about: {
-      fa: "من عرشیا محبی هستم؛ با نام کاری AsliCode و در تیم Argneshin فعالیت می‌کنم. زبان کاری اصلی‌ام Go (بک‌اند) است و برای فرانت از JavaScript در حد نیاز استفاده می‌کنم. بیشتر روی پروژه‌های کاربردی و سرورهای Ubuntu کار می‌کنم.",
-      en: "I'm Arshia Mohebi — known as AsliCode, working in the Argneshin team. My primary language is Go (backend), and I use JavaScript for frontend as needed. I mostly work on practical projects and Ubuntu servers."
-    }
+      fa: "من عرشیا محبی هستم؛ با نام کاری AsliCode و در تیم Argneshin فعالیت می‌کنم. زبان کاری اصلی‌ام Go (بک‌اند) است و برای فرانت از HTML و CSS و در حد نیاز JavaScript استفاده می‌کنم. بیشتر روی پروژه‌های کاربردی و سرورهای Ubuntu کار می‌کنم.",
+      en: "I'm Arshia Mohebi — known as AsliCode, working in the Argneshin team. My primary language is Go (backend); for the frontend I use HTML and CSS, and JavaScript where a page needs it. I mostly work on practical projects and Ubuntu servers."
+    },
+    // Shown on /about and in the Person schema. Leave a value as "" to hide it.
+    email: "AsliCode@am.rrast.ir",
+    location: { city: { fa: "تهران", en: "Tehran" }, country: "IR" },
+    since: 2021, // year the professional work started (E-E-A-T: experience)
+    // Date the pages were last changed by hand: shown on /about and in schema dateModified.
+    updated: "2026-11-29",
+    // Questions people (and answer engines) actually ask. Rendered on /about and
+    // published as schema.org FAQPage, which is what AI Overviews quote.
+    faq: [
+      {
+        q: { fa: "عرشیا محبی کیست؟", en: "Who is Arshia Mohebi?" },
+        a: {
+          fa: "عرشیا محبی با نام کاری AsliCode برنامه‌نویس Go در تیم Argneshin است. بک‌اند و ابزارهای خط فرمان می‌نویسد، سرورهای Ubuntu را راه می‌اندازد و نگه می‌دارد، و برای فرانت از HTML و CSS و در حد نیاز JavaScript استفاده می‌کند.",
+          en: "Arshia Mohebi, known as AsliCode, is a Go developer in the Argneshin team. He writes backend services and command-line tools, sets up and maintains Ubuntu servers, and uses HTML, CSS and as much JavaScript as a page needs on the frontend."
+        }
+      },
+      {
+        q: { fa: "با چه زبان‌ها و ابزارهایی کار می‌کند؟", en: "Which languages and tools does he work with?" },
+        a: {
+          fa: "Go برای بک‌اند، HTML و CSS برای فرانت، JavaScript وقتی لازم باشد، Linux/Ubuntu برای سرور، و Cloudflare Workers برای سرویس‌های کوچک وب. همین سایت هم یک Worker است.",
+          en: "Go for the backend, HTML and CSS for the frontend, JavaScript when a page needs it, Linux/Ubuntu on the server side, and Cloudflare Workers for small web services. This site is itself a Worker."
+        }
+      },
+      {
+        q: { fa: "چطور می‌شود با او تماس گرفت؟", en: "How can I contact him?" },
+        a: {
+          fa: "تلگرام (t.me/isAsli) سریع‌ترین راه است و ایمیل AsliCode@am.rrast.ir برای پیام‌های رسمی‌تر. ایشو و پول‌ریکوئست هم در گیت‌هاب سازمان Argneshin بررسی می‌شود.",
+          en: "Telegram (t.me/isAsli) is the fastest route, and the email AsliCode@am.rrast.ir is for more formal messages. Issues and pull requests are handled on the Argneshin GitHub organisation."
+        }
+      },
+      {
+        q: { fa: "از چه سالی برنامه‌نویسی می‌کند؟", en: "Since when has he been programming?" },
+        a: {
+          fa: "کار حرفه‌ای را از سال ۲۰۲۱ شروع کرده و از آن موقع روی بک‌اند Go و سرورهای Linux کار می‌کند.",
+          en: "Professional work started in 2021, and since then the focus has been Go backends and Linux servers."
+        }
+      },
+      {
+        q: { fa: "پروژه‌هایش کجاست؟", en: "Where are his projects?" },
+        a: {
+          fa: "پروژه‌های عمومی در صفحهٔ /projects این سایت و در سازمان گیت‌هاب Argneshin منتشر می‌شوند. هر چه آنجا نیست، یا خصوصی است یا هنوز منتشر نشده.",
+          en: "Public work is published on this site's /projects page and on the Argneshin GitHub organisation. Anything not there is either private or not published yet."
+        }
+      },
+      {
+        q: { fa: "آیا برای پروژهٔ جدید وقت دارد؟", en: "Is he available for new work?" },
+        a: {
+          fa: "در تلگرام بپرسید. برای پروژه‌های Go، ابزار خط فرمان، راه‌اندازی سرور Ubuntu و سرویس‌های Cloudflare Workers درخواست می‌پذیرد؛ شرایط و زمان‌بندی را همان‌جا صحبت می‌کنیم.",
+          en: "Ask on Telegram. He takes on Go work, command-line tools, Ubuntu server setup and Cloudflare Workers services; scope and timing are discussed there."
+        }
+      }
+    ]
   },
 
   // ── Languages ──

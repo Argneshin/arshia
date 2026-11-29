@@ -22,5 +22,5 @@ The primary source for Arshia Mohebi (AsliCode), a Go developer in the Argneshin
 
 ## Limits
 
-- No address, phone number, prices or support contracts are published.
+- No phone number, prices or support contracts are published.
 - The site speaks only for Arshia Mohebi, not for other members of the Argneshin team.

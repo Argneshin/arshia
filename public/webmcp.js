@@ -97,7 +97,7 @@
 
   register({
     name: "get_contact",
-    description: "Get the contact channels this site publishes: Telegram, Instagram, GitHub and the contact page, with what each one is for. No email address or phone number is published.",
+    description: "Get the contact channels this site publishes: Telegram, email, Instagram, GitHub and the contact page, with what each one is for. No phone number is published.",
     inputSchema: { type: "object", properties: { language: LANG_ARG }, required: [], additionalProperties: false },
     annotations: { readOnlyHint: true },
     execute: function (args) {
@@ -108,7 +108,7 @@
         var url = /^https?:\/\//i.test(c.url) ? c.url : location.origin + c.url;
         out.push("- [" + c.label + "](" + url + ") — " + pick(c.note, l));
       }
-      out.push("", "Telegram is the reliable channel for a reply. No email address or phone number is published on this site.");
+      out.push("", "Telegram is the reliable channel for a quick reply; email is for more formal messages. No phone number is published on this site.");
       return reply(out.join("\n"));
     }
   });

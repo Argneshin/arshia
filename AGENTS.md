@@ -12,6 +12,8 @@ A link page on one Cloudflare Worker with static assets. No framework, no build 
 | `public/` | Served as is: `style.css`, `app.js`, `grid.js`, `tips.js`, `world-map.js`, `logo.png`, `og.png` |
 | `wrangler.jsonc` | KV binding `STATS_KV`, cron every minute, assets folder |
 
+Content pages: `/projects` and `/blog` (with `/blog/<slug>`, `/blog/feed.xml` and `.md` twins) are server-rendered from the KV entry `content:v1`. They are edited at `/admin/content` (Basic auth with `STATS_PASSWORD`), which posts to `/api/content`; `getContent()` caches the entry for 15s and `saveContent()` clears that cache. Never write the KV entry by hand. Text pages share `docShell()`; post bodies go through `miniMd()` (escapes first, then headings, lists, links).
+
 - The browser gets its settings from `window.SITE` (`clientSite()` in the worker). `off('part')` in `app.js` tells if a part is off; CSS hides it with `.off-<part>` on `<body>`.
 - Values put into HTML go through `escHtml`, values put into a script go through `scriptJson`.
 - Texts exist in `fa` and `en` (`I18N` in `app.js`). Add both. The page is RTL in Persian: use logical CSS properties (`inset-inline-start`, `margin-inline-end`).

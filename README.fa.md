@@ -106,7 +106,7 @@ sections: { snake: false, map: false }
 
 | اسم | کارش |
 |---|---|
-| `STATS_PASSWORD` | حداقل ۱۰ کاراکتر. ورود به صفحه‌های خصوصی `/stats` و `/admin/guestbook` (نام کاربری مهم نیست) |
+| `STATS_PASSWORD` | حداقل ۱۰ کاراکتر. ورود به صفحه‌های خصوصی `/stats`، `/admin/guestbook` و `/admin/content` (نام کاربری مهم نیست) |
 | `YOUTUBE_API_KEY` | تعداد دقیق سابسکرایبر، لایک و کامنت. بدون این، صفحه‌ی عمومی خونده می‌شه |
 | `GITHUB_TOKEN` | محدودیت کمتر گیت‌هاب. توکن بدون هیچ دسترسی هم کافیه |
 | `TELEGRAM_BOT_TOKEN` و `TELEGRAM_CHAT_ID` | توکن ربات از [@BotFather](https://t.me/BotFather) و آیدی عددی خودت |
