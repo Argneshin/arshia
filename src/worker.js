@@ -160,6 +160,11 @@ var worker_default = {
     if (path.indexOf("/thumb/") === 0 || path.indexOf("/f/") === 0 || path === "/fonts.css") {
       if (hitLimit(request, "static", 120, 6e4)) return tooMany();
     }
+    // Page counters, one per view: the path is the only thing kept, next to the
+    // source and the country. No cookie, no IP, no user agent, nothing personal.
+    if (request.method === "GET" && isCountedPath(path) && !isBot(request) && !hitLimit(request, "count", 10, 6e4)) {
+      trackClick(env, ctx, visitKeys(request, url, path));
+    }
     if (path === "/api/network/ipinfo") return handleIpInfo(request, url);
     if (path === "/api/network/checkhost") return handleCheckHost(request, url);
     if (path === "/api/nowpayments-ipn" && request.method === "POST") return handleNowPaymentsIpn(request, env, ctx);
@@ -240,7 +245,6 @@ var worker_default = {
     // Agents that ask for markdown, or that fetch the page for a person, get markdown.
     if (wantsMarkdown(request)) return handleMarkdownHome(request, url);
     if (hitLimit(request, "page", 60, 6e4)) return tooMany();
-    if (!isBot(request) && !hitLimit(request, "count", 10, 6e4)) trackClick(env, ctx, visitKeys(request, url));
     const pkey = url.origin + "|" + lang;
     let page = pageCache.get(pkey);
     if (!page) {
@@ -1074,8 +1078,19 @@ function classifySource(request, url) {
   }
   return /^[a-z0-9.-]{1,40}$/.test(raw) ? raw : "Other";
 }
-function visitKeys(request, url) {
-  const keys = ["page", "s:" + classifySource(request, url)];
+function pageKey(path) {
+  const p = String(path || "/");
+  if (p === "/") return "/";
+  return p.replace(/\/+$/, "").slice(0, 120) || "/";
+}
+// Only pages this site renders are counted: assets, the admin panel, the stats
+// page itself, redirects and the markdown twins stay out of the numbers.
+function isCountedPath(path) {
+  if (path === "/" || path === "/about" || path === "/contact" || path === "/privacy" || path === "/projects" || path === "/blog") return true;
+  return /^\/blog\/[a-z0-9\u0600-\u06FF-]{1,60}\/?$/i.test(String(path || ""));
+}
+function visitKeys(request, url, path) {
+  const keys = ["page", "u:" + pageKey(path || url.pathname), "s:" + classifySource(request, url)];
   const cc = request.cf && request.cf.country;
   if (typeof cc === "string" && /^[A-Z][A-Z0-9]$/.test(cc)) keys.push("c:" + cc);
   return keys;
@@ -1131,10 +1146,15 @@ async function flushClicks(env) {
     const data = await env.STATS_KV.get(CLICKS_KEY, "json") || { total: {}, days: {}, since: Date.now() };
     const day = new Date().toISOString().slice(0, 10);
     data.days[day] = data.days[day] || {};
+    if (!data.sincePages && Object.keys(snap).some((k) => k.startsWith("u:"))) data.sincePages = day;
     const sourceKeys = () => Object.keys(data.total).filter((x) => x.startsWith("s:")).length;
+    const pathKeys = () => Object.keys(data.total).filter((x) => x.startsWith("u:")).length;
     for (const key in snap) {
       let k = key;
       if (k.startsWith("s:") && !(k in data.total) && sourceKeys() >= 80) k = "s:Other";
+      // A site with hundreds of posts should not grow the KV value without a
+      // limit; past 300 paths the rest is summed under one label.
+      else if (k.startsWith("u:") && !(k in data.total) && pathKeys() >= 300) k = "u:(other pages)";
       data.total[k] = (data.total[k] || 0) + snap[key];
       data.days[day][k] = (data.days[day][k] || 0) + snap[key];
     }
@@ -1210,7 +1230,7 @@ function countryLabel(code) {
   const flag = /^[A-Z]{2}$/.test(code) ? String.fromCodePoint(...[...code].map((c) => 127462 + c.charCodeAt(0) - 65)) + " " : "";
   return flag + name;
 }
-function renderStatsHtml(total, days) {
+function renderStatsHtml(total, days, titles, sincePaths) {
   const dayList = (n) => Array.from({ length: n }, (_, i) => new Date(Date.now() - i * 864e5).toISOString().slice(0, 10));
   const val = (d, k) => days[d] && days[d][k] || 0;
   const sum = (n, k) => dayList(n).reduce((s, d) => s + val(d, k), 0);
@@ -1235,8 +1255,29 @@ function renderStatsHtml(total, days) {
       (r) => '<tr><td class="bar" style="--p:' + Math.round(r.all / grand * 100) + '%">' + escHtml(r.name) + "</td><td>" + r.all + "</td><td>" + r.d30 + "</td></tr>"
     ).join("");
   };
+  // Per page and per post. The key is the path, so both language variants of a
+  // page count together; a post's title is shown when the content has it.
+  const pathKeys = new Set(Object.keys(total).filter((k) => k.startsWith("u:")));
+  for (const d in days) for (const k in days[d]) if (k.startsWith("u:")) pathKeys.add(k);
+  const paths = [...pathKeys].map((k) => {
+    const path = k.slice(2);
+    return { path, name: (titles && titles[path]) || path, all: total[k] || 0, d7: sum(7, k), d30: sum(30, k) };
+  }).sort((a, b) => b.d30 - a.d30 || b.all - a.all);
+  const pageMax = Math.max(1, ...paths.map((p) => p.all));
+  const pageTable = paths.length ? paths.slice(0, 20).map(
+    (p) => '<tr><td class="bar" style="--p:' + Math.round(p.all / pageMax * 100) + '%"><a href="' + escHtml(p.path) + '" title="' + escHtml(p.path) + '">' + escHtml(p.name) + "</a></td><td>" + p.all + "</td><td>" + p.d7 + "</td><td>" + p.d30 + "</td></tr>"
+  ).join("") : '<tr><td colspan="4" class="empty">No page views yet</td></tr>';
+  const topPages = paths.slice(0, 10).sort((a, b) => b.d30 - a.d30);
+  const chartMax = Math.max(1, ...topPages.map((p) => p.d30));
+  const pageChart = topPages.length ? topPages.map(
+    (p) => '<div class="hbar" title="' + escHtml(p.path) + ": " + p.d30 + ' views in 30 days"><span class="lbl">' + escHtml(p.name) + '</span><span class="track"><i style="width:' + Math.max(2, Math.round(p.d30 / chartMax * 100)) + '%"></i></span><b>' + p.d30 + "</b></div>"
+  ).join("") : '<p class="empty">No page views yet.</p>';
+  // The day per-page counting started, so the numbers are not read as the full history.
+  const pages = "<h2>Views by page</h2><div class=\"hbars\">" + pageChart + "</div>" +
+    '<table><thead><tr><th>Page or post</th><th>Total</th><th>7 days</th><th>30 days</th></tr></thead><tbody>' + pageTable + "</tbody></table>" +
+    (sincePaths ? '<p class="note">Per-page counting starts on ' + escHtml(sincePaths) + "; the page-view total above also holds the views from before that day.</p>" : "");
   const breakdown = "<h2>Traffic sources</h2><table><thead><tr><th></th><th>Total</th><th>30 days</th></tr></thead><tbody>" + topRows("s:", (n) => n) + "</tbody></table><h2>Countries</h2><table><thead><tr><th></th><th>Total</th><th>30 days</th></tr></thead><tbody>" + topRows("c:", countryLabel) + "</tbody></table>";
-  return '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>' + escHtml(SITE.name) + ' · stats</title><style>body{margin:0;background:#f4faf6;color:#1f322b;font:15px/1.6 system-ui,sans-serif;padding:24px}main{max-width:640px;margin:0 auto}h1{font-size:1.3rem;margin:0 0 4px}p{color:#4f6a5d;margin:0 0 20px;font-size:.85rem}table{width:100%;border-collapse:collapse;background:#ffffff;border:1px solid rgba(31,94,70,.14);border-radius:14px;overflow:hidden}th,td{padding:10px 14px;text-align:right;border-bottom:1px solid rgba(31,94,70,.1)}th:first-child,td:first-child{text-align:left}th{color:#4f6a5d;font-weight:500;font-size:.8rem}tr:last-child td{border-bottom:0}td:not(:first-child){font-variant-numeric:tabular-nums;font-weight:600}.chart{display:flex;gap:6px;align-items:flex-end;height:140px;margin:22px 0 6px;padding:14px;background:#ffffff;border:1px solid rgba(31,94,70,.14);border-radius:14px}.day{flex:1;height:100%;display:flex;align-items:flex-end;gap:2px;position:relative}.b{flex:1;border-radius:3px 3px 0 0;min-height:2px}.v{background:#4aa87f}.c{background:#3f9e78}.day span{position:absolute;bottom:-20px;left:50%;transform:translateX(-50%);font-size:.6rem;color:#4f6a5d}.legend{font-size:.8rem;color:#4f6a5d;margin-top:26px}.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin:0 6px 0 12px}h2{font-size:.95rem;margin:30px 0 10px;color:#4f6a5d}.empty{text-align:center!important;color:#4f6a5d;font-weight:400!important}td.bar{background:linear-gradient(90deg,rgba(122,196,160,.28) var(--p),transparent var(--p))}</style></head><body><main><h1>' + escHtml(SITE.name) + ' · stats</h1><p>Private. Counts are batched and approximate; bots are excluded. No IP addresses or cookies are stored, only aggregate counters.</p><table><thead><tr><th></th><th>Total</th><th>7 days</th><th>30 days</th></tr></thead><tbody>' + rows + '</tbody></table><div class="chart">' + bars + '</div><div class="legend"><i style="background:#4aa87f"></i>Page views<i style="background:#3f9e78"></i>Link clicks (last 14 days)</div>' + breakdown + "</main></body></html>";
+  return '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>' + escHtml(SITE.name) + ' · stats</title><style>body{margin:0;background:#f4faf6;color:#1f322b;font:15px/1.6 system-ui,sans-serif;padding:24px}main{max-width:640px;margin:0 auto}h1{font-size:1.3rem;margin:0 0 4px}p{color:#4f6a5d;margin:0 0 20px;font-size:.85rem}table{width:100%;border-collapse:collapse;background:#ffffff;border:1px solid rgba(31,94,70,.14);border-radius:14px;overflow:hidden}th,td{padding:10px 14px;text-align:right;border-bottom:1px solid rgba(31,94,70,.1)}th:first-child,td:first-child{text-align:left}th{color:#4f6a5d;font-weight:500;font-size:.8rem}tr:last-child td{border-bottom:0}td:not(:first-child){font-variant-numeric:tabular-nums;font-weight:600}.chart{display:flex;gap:6px;align-items:flex-end;height:140px;margin:22px 0 6px;padding:14px;background:#ffffff;border:1px solid rgba(31,94,70,.14);border-radius:14px}.day{flex:1;height:100%;display:flex;align-items:flex-end;gap:2px;position:relative}.b{flex:1;border-radius:3px 3px 0 0;min-height:2px}.v{background:#4aa87f}.c{background:#3f9e78}.day span{position:absolute;bottom:-20px;left:50%;transform:translateX(-50%);font-size:.6rem;color:#4f6a5d}.legend{font-size:.8rem;color:#4f6a5d;margin-top:26px}.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin:0 6px 0 12px}h2{font-size:.95rem;margin:30px 0 10px;color:#4f6a5d}.empty{text-align:center!important;color:#4f6a5d;font-weight:400!important}td.bar{background:linear-gradient(90deg,rgba(122,196,160,.28) var(--p),transparent var(--p))}td.bar a{color:#1f322b;text-decoration:none}td.bar a:hover{text-decoration:underline}.hbars{background:#ffffff;border:1px solid rgba(31,94,70,.14);border-radius:14px;padding:14px 16px;display:grid;gap:8px}.hbar{display:flex;align-items:center;gap:10px;font-size:.78rem;min-width:0}.hbar .lbl{flex:0 0 40%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.hbar .track{flex:1;height:10px;background:rgba(31,94,70,.1);border-radius:5px;overflow:hidden}.hbar .track i{display:block;height:100%;background:#4aa87f;border-radius:5px}.hbar b{flex:0 0 40px;text-align:right;font-variant-numeric:tabular-nums;color:#4f6a5d}.hbars p.empty{margin:0}.note{font-size:.75rem;margin:8px 2px 0}</style></head><body><main><h1>' + escHtml(SITE.name) + ' · stats</h1><p>Private. Counts are batched and approximate; bots are excluded. No IP addresses, cookies or visitor IDs are stored, only aggregate counters: a page view adds one to its path, its source and its country. Both languages of a page count as the same path.</p><table><thead><tr><th></th><th>Total</th><th>7 days</th><th>30 days</th></tr></thead><tbody>' + rows + '</tbody></table><div class="chart">' + bars + '</div><div class="legend"><i style="background:#4aa87f"></i>Page views<i style="background:#3f9e78"></i>Link clicks (last 14 days)</div>' + pages + breakdown + "</main></body></html>";
 }
 async function handleStatsPage(request, env) {
   const headers = { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-robots-tag": "noindex" };
@@ -1270,7 +1311,18 @@ async function handleStatsPage(request, env) {
       days[today][k] = (days[today][k] || 0) + clickPending[k];
     }
   }
-  return new Response(renderStatsHtml(total, days), { headers });
+  const titles = {};
+  try {
+    const c = await getContent(env);
+    for (const p of c.posts) titles["/blog/" + p.slug] = tr(p.title, "en") || tr(p.title, "fa") || "/blog/" + p.slug;
+    titles["/"] = "Home";
+    for (const slug of ["about", "contact", "privacy", "projects", "blog"]) titles["/" + slug] = tr(NAV_LABELS[slug], "en") || slug;
+  } catch (e) {
+  }
+  const sincePages = data.sincePages ||
+    Object.keys(days).filter((d) => Object.keys(days[d] || {}).some((k) => k.startsWith("u:"))).sort()[0] ||
+    (Object.keys(clickPending).some((k) => k.startsWith("u:")) ? today : "");
+  return new Response(renderStatsHtml(total, days, titles, sincePages), { headers });
 }
 function tgEscape(s) {
   return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
