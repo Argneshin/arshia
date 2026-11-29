@@ -29,26 +29,26 @@ export default {
   seo: {
     siteUrl: "https://arshia.rrast.ir", // the real address; previews still point here
     fullName: { fa: "عرشیا محبی", en: "Arshia Mohebi" },
-    jobTitle: { fa: "برنامه‌نویس و سازندهٔ محتوا", en: "Developer and content creator" },
+    jobTitle: { fa: "برنامه‌نویس Go و سازندهٔ محتوا", en: "Go developer and content creator" },
     title: {
       fa: "عرشیا محبی (AsliCode) | لینک‌ها، پروژه‌های کد و ویدیوها",
       en: "Arshia Mohebi (AsliCode) | Links, code projects and videos"
     },
     description: {
-      fa: "صفحهٔ رسمی عرشیا محبی — اصلی کد (AsliCode) و ارگنشین (Argneshin)؛ لینک‌ها، پروژه‌های کد، ویدیوها و راه‌های حمایت در یک جا.",
-      en: "The official page of Arshia Mohebi — AsliCode and Argneshin. Every link, code project, video and way to support, in one place."
+      fa: "صفحهٔ رسمی عرشیا محبی — AsliCode در تیم Argneshin؛ برنامه‌نویس Go روی Ubuntu، لینک‌ها، پروژه‌های کد، ویدیوها و راه‌های حمایت در یک جا.",
+      en: "The official page of Arshia Mohebi — AsliCode in the Argneshin team, Go developer on Ubuntu. Every link, code project, video and way to support, in one place."
     },
     // Every spelling people use for you. Goes into schema.org alternateName,
     // the keyword list, and the visible "about" text below.
     names: ["عرشیا", "محبی", "عرشیا محبی", "اصلی", "اصلی کد", "ارگنشین", "ارگ نشین", "ارگ", "Arshia", "Mohebi", "Arshia Mohebi", "Asli", "Code", "AsliCode", "Asli Code", "Argneshin", "Arg"],
     keywords: ["عرشیا محبی", "عرشیا", "محبی", "اصلی کد", "اصلی", "کد", "ارگنشین", "ارگ نشین", "ارگ", "لینکدونی", "برنامه‌نویس ایرانی", "لینوکس", "کلادفلر", "AsliCode", "Arshia Mohebi", "Arshia", "Mohebi", "Asli", "Code", "Argneshin", "Arg", "link in bio", "developer"],
     sameAs: ["https://github.com/Argneshin", "https://t.me/isAsli", "https://instagram.com/BatVoid"],
-    knowsAbout: ["Linux", "Cloudflare Workers", "JavaScript", "Python", "Web development", "Command line tools", "Link in bio pages"],
+    knowsAbout: ["Go", "Linux", "Ubuntu", "Cloudflare Workers", "HTML", "CSS", "JavaScript", "Web development", "Command line tools", "Link in bio pages"],
     // The paragraph on the page (also used by /llms.txt). Keep it factual:
     // answer engines quote these lines, so no claims you cannot back up.
     about: {
-      fa: "من عرشیا محبی هستم؛ با نام اصلی کد (AsliCode) و نام کاربری ارگنشین (Argneshin) در گیت‌هاب شناخته می‌شوم. این‌جا صفحهٔ رسمی من است: لینک‌ها، پروژه‌های کد، ویدیوها و کانال‌هایم یک‌جا جمع شده‌اند. بیشتر روی لینوکس، ابزارهای آزاد و سرویس‌های کوچک و سریع روی کلادفلر کار می‌کنم و هر چیزی که می‌سازم را همین‌جا و در گیت‌هاب می‌گذارم.",
-      en: "I'm Arshia Mohebi — known online as AsliCode and as Argneshin on GitHub. This is my official page: every link, code project, video and channel of mine in one place. I mostly work with Linux, open tools and small fast services on Cloudflare, and everything I build ends up here and on GitHub."
+      fa: "من عرشیا محبی هستم؛ با نام کاری AsliCode و در تیم Argneshin فعالیت می‌کنم. زبان کاری اصلی‌ام Go (بک‌اند) است و برای فرانت از HTML، CSS و JavaScript در حد نیاز استفاده می‌کنم. بیشتر روی پروژه‌های کاربردی و سرورهای Ubuntu کار می‌کنم. این‌جا صفحهٔ رسمی من است: لینک‌ها، پروژه‌های کد، ویدیوها و کانال‌هایم یک‌جا جمع شده‌اند و هر چیزی که می‌سازم را همین‌جا و در گیت‌هاب می‌گذارم.",
+      en: "I'm Arshia Mohebi — known as AsliCode, working in the Argneshin team. My primary language is Go (backend), and I use HTML, CSS and JavaScript for frontend as needed. I mostly work on practical projects and Ubuntu servers. This is my official page: every link, code project, video and channel in one place, and everything I build ends up here and on GitHub."
     }
   },
 
@@ -85,8 +85,8 @@ export default {
     currency: { fa: "تومان", en: "Toman" },
     button: { label: { fa: "حمایت", en: "Donate" }, url: "https://daramet.com/AsliCode" }, // url "" hides the button
     crypto: { label: { fa: "کریپتو ⚡", en: "Crypto ⚡" }, url: "" },
-    // Daramet (daramet.com) page. Its public embed endpoint feeds the totals below:
-    // raised amount and number of donations are read from it, the goal stays as set above.
+    // Daramet (daramet.com) page. All donation info (raised amount, count, goal, title)
+    // is read from it; the goal/title below are fallbacks if Daramet is unreachable.
     daramet: { id: "63448", username: "AsliCode" }
   },
 

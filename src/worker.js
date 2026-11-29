@@ -26,6 +26,7 @@ async function darametStats() {
   if (!DM_ON) return null;
   return memo("daramet", 12e4, async () => {
     try {
+      // 1) embed banner: raised amount + donation count
       const res = await fetch(DM_API, {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -36,12 +37,37 @@ async function darametStats() {
       const d = await res.json();
       const num = (v) => parseInt(String(v == null ? 0 : v).replace(/[^\d-]/g, ""), 10) || 0;
       const user = String(d.username || DM_USER || "");
+      // 2) user profile: campaign goal + title (and campaign_earn as a cross-check)
+      let goal = 0;
+      let title = "";
+      let earn = 0;
+      try {
+        const pres = await fetch("https://daramet.com/backbone/wapi.php", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ rule: "userdata", user: user || DM_USER, action: "get" }),
+          signal: AbortSignal.timeout(8e3)
+        });
+        if (pres.ok) {
+          const pd = await pres.json();
+          const camp = Array.isArray(pd && pd.campaign) ? pd.campaign[0] : null;
+          if (camp) {
+            goal = num(camp.campaign_goal);
+            title = String(camp.title || "").trim();
+            earn = num(camp.campaign_earn);
+          }
+        }
+      } catch (e) {
+      }
+      const total = num(d.totalAmountCount) || earn || 0;
       return {
         username: user,
         displayname: String(d.displayname || user || "Daramet"),
         avatar: /^https:\/\//.test(String(d.avatar || "")) ? String(d.avatar) : "",
-        total: num(d.totalAmountCount),
+        total,
         count: num(d.totalDonateCount),
+        goal,
+        title,
         link: "https://daramet.com/" + encodeURIComponent(user)
       };
     } catch (e) {
@@ -3004,7 +3030,7 @@ async function getDonate(env, ctx, debug, ttl) {
   topList = topList.slice(0, 3);
   const base = lastGood || (manual.goal ? manual : Object.assign({}, manual, { goal: DONATE.goal || 0 }));
   const currentVal = goalInfo ? goalInfo.current : dm ? dm.total : base.current || 0;
-  const goalVal = goalInfo && goalInfo.goal > 0 ? goalInfo.goal : base.goal || 0;
+  const goalVal = goalInfo && goalInfo.goal > 0 ? goalInfo.goal : (dm && dm.goal > 0 ? dm.goal : base.goal || 0);
   const pctVal = goalInfo && typeof goalInfo.percent === "number" ? goalInfo.percent : goalVal > 0 ? parseFloat((currentVal / goalVal * 100).toFixed(1)) : base.percent || 0;
   let lastAt = 0;
   if (lastSupporter) {
@@ -3014,7 +3040,7 @@ async function getDonate(env, ctx, debug, ttl) {
     lastAt = lastGood.lastAt || 0;
   }
   const data = {
-    title: goalInfo && goalInfo.title ? goalInfo.title : base.title || DONATE_TITLE,
+    title: goalInfo && goalInfo.title ? goalInfo.title : (dm && dm.title ? dm.title : base.title || DONATE_TITLE),
     goal: goalVal,
     current: currentVal,
     percent: pctVal,
