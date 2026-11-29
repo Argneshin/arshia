@@ -6,9 +6,7 @@
   "use strict";
 
   var doc = document;
-  var hasContext = (doc.modelContext && typeof doc.modelContext.registerTool === "function") ||
-    (window.navigator && window.navigator.modelContext && typeof window.navigator.modelContext.registerTool === "function");
-  if (!hasContext) return;
+  if (!doc.modelContext || typeof doc.modelContext.registerTool !== "function") return;
 
   var S = window.SITE || {};
   var A = S.agent || {};
@@ -38,16 +36,10 @@
     return { content: [{ type: "text", text: md }] };
   }
 
-  // document.modelContext is the entry point the current draft defines;
-  // navigator.modelContext is only the deprecated alias.
+  // document.modelContext is the entry point the current draft defines, so that
+  // is the only one used here; the guard above already ruled browsers out.
   function register(tool) {
-    if (document.modelContext && typeof document.modelContext.registerTool === "function") {
-      document.modelContext.registerTool(tool);
-      return;
-    }
-    if (window.navigator && window.navigator.modelContext && typeof window.navigator.modelContext.registerTool === "function") {
-      window.navigator.modelContext.registerTool(tool);
-    }
+    document.modelContext.registerTool(tool);
   }
 
   var LANG_ARG = {
@@ -122,8 +114,8 @@
   });
 
   register({
-    name: "visit_link",
-    description: "Visit one of the links published on this page, chosen by the id list_links returns. This navigates the page to that link.",
+    name: "get_link",
+    description: "Get one link published on this page by its id: the absolute URL and its label, so the agent can navigate to or cite it without scraping the page.",
     inputSchema: {
       type: "object",
       properties: {
@@ -132,14 +124,17 @@
       required: ["id"],
       additionalProperties: false
     },
-    annotations: { readOnlyHint: false },
+    annotations: { readOnlyHint: true },
     execute: function (args) {
+      var l = pageLang();
       var id = String((args && args.id) || "").toLowerCase();
       for (var i = 0; i < LINKS.length; i++) {
         if (LINKS[i].id !== id) continue;
-        var url = LINKS[i].url;
-        location.href = url;
-        return reply("Opened " + id + ": " + url);
+        var url = /^https?:\/\//i.test(LINKS[i].url) ? LINKS[i].url : location.origin + LINKS[i].url;
+        var out = ["# " + (pick(LINKS[i].label, l) || id), "", "URL: " + url];
+        var note = pick(LINKS[i].note, l);
+        if (note) out.push("Note: " + note);
+        return reply(out.join("\n"));
       }
       return reply("There is no link with id \"" + id + "\" on this page. Call list_links to see the ids that exist.");
     }

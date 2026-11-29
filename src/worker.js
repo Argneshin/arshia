@@ -181,7 +181,10 @@ var worker_default = {
     if (path === "/sitemap.xml") return handleSitemap(url);
     if (path === "/llms.txt") return handleLlms(url);
     if (path === "/index.md" || path === "/llms.md") return handleMarkdownHome(request, url);
-    if (path === "/about" || path === "/contact" || path === "/privacy") return handleProsePage(url, path.slice(1));
+    if (path === "/about" || path === "/contact" || path === "/privacy") {
+      if (wantsMarkdown(request)) return handleProseMarkdown(url, path.slice(1));
+      return handleProsePage(url, path.slice(1));
+    }
     if (path === "/about.md" || path === "/contact.md" || path === "/privacy.md") return handleProseMarkdown(url, path.slice(1, -3));
     if (path === "/about/llms.txt" || path === "/contact/llms.txt" || path === "/privacy/llms.txt") return handleSectionLlms(url, path.split("/")[1]);
     if (path === "/.well-known/ard.json") return handleArd(url);
@@ -3543,7 +3546,17 @@ function renderProsePage(slug, base, lang) {
 }
 function renderProseMarkdown(slug, base, lang) {
   const page = PAGES[slug];
-  const out = ["# " + tr(page.title, lang), ""];
+  // YAML frontmatter, so an agent gets the metadata without scraping the body.
+  const out = [
+    "---",
+    "title: " + JSON.stringify(tr(page.title, lang)),
+    "description: " + JSON.stringify(tr(page.desc, lang)),
+    "canonical: " + base + "/" + slug,
+    "language: " + lang,
+    "---",
+    "",
+    "# " + tr(page.title, lang), ""
+  ];
   out.push("> " + tr(page.desc, lang), "");
   for (const t of tr(page.body, lang)) out.push(t, "");
   out.push("## Links", "");
