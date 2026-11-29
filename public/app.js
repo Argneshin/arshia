@@ -69,6 +69,7 @@
   var I18N = {
     fa: {
       telegram: 'تلگرام', youtube: 'یوتوب', instagram: 'اینستاگرام', github: 'گیتهاب',
+      navProjects: 'پروژه‌ها', navBlog: 'نوشته‌ها',
       latest: 'آخرین ویدیو', latestMany: 'آخرین ویدیوها',
       fromChannel: 'از کانال', featured: 'پروژه‌ی منتخب', updated: 'آپدیت', starsU: 'ستاره', forksU: 'فورک',
       qr: 'کد QR', terminal: 'ترمینال', copyLink: 'کپی لینک', save: 'ذخیره', close: 'بستن', copied: 'کپی شد',
@@ -84,6 +85,7 @@
     },
     en: {
       telegram: 'Telegram', youtube: 'YouTube', instagram: 'Instagram', github: 'GitHub',
+      navProjects: 'Projects', navBlog: 'Blog',
       latest: 'Latest video', latestMany: 'Latest videos',
       fromChannel: 'From the channel', featured: 'Featured project', updated: 'Updated', starsU: 'stars', forksU: 'forks',
       qr: 'QR code', terminal: 'Terminal', copyLink: 'Copy link', save: 'Save', close: 'Close', copied: 'Copied',
@@ -863,6 +865,12 @@
     var btns = document.querySelectorAll('[data-set-lang]');
     for (var k = 0; k < btns.length; k++){
       btns[k].setAttribute('aria-pressed', btns[k].getAttribute('data-set-lang') === lang ? 'true' : 'false');
+    }
+
+    // Section links keep the chosen language on the page they open
+    var paths = document.querySelectorAll('[data-path]');
+    for (var pt = 0; pt < paths.length; pt++){
+      paths[pt].setAttribute('href', lang === 'en' ? paths[pt].getAttribute('data-path') + '?lang=en' : paths[pt].getAttribute('data-path'));
     }
 
     renderTagline();

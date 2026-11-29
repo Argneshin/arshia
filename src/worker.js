@@ -101,7 +101,7 @@ var SEO_NAMES = (Array.isArray(SEO.names) ? SEO.names : []).filter((x) => typeof
 var SEO_KEYWORDS = (Array.isArray(SEO.keywords) ? SEO.keywords : []).filter((x) => typeof x === "string" && x.trim()).map((x) => x.trim());
 var SEO_KNOWS = (Array.isArray(SEO.knowsAbout) ? SEO.knowsAbout : []).filter((x) => typeof x === "string" && x.trim()).map((x) => x.trim());
 var SEO_EXTRA_SAME = (Array.isArray(SEO.sameAs) ? SEO.sameAs : []).filter((u) => /^https:\/\/[^\s]+$/i.test(String(u || "")));
-// Public source repo: AGENTS.md, the plugin manifest and the skill live there.
+// Source repository of this site. It is private, so no public page links to it.
 var SEO_REPO = /^https:\/\/[^\s]+$/i.test(String(SEO.repo || "")) ? String(SEO.repo).replace(/\/+$/, "") : "";
 // Contact and identity facts: these are published in the page, the Person schema and /llms.txt.
 var SEO_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(SEO.email || "").trim()) ? String(SEO.email).trim() : "";
@@ -221,9 +221,6 @@ var worker_default = {
     if (path === "/.well-known/mcp.json") return handleMcpDiscovery(url);
     if (path === "/.well-known/ard.json") return handleArd(url);
     if (path === "/.well-known/ai-catalog.json") return handleAiCatalog(url);
-    if (path === "/.well-known/agent-skills/index.json") return handleSkillsIndex();
-    if (path === "/.well-known/agent-skills/aslicode-site/skill.md" || path === "/.well-known/agent-skills/aslicode-site/SKILL.md") return handleSkillMd();
-    if (path === "/.well-known/agent-instructions.md" || path === "/agent-instructions.md") return handleAgentInstructions(url);
     if (path === "/fonts.css") return handleFontsCss();
     if (path.startsWith("/f/")) return handleFontFile(path.slice(3));
     const shortName = path.slice(1).toLowerCase();
@@ -542,7 +539,6 @@ function withSecurityHeaders(request, res) {
     if (twin) parts.push('<' + base + twin + '>; rel="alternate"; type="text/markdown"');
     parts.push('<' + base + '/llms.txt>; rel="describedby"; type="text/plain"');
     parts.push('<' + base + '/.well-known/ard.json>; rel="ard"; type="application/json"');
-    parts.push('<' + base + '/.well-known/agent-instructions.md>; rel="agent-instructions"; type="text/markdown"');
     h.set("link", parts.join(", "));
   }
   return new Response(res.body, { status: res.status, statusText: res.statusText, headers: h });
@@ -3435,8 +3431,7 @@ function handleLlms(url) {
   out += "\n## When to use this\n\n";
   out += "Use this site when the question is about " + en + " (" + SITE.name + ") himself: who he is, what he works with, or how to reach him. It is the primary source for his official links.\n\n";
   out += "Do not use it for a phone number, price or support contract: none are published. It speaks only for " + en + ", not for other members of the Argneshin team.\n\n";
-  out += "## Agent instructions\n\n";
-  out += "- Full guidance: " + base + "/.well-known/agent-instructions.md\n";
+  out += "## Reading it\n\n";
   out += "- The whole page as markdown: " + base + "/index.md (also " + base + "/llms.md)\n";
   out += "- Send `Accept: text/markdown` to any page on this site and you get markdown instead of HTML.\n";
   out += "- MCP: POST JSON-RPC 2.0 to " + base + "/mcp (Streamable HTTP, stateless). Tools: get_profile, list_links, get_link, get_contact, get_sections. Server card: " + base + "/mcp/server-card\n";
@@ -3445,16 +3440,10 @@ function handleLlms(url) {
   out += "\n## Work and writing\n\n";
   out += "- Projects: " + base + "/projects (markdown: " + base + "/projects.md)\n";
   out += "- Blog: " + base + "/blog (markdown: " + base + "/blog.md, feed: " + base + "/blog/feed.xml)\n";
-  if (SEO_REPO) {
-    out += "\n## Source\n\n";
-    out += "- Repository: " + SEO_REPO + "\n";
-    out += "- Coding-agent rules: " + SEO_REPO + "/blob/main/AGENTS.md (project conventions; there is no build step)\n";
-    out += "- Agent plugin (skills bundle): " + SEO_REPO + "/blob/main/plugin.json\n";
-  }
-  out += "\n## Notes\n\n- One page, two languages: the default is Persian; `?lang=en` shows the English version.\n- The donation totals on the page are public and updated from daramet.com.\n- Machine-readable files: " + base + "/.well-known/ard.json (ARD catalog), " + base + "/.well-known/agent-skills/index.json (agent skills), " + base + "/sitemap.xml.\n";
+  out += "\n## Notes\n\n- One page, two languages: the default is Persian; `?lang=en` shows the English version.\n- The donation totals on the page are public and updated from daramet.com.\n- Machine-readable files: " + base + "/.well-known/ard.json (ARD catalog) and " + base + "/sitemap.xml.\n";
   return new Response(out, { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "public, max-age=3600" } });
 }
-// ── agent surfaces: markdown twins, trust-anchor pages, ARD + skills catalogs ──
+// ── agent surfaces: markdown twins, trust-anchor pages and the ARD catalog ──
 // AI agents read markdown faster than HTML, and they check /about, /contact and
 // /privacy before they trust a site. Everything below is server-rendered: no JS.
 var MD_TWINS = { "/about": 1, "/contact": 1, "/privacy": 1 };
@@ -3645,12 +3634,7 @@ function renderProsePage(slug, base, lang) {
   };
   let body = tr(page.body, lang).map(para).join("\n");
   if (slug === "about") body = atAGlanceHtml(lang) + "\n" + body;
-  if (slug === "about" && SEO_REPO) {
-    body += "<p>" + (lang === "fa" ? "سورس این سایت عمومی است: " : "The source of this site is public: ") +
-      '<a href="' + escHtml(SEO_REPO) + '" rel="noopener">' + escHtml(SEO_REPO.replace(/^https:\/\//, "")) + "</a>" +
-      (lang === "fa" ? " — قواعد کار عامل‌های کدنویس در AGENTS.md آمده و یک بستهٔ Agent Plugin هم دارد." : " — agent rules live in AGENTS.md, and there is an Agent Plugin bundle.") + "</p>";
-    body += faqHtml(lang);
-  }
+  if (slug === "about") body += faqHtml(lang);
   const type = slug === "contact" ? "ContactPage" : slug === "about" ? "AboutPage" : "WebPage";
   const graph = [{
     "@type": type,
@@ -4277,8 +4261,7 @@ function mdHome(base, lang) {
   const sameAs = seoSameAs();
   if (sameAs.length) out.push("- Profiles: " + sameAs.join(", "));
   out.push("", "## Machine-readable", "");
-  out.push("- [llms.txt](" + base + "/llms.txt) — fact sheet and agent instructions", "- [sitemap.xml](" + base + "/sitemap.xml)", "- [ARD catalog](" + base + "/.well-known/ard.json)", "- [Agent skills index](" + base + "/.well-known/agent-skills/index.json)", "- [MCP server](" + base + "/mcp) — Streamable HTTP, read-only; card at " + base + "/mcp/server-card");
-  if (SEO_REPO) out.push("- [Source repository](" + SEO_REPO + ") — AGENTS.md and the plugin.json skill bundle");
+  out.push("- [llms.txt](" + base + "/llms.txt) — fact sheet and agent instructions", "- [sitemap.xml](" + base + "/sitemap.xml)", "- [ARD catalog](" + base + "/.well-known/ard.json)", "- [MCP server](" + base + "/mcp) — Streamable HTTP, read-only; card at " + base + "/mcp/server-card");
   out.push("", "Source of truth: " + base + "/" + (lang === DEFAULT_LANG ? "" : "?lang=" + lang), "");
   return out.filter((l, i, a) => !(l === "" && a[i - 1] === "")).join("\n");
 }
@@ -4313,15 +4296,8 @@ function agentInstructions(base) {
       "Server card: " + base + "/mcp/server-card; manifest: " + base + "/.well-known/mcp.json. All tools are read-only.",
     "",     "## How to cite it", "",
     "Link the page you used, for example " + base + "/ or " + base + "/about. Facts on this site are date-stamped only by what is written in the text; do not invent dates.", "",
-    "## If you are a coding agent", "",
-    SEO_REPO ? "- The site's source is " + SEO_REPO + ". Read AGENTS.md there before changing anything; there is no build step." : "- This site has no public source repository.",
-    SEO_REPO ? "- The same content is bundled as an Agent Plugin (plugin.json) with one skill, `aslicode-site`." : "", ""
+    ""
   ].join("\n");
-}
-function handleAgentInstructions(url) {
-  return new Response(agentInstructions(seoBase(url)), {
-    headers: { "content-type": "text/markdown; charset=UTF-8", "cache-control": "public, max-age=3600" }
-  });
 }
 // Per-section llms.txt, so an agent working on one area gets a short index.
 function handleSectionLlms(url, slug) {
@@ -4355,15 +4331,6 @@ function agentCatalogEntries(base) {
         url: base + "/index.md",
         description: "The whole site as one markdown file: about, links, contact page and machine-readable file list.",
         representativeQueries: ["read arshia.rrast.ir as markdown", "AsliCode site summary for an agent"],
-        trustManifest: { identity: base }
-      },
-      {
-        identifier: "urn:air:arshia.rrast.ir:skills:aslicode-site",
-        displayName: "aslicode-site skill",
-        type: "application/agent-skills+json",
-        url: base + "/.well-known/agent-skills/index.json",
-        description: "Agent skill descriptor explaining when to use this site and how to read it as markdown.",
-        representativeQueries: ["agent skill for arshia.rrast.ir", "when to use the AsliCode site"],
         trustManifest: { identity: base }
       },
       {
@@ -4722,39 +4689,6 @@ function handleAiCatalog(url) {
   };
   return new Response(JSON.stringify(catalog, null, 2), {
     headers: { "content-type": "application/ai-catalog+json; charset=utf-8", "cache-control": "public, max-age=3600", "access-control-allow-origin": "*" }
-  });
-}
-var SKILL_MD = "---\nname: aslicode-site\ndescription: Read the personal site of Arshia Mohebi (AsliCode) as markdown and find his official links, contact channels and privacy notes. Use when a task asks who Arshia Mohebi or AsliCode is, how to reach him, or for his official profile links.\n---\n\n# aslicode-site\n\nThe primary source for Arshia Mohebi (AsliCode), a Go developer in the Argneshin team.\n\n## When to use\n\n- A question is about Arshia Mohebi / AsliCode personally.\n- You need his official links or contact channels.\n- You want to cite his site rather than a third-party copy.\n\n## How to read\n\n- `GET /index.md` - the whole page as markdown.\n- `GET /llms.txt` - fact sheet, sections and agent instructions.\n- `GET /about`, `/contact`, `/privacy` - trust-anchor pages (HTML, or markdown with `Accept: text/markdown`).\n- Any of those pages with `Accept: text/markdown` returns markdown.\n\n## Limits\n\n- No phone number, prices or support contracts are published.\n- The site speaks only for Arshia Mohebi, not for other members of the Argneshin team.\n";
-function sha256Hex(text) {
-  return crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)).then((buf) => {
-    const bytes = new Uint8Array(buf);
-    let hex = "";
-    for (let i = 0; i < bytes.length; i++) hex += (bytes[i] < 16 ? "0" : "") + bytes[i].toString(16);
-    return hex;
-  });
-}
-// Agent Skills discovery index (/.well-known/agent-skills/index.json, schema 0.2.0)
-async function handleSkillsIndex() {
-  const digest = await sha256Hex(SKILL_MD);
-  const index = {
-    "$schema": "https://schemas.agentskills.io/discovery/0.2.0/schema.json",
-    skills: [
-      {
-        name: "aslicode-site",
-        type: "skill-md",
-        description: "Read the personal site of Arshia Mohebi (AsliCode) as markdown and find his official links, contact channels and privacy notes. Use when a task asks who Arshia Mohebi or AsliCode is, how to reach him, or for his official profile links.",
-        url: "/.well-known/agent-skills/aslicode-site/skill.md",
-        digest: "sha256:" + digest
-      }
-    ]
-  };
-  return new Response(JSON.stringify(index, null, 2), {
-    headers: { "content-type": "application/json; charset=utf-8", "cache-control": "public, max-age=3600", "access-control-allow-origin": "*" }
-  });
-}
-function handleSkillMd() {
-  return new Response(SKILL_MD, {
-    headers: { "content-type": "text/markdown; charset=UTF-8", "cache-control": "public, max-age=3600" }
   });
 }
 function handleManifest() {

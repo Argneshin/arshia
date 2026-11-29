@@ -1736,6 +1736,13 @@ footer .sig{ background: rgba(255,255,255,.72); border-color: rgba(31,94,70,.2);
 html[data-lang="fa"] .about-en, html[data-lang="en"] .about-fa{ display: none; }
 @media (max-width: 639px){ .posts.about{ padding: 1rem 1.05rem 1.05rem; } .about p{ font-size: .84rem; line-height: 1.9; } }
 
+/* ── Section buttons right under the social tiles: /projects and /blog are one
+   tap from the top of the page, in the same pill as the footer actions. The
+   social tiles use order:-1 to sit above the cards, so this row takes the same
+   order and follows them in the grid. ── */
+.pages{ grid-column: 1 / -1; order: -1; display: flex; gap: .6rem; justify-content: center; flex-wrap: wrap; }
+.pages .act{ min-height: 42px; padding: .6rem 1.1rem; text-decoration: none; }
+
 /* ── Phone widths: any control that is its own tap target reaches 40px, the
    same rule the doc pages use. Inline links inside a sentence stay inline. ── */
 @media (max-width: 520px){
@@ -1748,6 +1755,8 @@ html[data-lang="fa"] .about-en, html[data-lang="en"] .about-fa{ display: none; }
   .chipbtn,
   .gb-close{ min-height: 42px; }
   .sn-pad button{ min-height: 46px; }
+  .pages{ gap: .5rem; }
+  .pages .act{ flex: 1 1 0; justify-content: center; padding: .6rem .5rem; }
   .term-dot{ position: relative; }
   .term-dot::after{ content:""; position:absolute; inset:-14px; }
   .lang{ padding: 4px; }
