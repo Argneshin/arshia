@@ -3819,6 +3819,36 @@ var MCP_TOOLS = [
     annotations: MCP_READ_ONLY
   }
 ];
+// The same documents, readable as MCP resources without a second request.
+function mcpResources(base) {
+  const out = [
+    {
+      uri: base + "/index.md",
+      name: "index",
+      title: "The whole site as markdown",
+      description: "Profile, official links, contact channels and the machine-readable file list as one markdown document.",
+      mimeType: "text/markdown"
+    }
+  ];
+  for (const k of Object.keys(PAGES)) {
+    out.push({
+      uri: base + "/" + k + ".md",
+      name: k,
+      title: tr(PAGES[k].title, "en"),
+      description: tr(PAGES[k].desc, "en"),
+      mimeType: "text/markdown"
+    });
+  }
+  return out;
+}
+function mcpReadResource(uri, base) {
+  const idx = base + "/index.md";
+  if (uri === idx) return { uri, mimeType: "text/markdown", text: mdHome(base, DEFAULT_LANG) };
+  for (const k of Object.keys(PAGES)) {
+    if (uri === base + "/" + k + ".md") return { uri, mimeType: "text/markdown", text: renderProseMarkdown(k, base, DEFAULT_LANG) };
+  }
+  return null;
+}
 function mcpResponse(body, status) {
   return new Response(JSON.stringify(body), {
     status: status || 200,
@@ -3924,11 +3954,33 @@ async function handleMcp(request, url) {
     if (msg.method === "initialize") {
       const asked = String(params.protocolVersion || "");
       const version = /^20\d\d-\d\d-\d\d$/.test(asked) ? asked : MCP_PROTOCOL;
-      return { jsonrpc: "2.0", id, result: { protocolVersion: version, capabilities: { tools: { listChanged: false } }, serverInfo: MCP_SERVER, instructions: MCP_INSTRUCTIONS } };
+      return {
+        jsonrpc: "2.0",
+        id,
+        result: {
+          protocolVersion: version,
+          capabilities: { tools: { listChanged: false }, resources: { subscribe: false, listChanged: false } },
+          serverInfo: MCP_SERVER,
+          instructions: MCP_INSTRUCTIONS
+        }
+      };
     }
     if (msg.method === "notifications/initialized" || msg.method === "notifications/cancelled" || msg.method.indexOf("notifications/") === 0) return null;
     if (msg.method === "ping") return { jsonrpc: "2.0", id, result: {} };
     if (msg.method === "tools/list") return { jsonrpc: "2.0", id, result: { tools: MCP_TOOLS } };
+    if (msg.method === "resources/list") return { jsonrpc: "2.0", id, result: { resources: mcpResources(base) } };
+    if (msg.method === "resources/read") {
+      const uri = String(params.uri || "");
+      const doc = mcpReadResource(uri, base);
+      if (!doc) {
+        return {
+          jsonrpc: "2.0",
+          id,
+          error: { code: -32602, message: "Unknown resource uri \"" + uri + "\". Readable resources: " + mcpResources(base).map((r) => r.uri).join(", ") + ".", data: { resources: mcpResources(base).map((r) => r.uri) } }
+        };
+      }
+      return { jsonrpc: "2.0", id, result: { contents: [doc] } };
+    }
     if (msg.method === "tools/call") {
       const name = String(params.name || "");
       const tool = MCP_TOOLS.filter((t) => t.name === name)[0];
@@ -3944,7 +3996,7 @@ async function handleMcp(request, url) {
       const result = mcpCallTool(name, args, base);
       return { jsonrpc: "2.0", id, result };
     }
-    return { jsonrpc: "2.0", id, error: { code: -32601, message: "Method not found: " + msg.method + ". Supported: initialize, ping, tools/list, tools/call.", data: { methods: ["initialize", "ping", "tools/list", "tools/call"] } } };
+    return { jsonrpc: "2.0", id, error: { code: -32601, message: "Method not found: " + msg.method + ". Supported: initialize, ping, tools/list, tools/call, resources/list, resources/read.", data: { methods: ["initialize", "ping", "tools/list", "tools/call", "resources/list", "resources/read"] } } };
   };
   if (Array.isArray(body)) {
     if (!body.length) return mcpResponse({ jsonrpc: "2.0", id: null, error: { code: -32600, message: "Invalid Request: empty batch." } }, 400);
@@ -3965,10 +4017,11 @@ function handleMcpServerCard(url) {
     protocolVersion: MCP_PROTOCOL,
     transport: { type: "streamable-http", url: base + "/mcp", protocolVersion: MCP_PROTOCOL },
     endpoint: base + "/mcp",
-    capabilities: { tools: { listChanged: false } },
+    capabilities: { tools: { listChanged: false }, resources: { subscribe: false, listChanged: false } },
     serverInfo: MCP_SERVER,
     instructions: MCP_INSTRUCTIONS,
     tools: MCP_TOOLS.map((t) => ({ name: t.name, description: t.description })),
+    resources: mcpResources(base).map((r) => ({ uri: r.uri, name: r.name, title: r.title, mimeType: r.mimeType })),
     homepage: base + "/",
     repository: SEO_REPO || undefined
   };
