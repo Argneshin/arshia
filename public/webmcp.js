@@ -6,8 +6,9 @@
   "use strict";
 
   var doc = document;
-  var ctx = (doc && doc.modelContext) || (window.navigator && window.navigator.modelContext);
-  if (!ctx || typeof ctx.registerTool !== "function") return;
+  var hasContext = (doc.modelContext && typeof doc.modelContext.registerTool === "function") ||
+    (window.navigator && window.navigator.modelContext && typeof window.navigator.modelContext.registerTool === "function");
+  if (!hasContext) return;
 
   var S = window.SITE || {};
   var A = S.agent || {};
@@ -37,17 +38,16 @@
     return { content: [{ type: "text", text: md }] };
   }
 
+  // document.modelContext is the entry point the current draft defines;
+  // navigator.modelContext is only the deprecated alias.
   function register(tool) {
-    try {
-      if (doc.modelContext && typeof doc.modelContext.registerTool === "function") {
-        doc.modelContext.registerTool(tool);
-        return;
-      }
-    } catch (e) {
-      /* fall through to the deprecated navigator alias */
+    if (document.modelContext && typeof document.modelContext.registerTool === "function") {
+      document.modelContext.registerTool(tool);
+      return;
     }
-    var legacy = window.navigator && window.navigator.modelContext;
-    if (legacy && typeof legacy.registerTool === "function") legacy.registerTool(tool);
+    if (window.navigator && window.navigator.modelContext && typeof window.navigator.modelContext.registerTool === "function") {
+      window.navigator.modelContext.registerTool(tool);
+    }
   }
 
   var LANG_ARG = {
@@ -122,8 +122,8 @@
   });
 
   register({
-    name: "open_link",
-    description: "Open one of the links published on this page in the browser, by the id list_links returns. This navigates the page to that link.",
+    name: "visit_link",
+    description: "Visit one of the links published on this page, chosen by the id list_links returns. This navigates the page to that link.",
     inputSchema: {
       type: "object",
       properties: {

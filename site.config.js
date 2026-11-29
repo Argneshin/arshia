@@ -43,6 +43,9 @@ export default {
     names: ["عرشیا", "محبی", "عرشیا محبی", "اصلی", "اصلی کد", "ارگنشین", "ارگ نشین", "ارگ", "Arshia", "Mohebi", "Arshia Mohebi", "Asli", "Code", "AsliCode", "Asli Code", "Argneshin", "Arg"],
     keywords: ["عرشیا محبی", "عرشیا", "محبی", "اصلی کد", "اصلی", "کد", "ارگنشین", "ارگ نشین", "ارگ", "لینکدونی", "برنامه‌نویس ایرانی", "لینوکس", "کلادفلر", "تیم ارگنشین", "تیم Argneshin", "گو", "اوبونتو", "Go", "Golang", "Ubuntu", "Argneshin team", "AsliCode", "Arshia Mohebi", "Arshia", "Mohebi", "Asli", "Code", "Argneshin", "Arg", "link in bio", "developer"],
     sameAs: ["https://github.com/Argneshin", "https://t.me/isAsli", "https://instagram.com/BatVoid"],
+    // Public source repo of this site. Linked from /about, /llms.txt and the agent
+    // instructions so coding agents can find AGENTS.md and the plugin manifest.
+    repo: "https://github.com/Argneshin/arshia",
     knowsAbout: ["Go", "Linux", "Ubuntu", "Cloudflare Workers", "HTML", "CSS", "JavaScript", "Web development", "Command line tools", "Link in bio pages"],
     // The paragraph on the page (also used by /llms.txt). Keep it factual:
     // answer engines quote these lines, so no claims you cannot back up.
