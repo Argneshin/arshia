@@ -97,6 +97,9 @@ for (const l of EXTRA_LINKS) delete ALIASES[l.id];
 // ── SEO / GEO: canonical address, titles, keywords, structured data, /llms.txt ──
 var SEO = SITE.seo || {};
 var SEO_SITE = /^https?:\/\/[^\s]+$/i.test(String(SEO.siteUrl || "").trim()) ? String(SEO.siteUrl).trim().replace(/\/+$/, "") : "";
+// IndexNow key (public by design: it is served at /<key>.txt so an engine can
+// check that the sender owns the host). Empty means no submissions.
+var INDEXNOW_KEY = /^[A-Za-z0-9-]{8,128}$/.test(String(SEO.indexNowKey || "")) ? String(SEO.indexNowKey) : "";
 var SEO_NAMES = (Array.isArray(SEO.names) ? SEO.names : []).filter((x) => typeof x === "string" && x.trim()).map((x) => x.trim());
 var SEO_KEYWORDS = (Array.isArray(SEO.keywords) ? SEO.keywords : []).filter((x) => typeof x === "string" && x.trim()).map((x) => x.trim());
 var SEO_KNOWS = (Array.isArray(SEO.knowsAbout) ? SEO.knowsAbout : []).filter((x) => typeof x === "string" && x.trim()).map((x) => x.trim());
@@ -185,6 +188,7 @@ var worker_default = {
     if (path === "/favicon.ico") return Response.redirect(url.origin + "/logo.png", 302);
     if (path === "/manifest.webmanifest") return handleManifest();
     if (path === "/robots.txt") return handleRobots(url);
+    if (INDEXNOW_KEY && path === "/" + INDEXNOW_KEY + ".txt") return indexNowKeyFile();
     if (path === "/.well-known/security.txt" || path === "/security.txt") return handleSecurityTxt(url);
     if (path === "/sitemap.xml") return handleSitemap(url, env);
     if (path === "/llms.txt") return handleLlms(url);
@@ -216,7 +220,7 @@ var worker_default = {
     }
     if (path === "/admin/content.json") return handleContentExport(request, env);
     if (path === "/admin/content") return handleAdminContent(request, env);
-    if (path === "/api/content" && request.method === "POST") return handleContentPost(request, env);
+    if (path === "/api/content" && request.method === "POST") return handleContentPost(request, env, ctx);
     if (path === "/mcp" || path === "/mcp/") return handleMcp(request, url);
     if (path === "/mcp/server-card" || path === "/.well-known/mcp/server-card.json") return handleMcpServerCard(url);
     if (path === "/.well-known/mcp.json") return handleMcpDiscovery(url);
@@ -4122,6 +4126,59 @@ async function handleContentExport(request, env) {
     }
   });
 }
+// ── IndexNow: after a publish, tell Bing and Yandex the URLs that changed ───
+// The key file is the proof: an engine fetches /<key>.txt and expects the key
+// back. Everything is built from site.config.js, never from the request host, so
+// a preview deployment cannot submit the production URLs by accident.
+var INDEXNOW_ENDPOINTS = ["https://api.indexnow.org/indexnow", "https://www.bing.com/indexnow", "https://yandex.com/indexnow"];
+function indexNowKeyFile() {
+  return new Response(INDEXNOW_KEY + "\n", {
+    headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "public, max-age=86400", "x-robots-tag": "noindex" }
+  });
+}
+// The public URLs a content change touches, as paths on seo.siteUrl. A post that
+// was just removed or turned into a draft is submitted too: the engine recrawls
+// it, gets the 404 and drops it from the index.
+function indexNowPaths(action, slug, draft) {
+  const out = [];
+  const add = (p) => { if (out.indexOf(p) === -1) out.push(p); };
+  const twins = (fn) => { for (const l of LANGS) add(fn(l)); };
+  if (action.indexOf("project.") === 0) {
+    twins((l) => pageUrlFor("", "projects", l));
+    add("/projects.md");
+  }
+  if (action.indexOf("post.") === 0) {
+    twins((l) => pageUrlFor("", "blog", l));
+    add("/blog.md");
+    add("/blog/feed.xml");
+    if (slug && (action !== "post.add" || !draft)) twins((l) => postUrl("", slug, l));
+  }
+  return out;
+}
+async function submitIndexNow(env, paths) {
+  if (!INDEXNOW_KEY || !SEO_SITE || !paths || !paths.length) return;
+  if (String(env.INDEXNOW_DISABLED || "") === "1") {
+    console.log("[indexnow] disabled, would submit " + paths.join(" "));
+    return;
+  }
+  const body = JSON.stringify({
+    host: new URL(SEO_SITE).host,
+    key: INDEXNOW_KEY,
+    keyLocation: SEO_SITE + "/" + INDEXNOW_KEY + ".txt",
+    urlList: paths.map((p) => SEO_SITE + p)
+  });
+  await Promise.all(INDEXNOW_ENDPOINTS.map(async (endpoint) => {
+    try {
+      const signal = typeof AbortSignal !== "undefined" && AbortSignal.timeout ? AbortSignal.timeout(5e3) : undefined;
+      const res = await fetch(endpoint, { method: "POST", headers: { "content-type": "application/json; charset=utf-8" }, body, signal });
+      console.log("[indexnow] " + endpoint + " -> " + res.status + " for " + paths.length + " url(s)");
+    } catch (e) {
+      // A submission is best effort: the content is already saved and the pages
+      // are live, so a dead endpoint just means the next crawl is not queued.
+      console.log("[indexnow] " + endpoint + " failed: " + String(e && e.message || e));
+    }
+  }));
+}
 // ── the editing panel: Basic auth with STATS_PASSWORD, never indexed ───────
 async function handleAdminContent(request, env) {
   if (!getEnv(env, "STATS_PASSWORD")) {
@@ -4181,7 +4238,7 @@ async function handleAdminContent(request, env) {
     '<header class="top"><a class="brand" href="/"><img src="/logo.png" alt="" width="40" height="40" />' + escHtml(SITE.name) + '</a><div class="lang"><a href="/projects">Projects</a><a href="/blog">Blog</a><a href="/admin/guestbook">Guestbook</a><a href="/stats">Stats</a><a href="/admin/content.json" download>Backup JSON</a></div></header>' +
     '<main class="card">' +
     "<h1>Projects and posts</h1>" +
-    '<p class="muted">Changes go live within a minute on the page, the markdown twin (/projects.md, /blog.md) and the RSS feed. Drafts stay out of all of those. <a href="/admin/content.json" download>Download a JSON backup</a> of the whole content entry. Nothing here is indexed: /admin/ is blocked in robots.txt.</p>' +
+    '<p class="muted">Changes go live within a minute on the page, the markdown twin (/projects.md, /blog.md) and the RSS feed. Drafts stay out of all of those. <a href="/admin/content.json" download>Download a JSON backup</a> of the whole content entry. Changed public URLs are submitted to Bing and Yandex through IndexNow after each save. Nothing here is indexed: /admin/ is blocked in robots.txt.</p>' +
     (msg ? "<p><strong>" + escHtml(msg) + "</strong></p>" : "") +
     "<h2>Projects</h2><table><thead><tr><th align=\"left\">Title</th><th align=\"left\">Year</th><th align=\"left\">Status</th><th></th></tr></thead><tbody>" + projectRows + "</tbody></table>" +
     "<fieldset><legend>Add a project</legend>" + form("project.add",
@@ -4209,7 +4266,7 @@ async function handleAdminContent(request, env) {
     "</main></div></body></html>";
   return new Response(html, { headers: { "content-type": "text/html; charset=UTF-8", "cache-control": "no-store", "x-robots-tag": "noindex, nofollow" } });
 }
-async function handleContentPost(request, env) {
+async function handleContentPost(request, env, ctx) {
   if (crossSite(request)) return new Response("Forbidden", { status: 403 });
   const guard = basicAuthOr401(request, env, "Content Admin");
   if (guard) return guard;
@@ -4226,6 +4283,9 @@ async function handleContentPost(request, env) {
   const current = normContent(await env.STATS_KV.get(CONTENT_KEY, "json"));
   const action = get("action");
   let msg = "";
+  // Collected for IndexNow below: which listing changed and, for a post, its slug.
+  let touchedSlug = "";
+  let touchedDraft = false;
   try {
     if (action === "project.add") {
       const titleEn = get("pTitleEn") || get("pTitleFa");
@@ -4263,6 +4323,8 @@ async function handleContentPost(request, env) {
       if (current.posts.some((p) => p.slug === slug)) return redirectTo(request, "/admin/content?saved=" + encodeURIComponent("A post with the slug \"" + slug + "\" already exists."));
       const body = get("sBodyEn") || get("sBodyFa");
       if (!body) return redirectTo(request, "/admin/content?saved=" + encodeURIComponent("A post needs a body."));
+      touchedSlug = slug;
+      touchedDraft = get("sStatus") === "draft";
       current.posts.push({
         slug,
         title: { en: get("sTitleEn"), fa: get("sTitleFa") },
@@ -4275,6 +4337,7 @@ async function handleContentPost(request, env) {
     } else if (action === "post.edit") {
       const p = current.posts.filter((x) => x.slug === get("slug"))[0];
       if (!p) return redirectTo(request, "/admin/content?saved=" + encodeURIComponent("That post no longer exists."));
+      touchedSlug = p.slug;
       p.title = { en: get("sTitleEn"), fa: get("sTitleFa") };
       if (!p.title.en && !p.title.fa) return redirectTo(request, "/admin/content?saved=" + encodeURIComponent("A post needs a title."));
       p.desc = { en: get("sDescEn"), fa: get("sDescFa") };
@@ -4285,12 +4348,16 @@ async function handleContentPost(request, env) {
       p.status = get("sStatus") === "draft" ? "draft" : "published";
       msg = "Post updated.";
     } else if (action === "post.del") {
-      current.posts = current.posts.filter((p) => p.slug !== get("slug"));
+      touchedSlug = get("slug");
+      current.posts = current.posts.filter((p) => p.slug !== touchedSlug);
       msg = "Post removed.";
     } else {
       msg = "Unknown action.";
     }
     await saveContent(env, current);
+    const urls = indexNowPaths(action, touchedSlug, touchedDraft);
+    if (urls.length && ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(submitIndexNow(env, urls));
+    else await submitIndexNow(env, urls);
   } catch (e) {
     return redirectTo(request, "/admin/content?saved=" + encodeURIComponent("Could not save: " + String(e && e.message || e)));
   }

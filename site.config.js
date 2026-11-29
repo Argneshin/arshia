@@ -59,6 +59,12 @@ export default {
     since: 2021, // year programming started: Telegram bots, one-page sites, WordPress, then Go
     // Date the pages were last changed by hand: shown on /about and in schema dateModified.
     updated: "2026-11-29",
+    // IndexNow key: it is public by design (the file /<key>.txt must be readable by
+    // the engines). After each publish from /admin/content the changed URLs are
+    // sent straight to Bing and Yandex, so a new page is queued for indexing in
+    // minutes without signing in to any dashboard. Any 8–128 letters, digits or
+    // dashes work; this one is random. Set it to "" to turn submissions off.
+    indexNowKey: "b44d496a657127a82790be0899389500",
     // Questions people (and answer engines) actually ask. Rendered on /about and
     // published as schema.org FAQPage, which is what AI Overviews quote.
     faq: [
