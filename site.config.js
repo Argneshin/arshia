@@ -42,7 +42,7 @@ export default {
     // the keyword list, and the visible "about" text below.
     names: ["عرشیا", "محبی", "عرشیا محبی", "اصلی", "اصلی کد", "ارگنشین", "ارگ نشین", "ارگ", "Arshia", "Mohebi", "Arshia Mohebi", "Asli", "Code", "AsliCode", "Asli Code", "Argneshin", "Arg"],
     keywords: ["عرشیا محبی", "عرشیا", "محبی", "اصلی کد", "اصلی", "کد", "ارگنشین", "ارگ نشین", "ارگ", "لینکدونی", "برنامه‌نویس ایرانی", "لینوکس", "کلادفلر", "تیم ارگنشین", "تیم Argneshin", "گو", "اوبونتو", "Go", "Golang", "Ubuntu", "Argneshin team", "AsliCode", "Arshia Mohebi", "Arshia", "Mohebi", "Asli", "Code", "Argneshin", "Arg", "link in bio", "developer"],
-    sameAs: ["https://github.com/Argneshin", "https://t.me/isAsli", "https://instagram.com/BatVoid"],
+    sameAs: ["https://github.com/Argneshin", "https://t.me/AsliCode", "https://instagram.com/BatVoid"],
     // Public source repo of this site. Linked from /about, /llms.txt and the agent
     // instructions so coding agents can find AGENTS.md and the plugin manifest.
     repo: "https://github.com/Argneshin/arshia",
@@ -50,13 +50,13 @@ export default {
 // The paragraph on the page (also used by /llms.txt). Keep it factual:
     // answer engines quote these lines, so no claims you cannot back up.
     about: {
-      fa: "من عرشیا محبی هستم؛ با نام کاری AsliCode و در تیم Argneshin فعالیت می‌کنم. زبان کاری اصلی‌ام Go (بک‌اند) است و برای فرانت از HTML و CSS و در حد نیاز JavaScript استفاده می‌کنم. بیشتر روی پروژه‌های کاربردی و سرورهای Ubuntu کار می‌کنم.",
-      en: "I'm Arshia Mohebi — known as AsliCode, working in the Argneshin team. My primary language is Go (backend); for the frontend I use HTML and CSS, and JavaScript where a page needs it. I mostly work on practical projects and Ubuntu servers."
+      fa: "من عرشیا محبی هستم؛ با نام کاری AsliCode و در تیم Argneshin فعالیت می‌کنم. زبان کاری اصلی‌ام Go (بک‌اند) است و برای فرانت از HTML و CSS و در حد نیاز JavaScript استفاده می‌کنم. از ۲۰۲۱ با ساخت ربات‌های تلگرام و سایت‌های تک‌صفحه و طراحی وب با وردپرس وارد برنامه‌نویسی شدم و کم‌کم رفتم سمت سرور و Go؛ بیشتر روی پروژه‌های کاربردی و سرورهای Ubuntu کار می‌کنم.",
+      en: "I'm Arshia Mohebi — known as AsliCode, working in the Argneshin team. My primary language is Go (backend); for the frontend I use HTML and CSS, and JavaScript where a page needs it. I got into programming in 2021 through Telegram bots, single-page sites and WordPress work, then moved step by step to servers and Go. Most of what I build runs on Ubuntu servers."
     },
     // Shown on /about and in the Person schema. Leave a value as "" to hide it.
     email: "AsliCode@am.rrast.ir",
     location: { city: { fa: "تهران", en: "Tehran" }, country: "IR" },
-    since: 2021, // year the professional work started (E-E-A-T: experience)
+    since: 2021, // year programming started: Telegram bots, one-page sites, WordPress, then Go
     // Date the pages were last changed by hand: shown on /about and in schema dateModified.
     updated: "2026-11-29",
     // Questions people (and answer engines) actually ask. Rendered on /about and
@@ -79,15 +79,15 @@ export default {
       {
         q: { fa: "چطور می‌شود با او تماس گرفت؟", en: "How can I contact him?" },
         a: {
-          fa: "تلگرام (t.me/isAsli) سریع‌ترین راه است و ایمیل AsliCode@am.rrast.ir برای پیام‌های رسمی‌تر. ایشو و پول‌ریکوئست هم در گیت‌هاب سازمان Argneshin بررسی می‌شود.",
-          en: "Telegram (t.me/isAsli) is the fastest route, and the email AsliCode@am.rrast.ir is for more formal messages. Issues and pull requests are handled on the Argneshin GitHub organisation."
+          fa: "تلگرام (t.me/AsliCode) سریع‌ترین راه است و ایمیل AsliCode@am.rrast.ir برای پیام‌های رسمی‌تر. ایشو و پول‌ریکوئست هم در گیت‌هاب سازمان Argneshin بررسی می‌شود.",
+          en: "Telegram (t.me/AsliCode) is the fastest route, and the email AsliCode@am.rrast.ir is for more formal messages. Issues and pull requests are handled on the Argneshin GitHub organisation."
         }
       },
       {
         q: { fa: "از چه سالی برنامه‌نویسی می‌کند؟", en: "Since when has he been programming?" },
         a: {
-          fa: "کار حرفه‌ای را از سال ۲۰۲۱ شروع کرده و از آن موقع روی بک‌اند Go و سرورهای Linux کار می‌کند.",
-          en: "Professional work started in 2021, and since then the focus has been Go backends and Linux servers."
+          fa: "از ۲۰۲۱ وارد برنامه‌نویسی شد؛ با ربات تلگرام، سایت‌های تک‌صفحه و طراحی وب وردپرس شروع کرد و بعد سراغ سرور و Go رفت. الان تمرکزش روی بک‌اند Go و سرورهای Linux است.",
+          en: "He got into programming in 2021, starting with Telegram bots, single-page sites and WordPress, then moved to servers and Go. Today the focus is Go backends and Linux servers."
         }
       },
       {
@@ -115,7 +115,7 @@ export default {
   // The four big tiles. "telegram", "YouTube"... are only samples: put your own, or "" to hide one.
   // Members / subscribers / stars are fetched automatically.
   social: {
-    telegram: "isAsli", //      public channel username
+    telegram: "AsliCode", //    public channel username
     youtube: "", //        hidden
     instagram: "BatVoid",
     github: "", //          hidden

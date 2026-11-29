@@ -455,11 +455,9 @@ function renderHome(origin, lang, qr) {
     }
   ] };
   const aboutTitle = lang === "fa" ? "دربارهٔ " + personName : "About " + personName;
-  const tgLabel = TELEGRAM_CHANNEL ? "t.me/" + TELEGRAM_CHANNEL : "Telegram";
-  const tgHref = LINKS.telegram || "/contact";
   const aboutMore = {
-    fa: '<p class="about-more">اگر می‌خواهید تماس بگیرید، تلگرام سریع‌ترین راه است: <a href="' + escHtml(tgHref) + '" rel="noopener">' + escHtml(tgLabel) + '</a>. صفحهٔ <a href="/contact">تماس</a> همهٔ راه‌ها را دارد، <a href="/projects">پروژه‌ها</a> و <a href="/blog">نوشته‌ها</a> کارهای منتشرشده‌ام را نشان می‌دهند و صفحهٔ <a href="/privacy">حریم خصوصی</a> می‌گوید این سایت چه داده‌ای نگه می‌دارد.</p>',
-    en: '<p class="about-more">To get in touch, Telegram is the fastest route: <a href="' + escHtml(tgHref) + '" rel="noopener">' + escHtml(tgLabel) + '</a>. The <a href="/contact">contact page</a> lists every channel, <a href="/projects">projects</a> and <a href="/blog">writing</a> show what is published, and the <a href="/privacy">privacy page</a> explains what this site stores.</p>'
+    fa: '<p class="about-more">کارهای منتشرشده‌ام در <a href="/projects">پروژه‌ها</a> است و نوشته‌های فنی‌ام در <a href="/blog">نوشته‌ها</a>. برای تماس از همان راه‌های بالای صفحه استفاده کنید؛ صفحهٔ <a href="/contact">تماس</a> همه را یک‌جا دارد و <a href="/privacy">حریم خصوصی</a> می‌گوید این سایت چه چیزی نگه می‌دارد.</p>',
+    en: '<p class="about-more">What I have published lives under <a href="/projects">projects</a>, and my technical notes under <a href="/blog">writing</a>. To get in touch, use the channels above; the <a href="/contact">contact page</a> has them all, and the <a href="/privacy">privacy page</a> says what this site stores.</p>'
   };
   const aboutHtml = ["fa", "en"].filter((l) => LANGS.indexOf(l) !== -1).map((l) => '<div class="about-' + l + '" lang="' + seoLangTag(l) + '" dir="' + (l === "fa" ? "rtl" : "ltr") + '"><h2>' + escHtml(l === "fa" ? "دربارهٔ " + (tr(SEO.fullName, "fa") || SITE.name) : "About " + (tr(SEO.fullName, "en") || SITE.name)) + "</h2><p>" + escHtml(tr(SEO.about, l)) + "</p>" + aboutMore[l] + "</div>").join("");
   return fill(HTML, {
@@ -3428,7 +3426,7 @@ function handleLlms(url) {
   if (sameAs.length) out += "- Profiles: " + sameAs.join(", ") + "\n";
   if (SEO_EMAIL) out += "- Email: " + SEO_EMAIL + "\n";
   if (SEO_CITY) out += "- Based in: " + tr(SEO_CITY, "en") + "\n";
-  if (SEO_SINCE) out += "- Working since: " + SEO_SINCE + "\n";
+  if (SEO_SINCE) out += "- Programming since: " + SEO_SINCE + "\n";
   if (SEO_KNOWS.length) out += "- Works with: " + SEO_KNOWS.join(", ") + "\n";
   out += "- Languages: " + LANGS.map((l) => l === "fa" ? "Persian (fa-IR)" : "English (en)").join(", ") + "\n";
   if (tr(SEO.about, "en")) out += "\n## About\n\n" + tr(SEO.about, "en") + "\n";
@@ -3488,7 +3486,7 @@ var PAGES = {
       fa: [
         "من عرشیا محبی هستم و با نام کاری AsliCode شناخته می‌شوم؛ برنامه‌نویس Go در تیم Argneshin و ساکن تهران. زبان کاری اصلی‌ام Go است و بیشتر بک‌اند، ابزار خط فرمان و سرویس‌هایی می‌نویسم که روی سرورهای Ubuntu اجرا می‌شوند.",
         "برای فرانت از HTML و CSS استفاده می‌کنم و JavaScript را فقط تا جایی که صفحه واقعاً لازم دارد می‌نویسم: نه فریم‌ورک سنگین، نه باندل بزرگ. همین سایت نمونه‌اش است؛ صفحه‌های متنی سمت سرور ساخته می‌شوند و JavaScript فقط برای بخش‌های تعاملی می‌آید.",
-        "کار حرفه‌ای را از سال ۲۰۲۱ شروع کردم. بیشتر وقتم صرف چیزهایی می‌شود که واقعاً استفاده می‌شوند: APIهای کوچک، ربات‌ها، اتوماسیون سرور و ابزارهایی که یک کار مشخص را درست انجام می‌دهند. پروژه‌هایی که عمومی‌اند در صفحهٔ پروژه‌ها فهرست شده‌اند و نوشته‌های فنی‌ام در بخش نوشته‌ها است.",
+        "از ۲۰۲۱ با برنامه‌نویسی آشنا شدم و کم‌کم واردش شدم: اول با ساختن ربات تلگرام، بعد سایت‌های تک‌صفحه و طراحی وب با وردپرس. همان‌جا بود که کار با سرور را یاد گرفتم و از آن به بعد رفتم سمت Go و بک‌اند. حالا بیشتر وقتم صرف چیزهایی می‌شود که واقعاً استفاده می‌شوند: APIهای کوچک، ربات‌ها، اتوماسیون سرور و ابزارهایی که یک کار مشخص را درست انجام می‌دهند. پروژه‌های عمومی در صفحهٔ پروژه‌ها فهرست شده‌اند و نوشته‌های فنی‌ام در بخش نوشته‌ها است.",
         "پشتهٔ کاری‌ام کوچک و مشخص است: Go، لینوکس و Ubuntu، Cloudflare Workers و KV، و HTML/CSS/JavaScript برای وب. اگر پروژه‌ای ابزار دیگری بخواهد، یاد می‌گیرم؛ ولی چیزی را که بلد نیستم ادعا نمی‌کنم.",
         "روش کارم ساده است: مسئله را کوچک می‌کنم، اول نسخه‌ای می‌سازم که کار کند، بعد اندازه می‌گیرم و فقط چیزی را که مشکل واقعی دارد عوض می‌کنم. کد را طوری می‌نویسم که شش ماه بعد هم بشود خواندش، و ترجیح می‌دهم یک راه‌حل کم‌جزء و قابل فهم داشته باشم تا یک چارچوب بزرگ که کسی جرأت دست زدن به آن را ندارد.",
         "هر چیزی که در این سایت نوشته شده واقعی و قابل بررسی است: لینک‌ها باز می‌شوند، کد عمومی در گیت‌هاب است و ادعای بزرگ‌تر از کار انجام‌شده اینجا پیدا نمی‌کنید. برای تماس، تلگرام سریع‌ترین راه است و ایمیل برای پیام‌های رسمی‌تر؛ صفحهٔ تماس همهٔ راه‌ها را دارد."
@@ -3496,7 +3494,7 @@ var PAGES = {
       en: [
         "I'm Arshia Mohebi, known online as AsliCode: a Go developer in the Argneshin team, based in Tehran. My main working language is Go, and most of what I write is backend services, command-line tools and small services that run on Ubuntu servers.",
         "On the frontend I use HTML and CSS, and I add JavaScript only where a page actually needs it: no heavy framework, no large bundle. This site is the example. Its text pages are rendered on the server, and JavaScript is there for the interactive parts.",
-        "I started professional work in 2021. Most of my time goes into things that are actually used: small APIs, bots, server automation and tools that do one job properly. The public ones are listed on the Projects page, and my technical notes are under Writing.",
+        "I got into programming in 2021 and worked my way in gradually: first building Telegram bots, then single-page sites and web design with WordPress. That is where I learned to work with servers, and from there I moved to Go and backend work. Most of my time now goes into things that are actually used: small APIs, bots, server automation and tools that do one job properly. The public ones are listed on the Projects page, and my technical notes are under Writing.",
         "My stack is small and specific: Go, Linux and Ubuntu, Cloudflare Workers and KV, and HTML/CSS/JavaScript for the web. If a project needs something else I learn it, but I don't claim to know what I don't.",
         "How I work: shrink the problem, ship the version that works, then measure and change only what is actually broken. I write code that can still be read six months later, and I prefer a small solution I understand over a large framework nobody dares to touch.",
         "Everything written here is factual and can be checked: the links open, the public code is on GitHub, and you won't find claims larger than the work done. Telegram is the fastest way to reach me and email is for more formal messages; the Contact page lists every channel."
@@ -3512,14 +3510,14 @@ var PAGES = {
     },
     body: {
       fa: [
-        "سریع‌ترین راه تماس با من تلگرام است: t.me/isAsli. آنجا هم می‌شود پیام مستقیم فرستاد و هم کانال عمومی‌ام را دید.",
+        "تلگرام سریع‌ترین راه تماس با من است: پیام مستقیم می‌فرستید و همان‌جا جواب می‌گیرید. کانال عمومی‌ام هم روی همین اکانت است.",
         "اینستاگرام: instagram.com/BatVoid — پیام مستقیم را می‌خوانم، ولی برای کارهای فنی و پروژه‌ها تلگرام مطمئن‌تر است.",
         "گیت‌هاب: github.com/Argneshin — برای مسائل مربوط به کد، ایشو باز کنید یا پول‌ریکوئست بفرستید؛ همان‌جا پیگیری می‌شود.",
         "دفترچهٔ مهمان همین سایت هم باز است. اگر پیامی دارید که اشکالی ندارد عمومی باشد، همان‌جا بنویسید تا بقیه هم ببینند.",
         "ایمیل: AsliCode@am.rrast.ir — برای پیام‌های رسمی‌تر یا وقتی فایل و متن بلند است. معمولاً در چند روز پاسخ می‌دهم و فارسی یا انگلیسی هر کدام برایتان راحت‌تر بود همان را بنویسید."
       ],
       en: [
-        "The fastest way to reach me is Telegram: t.me/isAsli. You can send a direct message there, and my public channel is on the same account.",
+        "Telegram is the fastest way to reach me: send a direct message and you get an answer there. My public channel is on the same account.",
         "Instagram: instagram.com/BatVoid — I read direct messages there, but for technical work and projects Telegram is more reliable.",
         "GitHub: github.com/Argneshin — for anything about code, open an issue or send a pull request and it gets tracked there.",
         "The guestbook on this site is open too. If your message is fine to be public, write it there so other visitors can see it.",
@@ -3554,7 +3552,70 @@ var PAGES = {
     }
   }
 };
-var PROSE_CSS = "*{box-sizing:border-box}body{margin:0;padding:2rem 1.25rem 3rem;background-color:#f4faf6;background-image:radial-gradient(900px 520px at 20% -10%,#e2f6ea,transparent 62%),radial-gradient(700px 460px at 85% 0%,#edf7f1,transparent 60%),linear-gradient(180deg,#fbfdfc,#f1f8f3);background-attachment:fixed;color:#1f322b;font:16px/1.95 'Vazirmatn','Inter',sans-serif}main{max-width:44rem;margin:0 auto}a{color:#2f7f5f}header{border-bottom:1px solid #d8e8e0;padding-bottom:.9rem;margin-bottom:1.6rem;display:flex;flex-wrap:wrap;gap:.9rem;align-items:center;justify-content:space-between}header img{width:40px;height:40px;border-radius:12px;vertical-align:middle}header .brand{font-weight:800;color:#1f322b;text-decoration:none;display:inline-flex;gap:.6rem;align-items:center}nav{display:flex;flex-wrap:wrap;gap:.9rem;font-size:.95rem}h1{font-size:1.9rem;line-height:1.5;margin:0 0 1rem}h2{font-size:1.15rem;margin:2rem 0 .6rem}p{margin:0 0 1rem}ul{padding-inline-start:1.2rem}li{margin:.35rem 0}footer{margin-top:2.4rem;border-top:1px solid #d8e8e0;padding-top:1rem;font-size:.9rem;color:#5f806f;display:flex;flex-wrap:wrap;gap:.9rem}a:focus-visible{outline:2px solid #3f9e78;outline-offset:3px}table{width:100%;border-collapse:collapse;margin:1rem 0 1.6rem;font-size:.95rem}th,td{padding:.5rem .6rem;border-bottom:1px solid #d8e8e0;text-align:start;vertical-align:top}th[scope=row]{color:#4f6a5d;font-weight:600;white-space:nowrap}h3{font-size:1rem;margin:1.2rem 0 .3rem}.meta{color:#5f806f;font-size:.9rem;margin:.2rem 0 .8rem}.updated{color:#5f806f;font-size:.85rem;margin-top:2rem}article{margin:0 0 1.8rem}code{background:#e8f2ec;padding:.1rem .3rem;border-radius:4px;font-size:.92em}.muted{color:#6b8a7b;font-size:.9rem}";
+var PROSE_CSS = `:root{--bg:#f4faf6;--accent:#3f9e78;--accent-dark:#378c69;--surface:rgba(255,255,255,.72);--border:rgba(31,94,70,.12);--text:#1f322b;--muted:#5b7767;--ink-soft:#4f6a5d;--green-4:#e7f7ee;--shadow:0 12px 30px rgba(31,94,70,.08);--ease:cubic-bezier(.16,.8,.24,1);color-scheme:light}
+*{box-sizing:border-box}
+html{overflow-x:hidden;scroll-behavior:smooth}
+body{margin:0;min-height:100vh;padding:1rem 1rem 2.6rem;background-color:var(--bg);background-image:radial-gradient(900px 520px at 12% -8%,#e2f6ea,transparent 62%),radial-gradient(760px 460px at 88% 4%,#edf7f1,transparent 60%),radial-gradient(820px 620px at 50% 108%,#e8f6ee,transparent 62%),linear-gradient(180deg,#fbfdfc,#f1f8f3);background-attachment:fixed;background-repeat:no-repeat;color:var(--text);font-family:'Vazirmatn','Inter',sans-serif;font-size:16px;line-height:1.95;-webkit-font-smoothing:antialiased}
+html[lang="en"] body{font-family:'Inter','Vazirmatn',sans-serif}
+.wrap{max-width:780px;margin:0 auto}
+header.top{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:.35rem .15rem 1rem}
+.brand{display:inline-flex;align-items:center;gap:.6rem;font-weight:800;font-size:1.02rem;color:var(--text);text-decoration:none}
+.brand img{width:40px;height:40px;border-radius:12px;box-shadow:0 6px 16px rgba(31,94,70,.14)}
+.lang{display:flex;gap:2px;padding:3px;direction:ltr;border-radius:999px;background:rgba(255,255,255,.78);border:1px solid var(--border);box-shadow:var(--shadow);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+.lang a{font-size:.8rem;font-weight:700;padding:.35rem .75rem;border-radius:999px;color:var(--muted);text-decoration:none;transition:color .2s var(--ease),background .2s var(--ease)}
+.lang a:hover{color:var(--text)}
+.lang a[aria-current="true"]{background:#fff;color:var(--accent);box-shadow:0 2px 8px rgba(31,94,70,.12)}
+nav.pills{display:flex;flex-wrap:wrap;gap:.4rem;margin:0 0 1.1rem}
+nav.pills a{padding:.42rem .85rem;border-radius:999px;background:rgba(255,255,255,.62);border:1px solid var(--border);color:var(--ink-soft);font-size:.9rem;font-weight:600;text-decoration:none;transition:background .2s var(--ease),color .2s var(--ease),transform .2s var(--ease)}
+nav.pills a:hover{background:#fff;color:var(--accent);transform:translateY(-1px)}
+nav.pills a[aria-current="page"]{background:var(--accent);border-color:transparent;color:#fff;box-shadow:0 8px 18px rgba(63,158,120,.26)}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:24px;box-shadow:var(--shadow);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);padding:clamp(1.15rem,3.4vw,2.5rem)}
+h1{font-size:clamp(1.5rem,4.4vw,2rem);line-height:1.45;margin:0 0 .3rem;letter-spacing:-.01em}
+.lede{color:var(--muted);margin:0 0 1.6rem}
+h2{font-size:1.15rem;line-height:1.6;margin:2rem 0 .6rem}
+h3{font-size:1rem;margin:1.2rem 0 .2rem}
+p{margin:0 0 1.05rem}
+a{color:var(--accent);text-underline-offset:3px}
+a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:8px}
+ul,ol{padding-inline-start:1.25rem;margin:0 0 1.1rem}
+li{margin:.3rem 0}
+img{max-width:100%;height:auto}
+table{width:100%;border-collapse:collapse;font-size:.95rem}
+th,td{padding:.6rem .15rem;border-bottom:1px solid var(--border);text-align:start;vertical-align:top}
+th[scope="row"]{width:1%;white-space:nowrap;padding-inline-end:1.1rem;color:var(--muted);font-weight:600}
+tr:last-child th,tr:last-child td{border-bottom:0}
+.glance{background:rgba(255,255,255,.55);border:1px solid var(--border);border-radius:18px;padding:.45rem 1.1rem;margin:0 0 1.8rem}
+code{background:var(--green-4);border-radius:6px;padding:.1rem .35rem;font-size:.92em}
+.meta{color:var(--muted);font-size:.88rem;margin:.1rem 0 .85rem}
+.updated{color:var(--muted);font-size:.85rem;margin:1.6rem 0 0}
+.muted{color:var(--muted);font-size:.9rem}
+.items{display:grid;gap:.75rem;list-style:none;padding:0;margin:0 0 .4rem}
+.items>li{background:rgba(255,255,255,.6);border:1px solid var(--border);border-radius:18px;padding:1rem 1.15rem;transition:transform .18s var(--ease),background .18s var(--ease),box-shadow .18s var(--ease)}
+.items>li:hover{background:#fff;transform:translateY(-2px);box-shadow:var(--shadow)}
+.items h2{margin:0;font-size:1.02rem;line-height:1.65}
+.items h2 a{color:var(--text);text-decoration:none}
+.items h2 a:hover{color:var(--accent)}
+.items .d{color:var(--muted);font-size:.93rem;margin:.25rem 0 0}
+.items .meta{margin:.1rem 0 0}
+.tags{display:flex;flex-wrap:wrap;gap:.35rem;margin:.55rem 0 0}
+.tag{font-size:.74rem;font-weight:700;color:var(--ink-soft);background:var(--green-4);border-radius:999px;padding:.12rem .55rem}
+.empty{color:var(--muted);background:rgba(255,255,255,.5);border:1px dashed var(--border);border-radius:18px;padding:1.1rem 1.2rem;margin:0 0 1rem}
+.post-body{font-size:1.02rem}
+.post-body h2{margin-top:1.8rem}
+.back{margin:1.8rem 0 0}
+.faq h3{border-top:1px solid var(--border);padding-top:1rem;margin-top:1.05rem}
+.faq p{color:var(--muted);margin-bottom:.2rem}
+footer.bot{display:flex;flex-wrap:wrap;justify-content:center;gap:.45rem;margin:1rem 0 0;font-size:.84rem}
+footer.bot a{color:var(--muted);text-decoration:none;background:rgba(255,255,255,.62);border:1px solid var(--border);border-radius:999px;padding:.3rem .8rem;transition:color .2s var(--ease),background .2s var(--ease)}
+footer.bot a:hover{color:var(--accent);background:#fff}
+form{margin:0 0 1.4rem}
+label{display:block;font-size:.85rem;color:var(--muted);margin:.7rem 0 .2rem}
+input,textarea,select{width:100%;font:inherit;font-size:.95rem;padding:.55rem .7rem;border-radius:12px;border:1px solid var(--border);background:rgba(255,255,255,.9);color:var(--text)}
+textarea{min-height:6rem;resize:vertical}
+button{font:inherit;font-size:.9rem;font-weight:700;padding:.5rem 1rem;border-radius:999px;border:0;background:var(--accent);color:#fff;cursor:pointer;transition:background .2s var(--ease)}
+button:hover{background:var(--accent-dark)}
+.banner{border-radius:14px;padding:.6rem .95rem;background:var(--green-4);color:#276b4f;font-size:.9rem;margin:0 0 1.1rem}
+@media (max-width:520px){body{padding:.7rem .7rem 2.2rem}.card{border-radius:20px}nav.pills a{font-size:.85rem;padding:.38rem .7rem}}`;
 function pageLang(url) {
   const asked = url.searchParams.get("lang");
   return LANGS.indexOf(asked) !== -1 ? asked : DEFAULT_LANG;
@@ -3617,7 +3678,7 @@ function renderProseMarkdown(slug, base, lang) {
   facts.push("- " + (lang === "fa" ? "تیم: " : "Team: ") + "Argneshin");
   if (SEO_CITY) facts.push("- " + (lang === "fa" ? "مکان: " : "Based in: ") + tr(SEO_CITY, lang));
   if (SEO_EMAIL) facts.push("- " + (lang === "fa" ? "ایمیل: " : "Email: ") + SEO_EMAIL);
-  if (SEO_SINCE) facts.push("- " + (lang === "fa" ? "شروع کار حرفه‌ای: " : "Working since: ") + SEO_SINCE);
+  if (SEO_SINCE) facts.push("- " + (lang === "fa" ? "در برنامه‌نویسی از: " : "Programming since: ") + SEO_SINCE);
   out.push(...facts, "");
   for (const t of tr(page.body, lang)) out.push(t, "");
   if (slug === "about" && SEO_FAQ.length) {
@@ -3663,7 +3724,7 @@ var T = {
   langs: { fa: "زبان‌ها", en: "Languages" },
   stack: { fa: "پشته", en: "Stack" },
   based: { fa: "مکان", en: "Based in" },
-  since: { fa: "شروع کار حرفه‌ای", en: "Working since" },
+  since: { fa: "در برنامه‌نویسی از", en: "Programming since" },
   email: { fa: "ایمیل", en: "Email" },
   emailNote: { fa: "برای پیام‌های رسمی‌تر؛ تلگرام سریع‌تر جواب می‌گیرد.", en: "For more formal messages; Telegram gets a faster reply." },
   back: { fa: "همهٔ نوشته‌ها", en: "All posts" }
@@ -3790,11 +3851,13 @@ function docShell(o) {
   const dir = lang === "fa" ? "rtl" : "ltr";
   const url = o.url;
   const urlFor = o.urlFor || ((l) => url);
+  const homeFor = (l) => base + (l === DEFAULT_LANG ? "/" : "/?lang=" + l);
   const nav = ["about", "projects", "blog", "contact", "privacy"].map((k) =>
     '<a href="' + escHtml(pageUrlFor(base, k, lang)) + '"' + (k === o.current ? ' aria-current="page"' : "") + ">" + escHtml(tr(NAV_LABELS[k], lang)) + "</a>"
   ).join("");
-  const others = LANGS.filter((l) => l !== lang);
-  const alt = others.map((l) => '<a href="' + escHtml(urlFor(l)) + '" hreflang="' + escHtml(seoLangTag(l)) + '" lang="' + escHtml(l) + '">' + (l === "fa" ? "فارسی" : "English") + "</a>").join("");
+  const langSwitch = LANGS.map((l) =>
+    '<a href="' + escHtml(urlFor(l)) + '" hreflang="' + escHtml(seoLangTag(l)) + '" lang="' + escHtml(l) + '"' + (l === lang ? ' aria-current="true"' : "") + ">" + (l === "fa" ? "فارسی" : "English") + "</a>"
+  ).join("");
   const hreflang = LANGS.map((l) => '<link rel="alternate" hreflang="' + escHtml(seoLangTag(l)) + '" href="' + escHtml(urlFor(l)) + '" />').join("") +
     '<link rel="alternate" hreflang="x-default" href="' + escHtml(urlFor(DEFAULT_LANG)) + '" />';
   const graph = (o.graph || []).slice();
@@ -3802,19 +3865,32 @@ function docShell(o) {
   const ogType = o.article ? "article" : "website";
   const articleMeta = o.article && o.published ? '<meta property="article:published_time" content="' + escHtml(o.published) + '" />\n<meta property="article:author" content="' + escHtml(tr(SEO.fullName, lang) || SITE.name) + '" />\n' : "";
   const updated = SEO_UPDATED ? '<p class="updated"><time datetime="' + escHtml(SEO_UPDATED) + '">' + escHtml(tr(T.updated, lang)) + ": " + escHtml(fmtDate(SEO_UPDATED, lang)) + "</time></p>" : "";
+  const lede = o.desc && o.showDesc !== false ? '<p class="lede">' + escHtml(o.desc) + "</p>\n" : "";
   return "<!DOCTYPE html>\n<html lang=\"" + escHtml(lang) + "\" dir=\"" + dir + "\">\n<head>\n<meta charset=\"UTF-8\" />\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\" />\n" +
     "<title>" + escHtml(o.title) + "</title>\n<meta name=\"description\" content=\"" + escHtml(o.desc) + "\" />\n" +
+    '<meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large" />\n' +
+    '<meta name="author" content="' + escHtml(tr(SEO.fullName, lang) || SITE.name) + '" />\n' +
+    (SEO_KEYWORDS.length ? '<meta name="keywords" content="' + escHtml(SEO_KEYWORDS.slice(0, 20).join(", ")) + '" />\n' : "") +
+    '<meta name="theme-color" content="#f4faf6" />\n<meta name="color-scheme" content="light" />\n' +
     '<link rel="canonical" href="' + escHtml(url) + '" />\n' + hreflang +
     (o.md ? '<link rel="alternate" type="text/markdown" href="' + escHtml(base + o.md) + '" />\n' : "") +
+    '<link rel="describedby" type="text/plain" href="' + escHtml(base + "/llms.txt") + '" />\n<link rel="manifest" href="/manifest.webmanifest" />\n' +
+    '<link rel="icon" href="/logo.png" />\n<link rel="apple-touch-icon" href="/logo.png" />\n<link rel="stylesheet" href="/fonts.css" />\n' +
     '<meta property="og:type" content="' + ogType + '" />\n<meta property="og:title" content="' + escHtml(o.title) + '" />\n' +
     '<meta property="og:description" content="' + escHtml(o.desc) + '" />\n<meta property="og:url" content="' + escHtml(url) + '" />\n' +
-    '<meta property="og:image" content="' + escHtml(base + "/og.png") + '" />\n<meta property="og:site_name" content="' + escHtml(SITE.name) + '" />\n' +
+    '<meta property="og:image" content="' + escHtml(base + "/og.png") + '" />\n<meta property="og:image:width" content="1200" />\n<meta property="og:image:height" content="630" />\n' +
+    '<meta property="og:site_name" content="' + escHtml(SITE.name) + '" />\n' +
     '<meta property="og:locale" content="' + (lang === "fa" ? "fa_IR" : "en_US") + '" />\n' + articleMeta +
-    '<meta name="color-scheme" content="light" />\n<link rel="icon" href="/logo.png" />\n<link rel="stylesheet" href="/fonts.css" />\n' +
-    (o.head || "") + "<style>" + PROSE_CSS + "</style>\n" + jsonLd + "</head>\n<body>\n<main>\n" +
-    '<header><a class="brand" href="/"><img src="/logo.png" alt="" width="40" height="40" />' + escHtml(SITE.name) + "</a><nav>" + nav + "</nav></header>\n" +
-    "<h1>" + escHtml(o.title) + "</h1>\n" + o.body + "\n" + updated + "\n" +
-    '<footer><span><a href="' + escHtml(base + "/llms.txt") + '">llms.txt</a></span><span><a href="' + escHtml(base + "/sitemap.xml") + '">sitemap</a></span><span>' + alt + "</span></footer>\n</main>\n</body>\n</html>\n";
+    '<meta name="twitter:card" content="summary_large_image" />\n<meta name="twitter:title" content="' + escHtml(o.title) + '" />\n<meta name="twitter:description" content="' + escHtml(o.desc) + '" />\n<meta name="twitter:image" content="' + escHtml(base + "/og.png") + '" />\n' +
+    (o.head || "") + "<style>" + PROSE_CSS + "</style>\n" + jsonLd + "</head>\n<body>\n<div class=\"wrap\">\n" +
+    '<header class="top"><a class="brand" href="' + escHtml(homeFor(lang)) + '"><img src="/logo.png" alt="" width="40" height="40" />' + escHtml(SITE.name) + '</a><div class="lang">' + langSwitch + "</div></header>\n" +
+    '<nav class="pills">' + nav + "</nav>\n" +
+    "<main class=\"card\">\n<h1>" + escHtml(o.title) + "</h1>\n" + lede + o.body + "\n" + updated + "\n</main>\n" +
+    '<footer class="bot"><a href="' + escHtml(base + "/") + '">' + escHtml(lang === "fa" ? "صفحهٔ اصلی" : "Home") + "</a>" +
+    '<a href="' + escHtml(base + "/index.md") + '">index.md</a>' +
+    '<a href="' + escHtml(base + "/llms.txt") + '">llms.txt</a>' +
+    '<a href="' + escHtml(base + "/sitemap.xml") + '">sitemap</a>' +
+    '<a href="' + escHtml(base + "/blog/feed.xml") + '">RSS</a></footer>\n</div>\n</body>\n</html>\n';
 }
 function breadcrumb(items) {
   return {
@@ -3864,16 +3940,16 @@ async function handleProjectsPage(request, url, env) {
   const items = c.projects;
   let body = "<p>" + escHtml(tr(T.projectsLead, lang)) + "</p>";
   if (items.length) {
-    body += items.map((p) => {
+    body += '<ul class="items">' + items.map((p) => {
       const t = escHtml(tr(p.title, lang) || tr(p.title, "en") || p.id);
       const d = escHtml(tr(p.desc, lang) || tr(p.desc, "en"));
-      const meta = [p.year, p.tags.join(" · ")].filter(Boolean).map(escHtml).join(" — ");
-      return '<article class="project"><h2>' + (p.url ? '<a href="' + escHtml(p.url) + '" rel="noopener">' + t + "</a>" : t) + "</h2>" +
-        (meta ? '<p class="meta">' + meta + "</p>" : "") + (d ? "<p>" + d + "</p>" : "") +
-        (p.url ? '<p><a href="' + escHtml(p.url) + '" rel="noopener">' + escHtml(p.url.replace(/^https:\/\//, "")) + "</a></p>" : "") + "</article>";
-    }).join("\n");
+      const tags = p.tags.length ? '<div class="tags">' + p.tags.map((x) => '<span class="tag">' + escHtml(x) + "</span>").join("") + "</div>" : "";
+      return "<li><h2>" + (p.url ? '<a href="' + escHtml(p.url) + '" rel="noopener">' + t + "</a>" : t) + "</h2>" +
+        (d ? '<p class="d">' + d + "</p>" : "") + tags +
+        (p.year ? '<p class="meta">' + escHtml(p.year) + "</p>" : "") + "</li>";
+    }).join("\n") + "</ul>";
   } else {
-    body += "<p>" + escHtml(tr(T.projectsEmpty, lang)) + "</p>";
+    body += '<p class="empty">' + escHtml(tr(T.projectsEmpty, lang)) + "</p>";
   }
   const url0 = pageUrlFor(base, "projects", lang);
   const graph = [
@@ -3908,14 +3984,14 @@ async function handleBlogPage(request, url, env) {
   if (request && wantsMarkdown(request)) return contentMarkdown("blog", base, lang, c);
   let body = "<p>" + escHtml(tr(T.blogLead, lang)) + "</p>";
   if (c.posts.length) {
-    body += c.posts.map((p) => {
+    body += '<ul class="items">' + c.posts.map((p) => {
       const u = postUrl(base, p.slug, lang);
-      return '<article class="post"><h2><a href="' + escHtml(u) + '">' + escHtml(tr(p.title, lang) || tr(p.title, "en")) + "</a></h2>" +
+      return '<li><h2><a href="' + escHtml(u) + '">' + escHtml(tr(p.title, lang) || tr(p.title, "en")) + "</a></h2>" +
         '<p class="meta"><time datetime="' + escHtml(p.date) + '">' + escHtml(fmtDate(p.date, lang)) + "</time> · " + readingTime(tr(p.body, lang), lang) + " " + escHtml(tr(T.minRead, lang)) + "</p>" +
-        (tr(p.desc, lang) ? "<p>" + escHtml(tr(p.desc, lang)) + "</p>" : "") + "</article>";
-    }).join("\n");
+        (tr(p.desc, lang) ? '<p class="d">' + escHtml(tr(p.desc, lang)) + "</p>" : "") + "</li>";
+    }).join("\n") + "</ul>";
   } else {
-    body += "<p>" + escHtml(tr(T.blogEmpty, lang)) + "</p>";
+    body += '<p class="empty">' + escHtml(tr(T.blogEmpty, lang)) + "</p>";
   }
   const url0 = pageUrlFor(base, "blog", lang);
   const graph = [
@@ -3937,10 +4013,10 @@ async function handleBlogPost(request, url, env, slug) {
   if (request && wantsMarkdown(request)) return postMarkdown(post, base, lang);
   const u = postUrl(base, slug, lang);
   const text = tr(post.body, lang) || tr(post.body, "en");
-  const body = "<article>" +
+  const body = '<article class="post">' +
     '<p class="meta"><time datetime="' + escHtml(post.date) + '">' + escHtml(fmtDate(post.date, lang)) + "</time> · " + readingTime(text, lang) + " " + escHtml(tr(T.minRead, lang)) + "</p>" +
-    miniMd(text) +
-    '</article><p><a href="' + escHtml(pageUrlFor(base, "blog", lang)) + '">← ' + escHtml(tr(T.back, lang)) + "</a></p>";
+    '<div class="post-body">' + miniMd(text) + "</div>" +
+    '</article><p class="back"><a href="' + escHtml(pageUrlFor(base, "blog", lang)) + '">← ' + escHtml(tr(T.back, lang)) + "</a></p>";
   const graph = [
     {
       "@type": "BlogPosting",
@@ -3961,7 +4037,7 @@ async function handleBlogPost(request, url, env, slug) {
     },
     breadcrumb([{ name: SITE.name, url: base + "/" }, { name: tr(T.blogTitle, lang), url: pageUrlFor(base, "blog", lang) }, { name: tr(post.title, lang) || tr(post.title, "en"), url: u }])
   ];
-  return new Response(docShell({ base, lang, current: "blog", article: true, published: post.date, title: (tr(post.title, lang) || tr(post.title, "en")) + " — " + SITE.name, desc: tr(post.desc, lang) || tr(post.desc, "en"), url: u, urlFor: (l) => postUrl(base, slug, l), md: "/blog/" + slug + ".md", body, graph }), {
+  return new Response(docShell({ base, lang, current: "blog", article: true, published: post.date, title: (tr(post.title, lang) || tr(post.title, "en")) + " — " + SITE.name, desc: tr(post.desc, lang) || tr(post.desc, "en"), url: u, urlFor: (l) => postUrl(base, slug, l), md: "/blog/" + slug + ".md", body, graph, showDesc: false }), {
     headers: { "content-type": "text/html; charset=UTF-8", "cache-control": "public, max-age=300", vary: "Accept" }
   });
 }
@@ -4035,10 +4111,11 @@ async function handleAdminContent(request, env) {
     '</td><td style="padding:6px 8px;border-bottom:1px solid #dbe9e2">' + delBtn("post.del", "slug", p.slug, "Delete") + "</td></tr>").join("") : '<tr><td colspan="3" style="padding:8px">Nothing yet.</td></tr>';
   const html = "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">" +
     '<meta name="robots" content="noindex,nofollow"><title>Content · ' + escHtml(SITE.name) + "</title><style>" + PROSE_CSS +
-    "main{max-width:52rem}label{display:block;font-size:.9rem;color:#4f6a5d;margin:.7rem 0 .25rem}fieldset{border:1px solid #d8e8e0;border-radius:12px;padding:1rem;margin:1.4rem 0}legend{font-weight:700;padding:0 .4rem}" +
-    "button{padding:.5rem .9rem;border:0;border-radius:8px;background:#2f7f5f;color:#fff;font:inherit;cursor:pointer}button.del{background:#b6493f;padding:.3rem .6rem;font-size:.85rem}" +
-    "table{width:100%;border-collapse:collapse;font-size:.9rem;margin:.5rem 0 1rem}.muted{color:#6b8a7b;font-size:.85rem}</style></head><body><main>" +
-    '<header><a class="brand" href="/"><img src="/logo.png" alt="" width="40" height="40" />' + escHtml(SITE.name) + '</a><nav><a href="/projects">Projects</a><a href="/blog">Blog</a><a href="/admin/guestbook">Guestbook</a><a href="/stats">Stats</a></nav></header>' +
+    ".wrap{max-width:900px}label{display:block;font-size:.9rem;color:var(--muted);margin:.7rem 0 .25rem}fieldset{border:1px solid var(--border);border-radius:18px;padding:1rem 1.1rem;margin:1.4rem 0;background:rgba(255,255,255,.5)}legend{font-weight:700;padding:0 .4rem}input,textarea{max-width:100%}" +
+    "button.del{background:#b6493f;padding:.3rem .7rem;font-size:.85rem}button.del:hover{background:#9d3d35}" +
+    "table{width:100%;border-collapse:collapse;font-size:.9rem;margin:.5rem 0 1rem}td{padding:.5rem .3rem}</style></head><body><div class=\"wrap\">" +
+    '<header class="top"><a class="brand" href="/"><img src="/logo.png" alt="" width="40" height="40" />' + escHtml(SITE.name) + '</a><div class="lang"><a href="/projects">Projects</a><a href="/blog">Blog</a><a href="/admin/guestbook">Guestbook</a><a href="/stats">Stats</a></div></header>' +
+    '<main class="card">' +
     "<h1>Projects and posts</h1>" +
     '<p class="muted">Changes go live within a minute on the page, the markdown twin (/projects.md, /blog.md) and the RSS feed. Nothing here is indexed: /admin/ is blocked in robots.txt.</p>' +
     (msg ? "<p><strong>" + escHtml(msg) + "</strong></p>" : "") +
@@ -4061,7 +4138,7 @@ async function handleAdminContent(request, env) {
       field("sDate", "Date (YYYY-MM-DD, empty = today)", "date") +
       area("sBodyEn", "Body (English). ## heading, - list, **bold**, `code`, [text](https://link)") +
       area("sBodyFa", "Body (Persian). Same markup.")) + "</fieldset>" +
-    "</main></body></html>";
+    "</main></div></body></html>";
   return new Response(html, { headers: { "content-type": "text/html; charset=UTF-8", "cache-control": "no-store", "x-robots-tag": "noindex, nofollow" } });
 }
 async function handleContentPost(request, env) {
