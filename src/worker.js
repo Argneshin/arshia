@@ -3552,7 +3552,7 @@ var PAGES = {
     }
   }
 };
-var PROSE_CSS = `:root{--bg:#f4faf6;--accent:#3f9e78;--accent-dark:#378c69;--surface:rgba(255,255,255,.72);--border:rgba(31,94,70,.12);--text:#1f322b;--muted:#5b7767;--ink-soft:#4f6a5d;--green-4:#e7f7ee;--shadow:0 12px 30px rgba(31,94,70,.08);--ease:cubic-bezier(.16,.8,.24,1);color-scheme:light}
+var PROSE_CSS = `:root{--bg:#f4faf6;--accent:#3f9e78;--accent-dark:#378c69;--link:#2b7355;--link-dark:#245f47;--surface:rgba(255,255,255,.72);--border:rgba(31,94,70,.12);--text:#1f322b;--muted:#5b7767;--ink-soft:#4f6a5d;--green-4:#e7f7ee;--shadow:0 12px 30px rgba(31,94,70,.08);--ease:cubic-bezier(.16,.8,.24,1);color-scheme:light}
 *{box-sizing:border-box}
 html{overflow-x:hidden;scroll-behavior:smooth}
 body{margin:0;min-height:100vh;padding:1rem 1rem 2.6rem;background-color:var(--bg);background-image:radial-gradient(900px 520px at 12% -8%,#e2f6ea,transparent 62%),radial-gradient(760px 460px at 88% 4%,#edf7f1,transparent 60%),radial-gradient(820px 620px at 50% 108%,#e8f6ee,transparent 62%),linear-gradient(180deg,#fbfdfc,#f1f8f3);background-attachment:fixed;background-repeat:no-repeat;color:var(--text);font-family:'Vazirmatn','Inter',sans-serif;font-size:16px;line-height:1.95;-webkit-font-smoothing:antialiased}
@@ -3564,18 +3564,18 @@ header.top{display:flex;align-items:center;justify-content:space-between;gap:1re
 .lang{display:flex;gap:2px;padding:3px;direction:ltr;border-radius:999px;background:rgba(255,255,255,.78);border:1px solid var(--border);box-shadow:var(--shadow);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
 .lang a{font-size:.8rem;font-weight:700;padding:.35rem .75rem;border-radius:999px;color:var(--muted);text-decoration:none;transition:color .2s var(--ease),background .2s var(--ease)}
 .lang a:hover{color:var(--text)}
-.lang a[aria-current="true"]{background:#fff;color:var(--accent);box-shadow:0 2px 8px rgba(31,94,70,.12)}
+.lang a[aria-current="true"]{background:#fff;color:var(--link);box-shadow:0 2px 8px rgba(31,94,70,.12)}
 nav.pills{display:flex;flex-wrap:wrap;gap:.4rem;margin:0 0 1.1rem}
 nav.pills a{padding:.42rem .85rem;border-radius:999px;background:rgba(255,255,255,.62);border:1px solid var(--border);color:var(--ink-soft);font-size:.9rem;font-weight:600;text-decoration:none;transition:background .2s var(--ease),color .2s var(--ease),transform .2s var(--ease)}
-nav.pills a:hover{background:#fff;color:var(--accent);transform:translateY(-1px)}
-nav.pills a[aria-current="page"]{background:var(--accent);border-color:transparent;color:#fff;box-shadow:0 8px 18px rgba(63,158,120,.26)}
+nav.pills a:hover{background:#fff;color:var(--link);transform:translateY(-1px)}
+nav.pills a[aria-current="page"]{background:var(--link);border-color:transparent;color:#fff;box-shadow:0 8px 18px rgba(63,158,120,.26)}
 .card{background:var(--surface);border:1px solid var(--border);border-radius:24px;box-shadow:var(--shadow);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);padding:clamp(1.15rem,3.4vw,2.5rem)}
 h1{font-size:clamp(1.5rem,4.4vw,2rem);line-height:1.45;margin:0 0 .3rem;letter-spacing:-.01em}
 .lede{color:var(--muted);margin:0 0 1.6rem}
 h2{font-size:1.15rem;line-height:1.6;margin:2rem 0 .6rem}
 h3{font-size:1rem;margin:1.2rem 0 .2rem}
 p{margin:0 0 1.05rem}
-a{color:var(--accent);text-underline-offset:3px}
+a{color:var(--link);text-underline-offset:3px}
 a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:8px}
 ul,ol{padding-inline-start:1.25rem;margin:0 0 1.1rem}
 li{margin:.3rem 0}
@@ -3584,6 +3584,7 @@ table{width:100%;border-collapse:collapse;font-size:.95rem}
 th,td{padding:.6rem .15rem;border-bottom:1px solid var(--border);text-align:start;vertical-align:top}
 th[scope="row"]{width:1%;white-space:nowrap;padding-inline-end:1.1rem;color:var(--muted);font-weight:600}
 tr:last-child th,tr:last-child td{border-bottom:0}
+th,td{overflow-wrap:anywhere}
 .glance{background:rgba(255,255,255,.55);border:1px solid var(--border);border-radius:18px;padding:.45rem 1.1rem;margin:0 0 1.8rem}
 code{background:var(--green-4);border-radius:6px;padding:.1rem .35rem;font-size:.92em}
 .meta{color:var(--muted);font-size:.88rem;margin:.1rem 0 .85rem}
@@ -3594,7 +3595,7 @@ code{background:var(--green-4);border-radius:6px;padding:.1rem .35rem;font-size:
 .items>li:hover{background:#fff;transform:translateY(-2px);box-shadow:var(--shadow)}
 .items h2{margin:0;font-size:1.02rem;line-height:1.65}
 .items h2 a{color:var(--text);text-decoration:none}
-.items h2 a:hover{color:var(--accent)}
+.items h2 a:hover{color:var(--link)}
 .items .d{color:var(--muted);font-size:.93rem;margin:.25rem 0 0}
 .items .meta{margin:.1rem 0 0}
 .tags{display:flex;flex-wrap:wrap;gap:.35rem;margin:.55rem 0 0}
@@ -3607,15 +3608,16 @@ code{background:var(--green-4);border-radius:6px;padding:.1rem .35rem;font-size:
 .faq p{color:var(--muted);margin-bottom:.2rem}
 footer.bot{display:flex;flex-wrap:wrap;justify-content:center;gap:.45rem;margin:1rem 0 0;font-size:.84rem}
 footer.bot a{color:var(--muted);text-decoration:none;background:rgba(255,255,255,.62);border:1px solid var(--border);border-radius:999px;padding:.3rem .8rem;transition:color .2s var(--ease),background .2s var(--ease)}
-footer.bot a:hover{color:var(--accent);background:#fff}
+footer.bot a:hover{color:var(--link);background:#fff}
 form{margin:0 0 1.4rem}
 label{display:block;font-size:.85rem;color:var(--muted);margin:.7rem 0 .2rem}
 input,textarea,select{width:100%;font:inherit;font-size:.95rem;padding:.55rem .7rem;border-radius:12px;border:1px solid var(--border);background:rgba(255,255,255,.9);color:var(--text)}
 textarea{min-height:6rem;resize:vertical}
-button{font:inherit;font-size:.9rem;font-weight:700;padding:.5rem 1rem;border-radius:999px;border:0;background:var(--accent);color:#fff;cursor:pointer;transition:background .2s var(--ease)}
-button:hover{background:var(--accent-dark)}
+button{font:inherit;font-size:.9rem;font-weight:700;padding:.5rem 1rem;border-radius:999px;border:0;background:var(--link);color:#fff;cursor:pointer;transition:background .2s var(--ease)}
+button:hover{background:var(--link-dark)}
 .banner{border-radius:14px;padding:.6rem .95rem;background:var(--green-4);color:#276b4f;font-size:.9rem;margin:0 0 1.1rem}
-@media (max-width:520px){body{padding:.7rem .7rem 2.2rem}.card{border-radius:20px}nav.pills a{font-size:.85rem;padding:.38rem .7rem}}`;
+@media (max-width:560px){.glance th[scope="row"],.glance td{display:block;width:auto;padding:0;border:0}.glance tr{display:block;padding:.65rem 0;border-bottom:1px solid var(--border)}.glance tr:last-child{border-bottom:0}.glance th[scope="row"]{white-space:normal;font-size:.8rem}.glance td{padding-top:.15rem}}
+@media (max-width:520px){body{padding:.7rem .7rem 2.2rem}.card{border-radius:20px}.lang{padding:0}.lang a{display:inline-flex;align-items:center;min-height:40px;padding:.3rem .85rem}nav.pills a,footer.bot a{display:inline-flex;align-items:center;min-height:40px;font-size:.85rem;padding:.3rem .8rem}}`;
 function pageLang(url) {
   const asked = url.searchParams.get("lang");
   return LANGS.indexOf(asked) !== -1 ? asked : DEFAULT_LANG;
@@ -3636,15 +3638,13 @@ function renderProsePage(slug, base, lang) {
     if (slug === "contact") {
       h = h.replace(/(instagram\.com\/[A-Za-z0-9_.]+)/g, '<a href="https://www.$1" rel="noopener">$1</a>')
         .replace(/(github\.com\/[A-Za-z0-9_.-]+)/g, '<a href="https://$1" rel="noopener">$1</a>');
+      h = h.replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, (m) => '<a href="mailto:' + m + '">' + m + "</a>");
       if (LINKS.telegram) h = h.replace(/^(تلگرام|Telegram)/, (m) => '<a href="' + escHtml(LINKS.telegram) + '" rel="noopener">' + m + "</a>");
     }
     return "<p>" + h + "</p>";
   };
   let body = tr(page.body, lang).map(para).join("\n");
   if (slug === "about") body = atAGlanceHtml(lang) + "\n" + body;
-  if (slug === "contact" && SEO_EMAIL) {
-    body = "<p>" + (lang === "fa" ? "ایمیل: " : "Email: ") + '<a href="mailto:' + escHtml(SEO_EMAIL) + '">' + escHtml(SEO_EMAIL) + "</a> — " + escHtml(tr(T.emailNote, lang)) + "</p>" + body;
-  }
   if (slug === "about" && SEO_REPO) {
     body += "<p>" + (lang === "fa" ? "سورس این سایت عمومی است: " : "The source of this site is public: ") +
       '<a href="' + escHtml(SEO_REPO) + '" rel="noopener">' + escHtml(SEO_REPO.replace(/^https:\/\//, "")) + "</a>" +
@@ -3813,7 +3813,7 @@ function miniMd(text) {
   let para = [], list = false;
   const flush = () => {
     if (para.length) {
-      out.push("<p>" + inline(para.join(" ")) + "</p>");
+      out.push('<p dir="auto">' + inline(para.join(" ")) + "</p>");
       para = [];
     }
     if (list) {
@@ -3830,20 +3830,20 @@ function miniMd(text) {
     let m = /^(#{2,3})\s+(.*)$/.exec(line);
     if (m) {
       flush();
-      out.push("<h" + m[1].length + ">" + inline(m[2]) + "</h" + m[1].length + ">");
+      out.push('<h' + m[1].length + ' dir="auto">' + inline(m[2]) + "</h" + m[1].length + ">");
       continue;
     }
     m = /^[-*]\s+(.*)$/.exec(line);
     if (m) {
       if (para.length) {
-        out.push("<p>" + inline(para.join(" ")) + "</p>");
+        out.push('<p dir="auto">' + inline(para.join(" ")) + "</p>");
         para = [];
       }
       if (!list) {
         out.push("<ul>");
         list = true;
       }
-      out.push("<li>" + inline(m[1]) + "</li>");
+      out.push('<li dir="auto">' + inline(m[1]) + "</li>");
       continue;
     }
     if (list) {
@@ -3954,8 +3954,8 @@ async function handleProjectsPage(request, url, env) {
       const t = escHtml(tr(p.title, lang) || tr(p.title, "en") || p.id);
       const d = escHtml(tr(p.desc, lang) || tr(p.desc, "en"));
       const tags = p.tags.length ? '<div class="tags">' + p.tags.map((x) => '<span class="tag">' + escHtml(x) + "</span>").join("") + "</div>" : "";
-      return "<li><h2>" + (p.url ? '<a href="' + escHtml(p.url) + '" rel="noopener">' + t + "</a>" : t) + "</h2>" +
-        (d ? '<p class="d">' + d + "</p>" : "") + tags +
+      return '<li><h2 dir="auto">' + (p.url ? '<a href="' + escHtml(p.url) + '" rel="noopener">' + t + "</a>" : t) + "</h2>" +
+        (d ? '<p class="d" dir="auto">' + d + "</p>" : "") + tags +
         (p.year ? '<p class="meta">' + escHtml(p.year) + "</p>" : "") + "</li>";
     }).join("\n") + "</ul>";
   } else {
@@ -3996,9 +3996,9 @@ async function handleBlogPage(request, url, env) {
   if (c.posts.length) {
     body += '<ul class="items">' + c.posts.map((p) => {
       const u = postUrl(base, p.slug, lang);
-      return '<li><h2><a href="' + escHtml(u) + '">' + escHtml(tr(p.title, lang) || tr(p.title, "en")) + "</a></h2>" +
+      return '<li><h2 dir="auto"><a href="' + escHtml(u) + '">' + escHtml(tr(p.title, lang) || tr(p.title, "en")) + "</a></h2>" +
         '<p class="meta"><time datetime="' + escHtml(p.date) + '">' + escHtml(fmtDate(p.date, lang)) + "</time> · " + readingTime(tr(p.body, lang), lang) + " " + escHtml(tr(T.minRead, lang)) + "</p>" +
-        (tr(p.desc, lang) ? '<p class="d">' + escHtml(tr(p.desc, lang)) + "</p>" : "") + "</li>";
+        (tr(p.desc, lang) ? '<p class="d" dir="auto">' + escHtml(tr(p.desc, lang)) + "</p>" : "") + "</li>";
     }).join("\n") + "</ul>";
   } else {
     body += '<p class="empty">' + escHtml(tr(T.blogEmpty, lang)) + "</p>";
@@ -4025,8 +4025,8 @@ async function handleBlogPost(request, url, env, slug) {
   const text = tr(post.body, lang) || tr(post.body, "en");
   const body = '<article class="post">' +
     '<p class="meta"><time datetime="' + escHtml(post.date) + '">' + escHtml(fmtDate(post.date, lang)) + "</time> · " + readingTime(text, lang) + " " + escHtml(tr(T.minRead, lang)) + "</p>" +
-    '<div class="post-body">' + miniMd(text) + "</div>" +
-    '</article><p class="back"><a href="' + escHtml(pageUrlFor(base, "blog", lang)) + '">← ' + escHtml(tr(T.back, lang)) + "</a></p>";
+    '<div class="post-body" dir="auto">' + miniMd(text) + "</div>" +
+    '</article><p class="back"><a href="' + escHtml(pageUrlFor(base, "blog", lang)) + '">' + (lang === "fa" ? "→ " : "← " ) + escHtml(tr(T.back, lang)) + "</a></p>";
   const graph = [
     {
       "@type": "BlogPosting",
