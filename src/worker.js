@@ -3580,7 +3580,16 @@ function handleProseMarkdown(url, slug) {
 // The homepage as markdown: same facts, no markup. /index.md and /llms.md.
 function mdHome(base, lang) {
   const name = tr(SEO.fullName, lang) || SITE.name;
-  const out = ["# " + name + " (" + SITE.name + ")", ""];
+  const out = [
+    "---",
+    "title: " + JSON.stringify(name + " (" + SITE.name + ")"),
+    "description: " + JSON.stringify(tr(SEO.about, lang) || tr(SITE.description, lang) || ""),
+    "canonical: " + base + "/",
+    "language: " + lang,
+    "---",
+    "",
+    "# " + name + " (" + SITE.name + ")", ""
+  ];
   if (tr(SITE.tagline, lang)) out.push("> " + tr(SITE.tagline, lang), "");
   out.push(tr(SEO.about, lang) || tr(SITE.description, lang) || "", "");
   out.push("## Links", "");
