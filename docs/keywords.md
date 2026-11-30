@@ -6,11 +6,11 @@ This file records the words the site works with and what was actually done with 
 
 ## Short, honest summary
 
-- **1189 unique terms** are defined in one file, in **16 topic groups** and **5 entities** (738 group entries and 471 entity spellings; 1,189 unique after deduplication).
+- **1224 unique terms** are defined in one file, in **17 topic groups** and **5 entities** (773 group entries and 471 entity spellings; 1,224 unique after deduplication).
 - They are used in visible copy, the entity page, structured data (JSON-LD `DefinedTerm` / `knowsAbout`), `/keywords.txt`, `/entities.md`, `llms.txt`, `index.md` and the sitemap.
 - **No ranking is claimed.** Search Console coverage, Bing Webmaster data, ora.ai presence, backlinks and third-party mentions were not measured here and are not promised anywhere in this repository.
 - Google has said the `meta keywords` tag is not a ranking factor. It is still emitted for completeness; the real work is the visible content, entity clarity and structured data.
-- This update did not add new terms to `src/lexicon.js`. It added the pricing page, the price links and the documentation; the pricing copy now uses the commercial terms that were already part of the site (price, payment, invoice, Toman, Daramet, custom amount).
+- The semantic-concepts group (entity, knowledge graph, structured data, JSON-LD, brand identity) was added to `src/lexicon.js` as group 16, so the 22 categories from the brief are now covered: 5 entities, 12 technical topics, question phrases, name-plus-specialty, synonyms, semantic concepts and general search words.
 
 ## What was done
 
@@ -28,16 +28,16 @@ This file records the words the site works with and what was actually done with 
 - No paid links, link exchanges or bought mentions.
 - No claim that a term ranks, that Search Console shows impressions, or that Bing/Yandex indexed a URL.
 - No measurement of traffic or conversion. The only measured checks are the build, the route responses and the 320/390 layout described in the README.
-- No new keyword group was invented for this update; the lexicon is the same one the previous commits introduced.
+- The semantic-concepts group is a list of the concepts this site already implements (JSON-LD, DefinedTerm, sameAs); it is not a new claim.
 
 ## Totals
 
 | Item | Count |
 |---|---|
-| Unique terms | 1189 |
-| Topic groups | 16 |
+| Unique terms | 1224 |
+| Topic groups | 17 |
 | Entities | 5 |
-| Terms inside groups | 738 |
+| Terms inside groups | 773 |
 | Name spellings inside entities | 471 |
 
 ## Entities
@@ -114,7 +114,8 @@ RooRast (روراست, also RRast) is a platform known by the same online identi
 | 13 | Question phrases | عبارت‌های پرسشی | 53 |
 | 14 | Name plus specialty | نام و تخصص | 40 |
 | 15 | Synonyms and alternate spellings | مترادف‌ها و شکل‌های نوشتاری | 30 |
-| 16 | General search words | کلمات عمومی جست‌وجو | 42 |
+| 16 | Semantic concepts and entities | مفاهیم معنایی و موجودیت‌ها | 35 |
+| 17 | General search words | کلمات عمومی جست‌وجو | 42 |
 
 ### 1. Programming and software development — برنامه‌نویسی و توسعه نرم‌افزار
 
@@ -176,7 +177,11 @@ RooRast (روراست, also RRast) is a platform known by the same online identi
 
 **Terms (30):** برنامه نویس = Programmer = Coder · توسعه دهنده = Developer = Dev · مهندس نرم افزار = Software Engineer · برنامه نویسی = Programming = Coding · بک اند = Backend = Back-End · فرانت اند = Frontend = Front-End · فول استک = Full Stack = Fullstack · سرور = Server · سرور مجازی = VPS = Virtual Private Server · سرور اختصاصی = Dedicated Server · پایگاه داده = Database = دیتابیس · زبان گو = Go = Golang = GoLang · جاوا اسکریپت = JavaScript = JS · اچ تی ام ال = HTML · سی اس اس = CSS · پی اچ پی = PHP · لینوکس = Linux · اوبونتو = Ubuntu = Ubunto · فیلترشکن = VPN · وی پی ان = VPN · پروکسی = Proxy · ربات تلگرام = Telegram Bot · طراحی سایت = Web Design = Website Design · توسعه وب = Web Development · کلودفلر = Cloudflare · گمج = Gamaj · گاماج = Gamaaj · اصلی کد = AsliCode = Asli Code · اسلی کد = AsliCode · آسلی کد = AsliCode
 
-### 16. General search words — کلمات عمومی جست‌وجو
+### 16. Semantic concepts and entities — مفاهیم معنایی و موجودیت‌ها
+
+**Terms (35):** Entity · Entity SEO · Entity Recognition · Knowledge Graph · Knowledge Panel · Brand Entity · Personal Entity · Named Entity · Semantic Search · Semantic Web · Structured Data · Schema Markup · JSON-LD · SameAs · Knowledge Base · Brand Identity · Digital Identity · Online Identity · موجودیت · موجودیت برند · موجودیت شخصی · شناسایی موجودیت · گراف دانش · پنل دانش · جست‌وجوی معنایی · وب معنایی · داده ساختاریافته · اسکیما · جی‌سان‌ال‌دی · هویت دیجیتال · هویت آنلاین · برند شخصی دیجیتال · پایگاه دانش · نام تجاری · اعتبار برند
+
+### 17. General search words — کلمات عمومی جست‌وجو
 
 **Terms (42):** Official · Official Website · Official Profile · Personal Website · Personal Brand · Portfolio · Resume · CV · Developer Portfolio · Programmer Portfolio · Software Developer Profile · Web Developer Profile · Technology · Technology Expert · Programming Expert · Professional Developer · Iranian Developer · Persian Developer · Web Technology · Server Technology · Digital Technology · رسمی · وب سایت رسمی · سایت رسمی · پروفایل رسمی · وب سایت شخصی · برند شخصی · رزومه · نمونه کار · پورتفولیو · پروفایل برنامه نویس · پروفایل توسعه دهنده · متخصص برنامه نویسی · متخصص نرم افزار · توسعه دهنده ایرانی · برنامه نویس ایرانی · تکنولوژی · فناوری · مهندسی نرم افزار · فناوری وب · فناوری سرور · تکنولوژی دیجیتال
 

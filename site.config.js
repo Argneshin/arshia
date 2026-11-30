@@ -37,7 +37,7 @@ export default {
       en: "Arshia Mohebi (AsliCode)"
     },
     description: {
-      fa: "عرشیا محبی — AsliCode در تیم Argneshin؛ برنامه‌نویس Go روی Ubuntu، لینک‌ها و پروژه‌های کد در یک جا.",
+      fa: "عرشیا محبی — AsliCode در تیم Argneshin؛ برنامه‌نویس Go روی Ubuntu و سازندهٔ سرویس‌های وب.",
       en: "Arshia Mohebi — AsliCode in the Argneshin team, Go developer on Ubuntu. Links and code projects in one place."
     },
     // Every spelling people use for you. Goes into schema.org alternateName,

@@ -62,11 +62,11 @@
 
 ### پنل مدیریت
 
-`/admin` با Basic auth و `STATS_PASSWORD` باز می‌شود (نام کاربری مهم نیست، حداقل ۱۰ کاراکتر). تب‌هایش عبارت‌اند از نمای کلی، محصول‌ها، پرداخت دلخواه، پروژه‌ها، نوشته‌ها، پرداخت‌ها، دفتر یادگاری، بکاپ و راهنما؛ با `?tab=` و `?lang=fa|en` بدون جاوااسکریپت هم کار می‌کند. بعد از هر ذخیره، آدرس‌های عمومی تغییرکرده در صورت تنظیم کلید به IndexNow (Bing و Yandex) فرستاده می‌شوند.
+`/admin` با Basic auth و `STATS_PASSWORD` باز می‌شود (نام کاربری مهم نیست، حداقل ۱۰ کاراکتر). تب‌هایش عبارت‌اند از نمای کلی، محصول‌ها، پرداخت دلخواه، پروژه‌ها، نوشته‌ها، پرداخت‌ها، دفتر یادگاری، بکاپ و راهنما؛ با `?tab=` و `?lang=fa|en` بدون جاوااسکریپت هم کار می‌کند. بعد از هر ذخیره، آدرس‌های عمومی تغییرکرده در صورت تنظیم کلید به IndexNow (Bing و Yandex) فرستاده می‌شوند و تب بکاپ آخرین کد پاسخ واقعی هر سرویس را نشان می‌دهد. بازگردانی پشتیبان همیشه اول پیش‌نمایش دارد: تعداد موارد افزوده، تغییرکرده و حذف‌شده نشان داده می‌شود، تأیید در صفحهٔ دوم گرفته می‌شود و وضعیت فعلی قبل از اعمال ذخیره می‌شود تا با `/admin/content.json?previous=1` قابل دریافت باشد.
 
 ### سئو، داده ساختاریافته و پوشش کلیدواژه
 
-سایت سایت‌مپ، `robots.txt`، `llms.txt`، `index.md`، نسخهٔ `.md` صفحه‌ها، schema map، JSON-LD، سند OpenAPI و agent card دارد. `/entities`، `/entities.md` و `/keywords.txt` از یک منبع ساخته می‌شوند: [`src/lexicon.js`](src/lexicon.js) با ۱٬۱۸۹ کلمهٔ یکتا در ۱۶ گروه موضوعی و ۵ موجودیت (شخص، AsliCode، GAMAG، Argneshin و Roorast)، شامل شکل‌های فارسی و انگلیسی.
+سایت سایت‌مپ، `robots.txt`، `llms.txt`، `index.md`، نسخهٔ `.md` صفحه‌ها، schema map، JSON-LD، سند OpenAPI و agent card دارد. `/entities`، `/entities.md` و `/keywords.txt` از یک منبع ساخته می‌شوند: [`src/lexicon.js`](src/lexicon.js) با ۱٬۲۲۴ کلمهٔ یکتا در ۱۷ گروه موضوعی و ۵ موجودیت (شخص، AsliCode، GAMAG، Argneshin و Roorast)، شامل شکل‌های فارسی و انگلیسی.
 
 اینکه دقیقاً روی چه کلماتی کار شد، چه کاری شد و چه کاری **نشد**، با فهرست کامل همهٔ کلمه‌ها در [docs/keywords.fa.md](docs/keywords.fa.md) آمده است. خلاصهٔ صادقانه: کلمه‌ها در متن دیده‌شدنی، صفحهٔ موجودیت‌ها، داده ساختاریافته و فایل‌های ماشین‌خوان استفاده شده‌اند؛ اینجا هیچ رتبه، پوشش سرچ کنسول یا حضور در سایت سوم را ادعا نمی‌کنیم.
 
@@ -81,6 +81,8 @@
 | [docs/README.fa.md](docs/README.fa.md) | فارسی | فهرست پوشهٔ مستندات |
 | [docs/keywords.md](docs/keywords.md) | English | همهٔ گروه‌ها و کلمه‌ها و کاری که رویشان شد |
 | [docs/keywords.fa.md](docs/keywords.fa.md) | فارسی | همهٔ گروه‌ها و کلمه‌ها و کاری که رویشان شد |
+| [docs/seo-geo-keywords.fa.md](docs/seo-geo-keywords.fa.md) | فارسی | پیاده‌سازی سئو/GEO، اسکیماها، سطح صفحه‌ها و ۲۲ دسته |
+| [docs/seo-geo-keywords.md](docs/seo-geo-keywords.md) | English | The same document in English |
 | [docs/screenshots.md](docs/screenshots.md) | English | گالری اسکرین‌شات‌ها و روش گرفتنشان |
 | [docs/screenshots.fa.md](docs/screenshots.fa.md) | فارسی | گالری اسکرین‌شات‌ها و روش گرفتنشان |
 

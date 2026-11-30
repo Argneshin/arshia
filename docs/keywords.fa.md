@@ -8,11 +8,11 @@
 
 ## خلاصهٔ کوتاه و صادقانه
 
-- **1189 کلمهٔ یکتا** در یک فایل تعریف شده‌اند: **16 گروه موضوعی** و **5 موجودیت** (738 ورودی گروهی و 471 شکل نوشتاری موجودیت؛ بعد از حذف تکراری‌ها 1189 یکتا).
+- **1224 کلمهٔ یکتا** در یک فایل تعریف شده‌اند: **17 گروه موضوعی** و **5 موجودیت** (773 ورودی گروهی و 471 شکل نوشتاری موجودیت؛ بعد از حذف تکراری‌ها 1224 یکتا).
 - این کلمه‌ها در متن دیده‌شدنی، صفحهٔ موجودیت‌ها، داده ساختاریافته (JSON-LD از نوع `DefinedTerm` و `knowsAbout`)، فایل `/keywords.txt`، `/entities.md`، `llms.txt`، `index.md` و سایت‌مپ استفاده می‌شوند.
 - **هیچ رتبه‌ای ادعا نمی‌شود.** پوشش سرچ کنسول، دادهٔ Bing Webmaster، حضور در ora.ai، بک‌لینک و اشارهٔ سایت‌های دیگر در این محیط اندازه‌گیری نشده و هیچ‌جای این ریپو وعده داده نمی‌شود.
 - گوگل خودش گفته تگ `meta keywords` عامل رتبه نیست. این تگ برای کامل بودن ساخته می‌شود؛ کار اصلی، محتوای دیده‌شدنی، شفافیت موجودیت و داده ساختاریافته است.
-- در این به‌روزرسانی کلمهٔ جدیدی به `src/lexicon.js` اضافه نشد. صفحهٔ قیمت، لینک قیمت‌ها و مستندات اضافه شدند؛ متن قیمت حالا همان کلمه‌های تجاری موجود سایت را در جای دیده‌شدنی به کار می‌برد: قیمت، پرداخت، فاکتور، تومان، دارمت و مبلغ دلخواه.
+- گروه «مفاهیم معنایی و موجودیت‌ها» (موجودیت، گراف دانش، داده ساختاریافته، JSON-LD و هویت برند) به‌عنوان گروه ۱۶ به `src/lexicon.js` اضافه شد؛ پس هر ۲۲ دستهٔ خواسته‌شده پوشش داده می‌شود: ۵ موجودیت، ۱۲ موضوع فنی، عبارت‌های پرسشی، نام و تخصص، مترادف‌ها، مفاهیم معنایی و کلمات عمومی جست‌وجو.
 
 ## چه کاری انجام شد
 
@@ -30,16 +30,16 @@
 - نه لینک پولی، نه تبادل لینک و نه خرید اشاره.
 - نه ادعای رتبه، نه ادعای نمایش در سرچ کنسول و نه ادعای ایندکس شدن آدرس در Bing یا Yandex.
 - نه اندازه‌گیری ترافیک یا نرخ تبدیل. تنها بررسی‌های اندازه‌گیری‌شده، بیلد، پاسخ مسیرها و چیدمان ۳۲۰/۳۹۰ است که در README آمده.
-- هیچ گروه کلیدواژهٔ جدیدی برای این به‌روزرسانی ساخته نشد؛ lexicon همان فهرستی است که کامیت‌های قبلی معرفی کرده‌اند.
+- گروه مفاهیم معنایی فهرست مفاهیمی است که همین سایت پیاده کرده (JSON-LD، DefinedTerm، sameAs)؛ ادعای تازه‌ای نیست.
 
 ## شماره‌ها
 
 | مورد | تعداد |
 |---|---|
-| کلمهٔ یکتا | 1189 |
-| گروه موضوعی | 16 |
+| کلمهٔ یکتا | 1224 |
+| گروه موضوعی | 17 |
 | موجودیت | 5 |
-| ورودی داخل گروه‌ها | 738 |
+| ورودی داخل گروه‌ها | 773 |
 | شکل‌های نام داخل موجودیت‌ها | 471 |
 
 ## موجودیت‌ها
@@ -116,7 +116,8 @@ Argneshin تیمی است که عرشیا محبی در آن کار می‌کن�
 | 13 | عبارت‌های پرسشی | Question phrases | 53 |
 | 14 | نام و تخصص | Name plus specialty | 40 |
 | 15 | مترادف‌ها و شکل‌های نوشتاری | Synonyms and alternate spellings | 30 |
-| 16 | کلمات عمومی جست‌وجو | General search words | 42 |
+| 16 | مفاهیم معنایی و موجودیت‌ها | Semantic concepts and entities | 35 |
+| 17 | کلمات عمومی جست‌وجو | General search words | 42 |
 
 ### 1. برنامه‌نویسی و توسعه نرم‌افزار — Programming and software development
 
@@ -178,7 +179,11 @@ Argneshin تیمی است که عرشیا محبی در آن کار می‌کن�
 
 **کلمه‌ها (30):** برنامه نویس = Programmer = Coder · توسعه دهنده = Developer = Dev · مهندس نرم افزار = Software Engineer · برنامه نویسی = Programming = Coding · بک اند = Backend = Back-End · فرانت اند = Frontend = Front-End · فول استک = Full Stack = Fullstack · سرور = Server · سرور مجازی = VPS = Virtual Private Server · سرور اختصاصی = Dedicated Server · پایگاه داده = Database = دیتابیس · زبان گو = Go = Golang = GoLang · جاوا اسکریپت = JavaScript = JS · اچ تی ام ال = HTML · سی اس اس = CSS · پی اچ پی = PHP · لینوکس = Linux · اوبونتو = Ubuntu = Ubunto · فیلترشکن = VPN · وی پی ان = VPN · پروکسی = Proxy · ربات تلگرام = Telegram Bot · طراحی سایت = Web Design = Website Design · توسعه وب = Web Development · کلودفلر = Cloudflare · گمج = Gamaj · گاماج = Gamaaj · اصلی کد = AsliCode = Asli Code · اسلی کد = AsliCode · آسلی کد = AsliCode
 
-### 16. کلمات عمومی جست‌وجو — General search words
+### 16. مفاهیم معنایی و موجودیت‌ها — Semantic concepts and entities
+
+**کلمه‌ها (35):** Entity · Entity SEO · Entity Recognition · Knowledge Graph · Knowledge Panel · Brand Entity · Personal Entity · Named Entity · Semantic Search · Semantic Web · Structured Data · Schema Markup · JSON-LD · SameAs · Knowledge Base · Brand Identity · Digital Identity · Online Identity · موجودیت · موجودیت برند · موجودیت شخصی · شناسایی موجودیت · گراف دانش · پنل دانش · جست‌وجوی معنایی · وب معنایی · داده ساختاریافته · اسکیما · جی‌سان‌ال‌دی · هویت دیجیتال · هویت آنلاین · برند شخصی دیجیتال · پایگاه دانش · نام تجاری · اعتبار برند
+
+### 17. کلمات عمومی جست‌وجو — General search words
 
 **کلمه‌ها (42):** Official · Official Website · Official Profile · Personal Website · Personal Brand · Portfolio · Resume · CV · Developer Portfolio · Programmer Portfolio · Software Developer Profile · Web Developer Profile · Technology · Technology Expert · Programming Expert · Professional Developer · Iranian Developer · Persian Developer · Web Technology · Server Technology · Digital Technology · رسمی · وب سایت رسمی · سایت رسمی · پروفایل رسمی · وب سایت شخصی · برند شخصی · رزومه · نمونه کار · پورتفولیو · پروفایل برنامه نویس · پروفایل توسعه دهنده · متخصص برنامه نویسی · متخصص نرم افزار · توسعه دهنده ایرانی · برنامه نویس ایرانی · تکنولوژی · فناوری · مهندسی نرم افزار · فناوری وب · فناوری سرور · تکنولوژی دیجیتال
 

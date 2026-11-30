@@ -60,11 +60,11 @@ The NoaPay API key and webhook secret are edited at `/admin?tab=payments` and st
 
 ### Admin panel
 
-`/admin` uses Basic auth with `STATS_PASSWORD` (any username, 10 characters or more). It has tabs for overview, products, custom payments, projects, posts, payments, guestbook, backup and help; `?tab=` and `?lang=fa|en` keep it usable without JavaScript. After a save, changed public URLs are submitted to IndexNow (Bing and Yandex) when a key is configured.
+`/admin` uses Basic auth with `STATS_PASSWORD` (any username, 10 characters or more). It has tabs for overview, products, custom payments, projects, posts, payments, guestbook, backup and help; `?tab=` and `?lang=fa|en` keep it usable without JavaScript. After a save, changed public URLs are submitted to IndexNow (Bing and Yandex) when a key is configured, and the Backup tab shows the last real response code from each endpoint. Restoring a backup is always preview first: the panel counts added, changed and removed projects, posts and products, asks for confirmation on a second page, and saves the current state so it can be downloaded with `/admin/content.json?previous=1`.
 
 ### SEO, structured data and keyword coverage
 
-The site has a sitemap, `robots.txt`, `llms.txt`, `index.md`, per-page `.md` twins, a schema map, JSON-LD, an OpenAPI document and an agent card. `/entities`, `/entities.md` and `/keywords.txt` are generated from one source, [`src/lexicon.js`](src/lexicon.js): 1,189 unique terms across 16 topic groups and 5 entities (the person, AsliCode, GAMAG, Argneshin and Roorast), including Persian and English spellings.
+The site has a sitemap, `robots.txt`, `llms.txt`, `index.md`, per-page `.md` twins, a schema map, JSON-LD, an OpenAPI document and an agent card. `/entities`, `/entities.md` and `/keywords.txt` are generated from one source, [`src/lexicon.js`](src/lexicon.js): 1,224 unique terms across 17 topic groups and 5 entities (the person, AsliCode, GAMAG, Argneshin and Roorast), including Persian and English spellings.
 
 What was actually done with those words, what was not, and every term are in [docs/keywords.md](docs/keywords.md). The short honest version: the terms are used in visible copy, entity pages, structured data and machine-readable files; no ranking, Search Console coverage or third-party placement is claimed here.
 
@@ -79,6 +79,8 @@ What was actually done with those words, what was not, and every term are in [do
 | [docs/README.fa.md](docs/README.fa.md) | فارسی | فهرست پوشهٔ مستندات |
 | [docs/keywords.md](docs/keywords.md) | English | Every keyword group and term, and what was done with them |
 | [docs/keywords.fa.md](docs/keywords.fa.md) | فارسی | همهٔ گروه‌ها و کلمه‌ها و کاری که رویشان شد |
+| [docs/seo-geo-keywords.md](docs/seo-geo-keywords.md) | English | SEO/GEO implementation, schemas, page surfaces and the 22 covered categories |
+| [docs/seo-geo-keywords.fa.md](docs/seo-geo-keywords.fa.md) | فارسی | پیاده‌سازی سئو/GEO، اسکیماها، سطح صفحه‌ها و ۲۲ دسته |
 | [docs/screenshots.md](docs/screenshots.md) | English | Screenshot gallery and how the images were captured |
 | [docs/screenshots.fa.md](docs/screenshots.fa.md) | فارسی | گالری اسکرین‌شات‌ها و روش گرفتنشان |
 

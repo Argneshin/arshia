@@ -253,6 +253,7 @@ var worker_default = {
       return notFoundResponse(path, request);
     }
     if (path === "/admin" || path === "/admin/") return handleAdminContent(request, env);
+    if (path === "/admin/restore") return handleRestorePreview(request, env);
     if (path === "/admin/content.json") return handleContentExport(request, env);
     if (path === "/admin/content") return new Response(null, { status: 301, headers: { location: "/admin", "cache-control": "no-store" } });
     if (path === "/api/content" && request.method === "POST") return handleContentPost(request, env, ctx);
@@ -2042,7 +2043,10 @@ async function announceDonation(env, ctx, d) {
 // ---------- cron ----------
 async function runCron(env, ctx) {
   if (!env.STATS_KV) return;
-  // Nothing to do until the Telegram bot or Daramet support is set up: save the free KV quota
+  // Pending NoaPay orders are reconciled whether or not the bot and Daramet are set up.
+  await cronNoaPay(env).catch(() => {
+  });
+  // Nothing else to do until the Telegram bot or Daramet support is set up: save the free KV quota
   if (!getEnv(env, "TELEGRAM_BOT_TOKEN") && !DM_ON) return;
   let res = null;
   try {
@@ -3205,7 +3209,7 @@ function reymitAmt(t, env) {
 async function getDonate(env, ctx, debug, ttl) {
   const now = Date.now();
   if (!DONATE_ON) {
-    return { data: { title: "", goal: 0, current: 0, percent: 0, top: [], last: null, lastAt: 0, count: 0, dm: null, link: "" }, raw: {}, errors: {}, parts: {}, fetchOk: false };
+    return { data: { title: "", goal: 0, current: 0, percent: 0, updatedAt: "", stale: false, unavailable: true, top: [], last: null, lastAt: 0, count: 0, dm: null, link: "" }, raw: {}, errors: {}, parts: {}, fetchOk: false };
   }
   if (!debug && donateMem && donateMem.data && now - donateMem.ts < (ttl || 3e4)) {
     return { data: donateMem.data, raw: {}, errors: {}, parts: donateMem.parts || {}, fetchOk: donateMem.fetchOk, reymitOn: false };
@@ -3223,11 +3227,18 @@ async function getDonate(env, ctx, debug, ttl) {
   const total = dm ? dm.total : shopInt(prev.total, 0, 1e12);
   const goal = dm && dm.goal > 0 ? dm.goal : shopInt(prev.goal, 0, 1e12) || shopInt(DONATE.goal, 0, 1e12);
   const percent = goal > 0 ? Math.max(0, Math.min(100, Math.round(total / goal * 1000) / 10)) : 0;
+  // `updatedAt` is when a real Daramet answer was last read. `stale` means the
+  // last valid reading is being shown because the current call failed; neither
+  // a null goal nor a failed call is ever turned into a fake 100%.
+  const updatedAt = dm ? new Date().toISOString() : String(prev.saved || "");
   const data = {
     title: (dm && dm.title) || prev.title || DONATE_TITLE,
     goal,
     current: total,
     percent,
+    updatedAt,
+    stale: !dm && !!prev.saved,
+    unavailable: !dm && !prev.saved,
     top: [],
     last: null,
     lastAt: 0,
@@ -3963,6 +3974,12 @@ function renderProseMarkdown(slug, base, lang) {
 // the feed at the same time.
 var CONTENT_KEY = "content:v1";
 var CONTENT_EMPTY = { projects: [], posts: [] };
+// A restore is a two-step operation: upload -> preview (stored for 15 minutes)
+// -> explicit confirm. The state that is replaced is always kept first, so a
+// mistaken restore can be undone from the same panel.
+var RESTORE_PENDING_KEY = "content:restore-pending:v1";
+var PRE_RESTORE_KEY = "content:pre-restore:v1";
+var INDEXNOW_LAST_KEY = "indexnow:last:v1";
 var NAV_LABELS = {
   about: { fa: "درباره", en: "About" },
   projects: { fa: "پروژه‌ها", en: "Projects" },
@@ -4048,6 +4065,73 @@ async function saveContent(env, data) {
   await env.STATS_KV.put(CONTENT_KEY, JSON.stringify(next));
   memoStore.delete("content");
   return next;
+}
+// Count exactly what a restore would add, remove and change, using the same
+// normalised records that will be saved.
+function restoreListDiff(current, incoming, key, mode) {
+  const cur = new Map((current || []).map((x) => [String(x[key]), x]));
+  const inc = new Map((incoming || []).map((x) => [String(x[key]), x]));
+  let added = 0, removed = 0, changed = 0;
+  const addedKeys = [], changedKeys = [], removedKeys = [];
+  for (const [k, v] of inc) {
+    if (!cur.has(k)) {
+      added++;
+      addedKeys.push(k);
+    } else if (JSON.stringify(cur.get(k)) !== JSON.stringify(v)) {
+      changed++;
+      changedKeys.push(k);
+    }
+  }
+  if (mode === "replace") {
+    for (const k of cur.keys()) if (!inc.has(k)) { removed++; removedKeys.push(k); }
+  }
+  return { added, removed, changed, addedKeys, changedKeys, removedKeys };
+}
+function restorePlanCounts(plan) {
+  return [
+    ["projects", plan.diff.projects],
+    ["posts", plan.diff.posts],
+    ["products", plan.diff.products]
+  ];
+}
+// The confirmation page. Nothing is written until the button on this page is
+// pressed; the uploaded file waits in KV with a 15-minute expiry.
+function renderRestorePlan(plan, lang) {
+  const L = (fa, en) => admT(lang, fa, en);
+  const words = { projects: L("پروژه‌ها", "Projects"), posts: L("نوشته‌ها", "Posts"), products: L("محصولات", "Products") };
+  const rows = restorePlanCounts(plan).map(([k, d]) =>
+    '<tr><th scope="row">' + escHtml(words[k]) + '</th><td>' + d.added + '</td><td>' + d.changed + '</td><td>' + d.removed + '</td></tr>'
+  ).join('');
+  const title = L("پیش‌نمایش بازگردانی", "Restore preview");
+  const parts = [
+    '<!DOCTYPE html><html lang="' + escHtml(lang) + '" dir="' + (lang === "fa" ? "rtl" : "ltr") + '"><head><meta charset="utf-8">',
+    '<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">',
+    '<title>' + escHtml(title) + ' · ' + escHtml(SITE.name) + '</title><style>' + PROSE_CSS + ADMIN_CSS + '</style></head>',
+    '<body class="adm"><main class="adm-wrap"><div class="adm-head"><h1>' + escHtml(title) + '</h1><p>',
+    escHtml(L("هیچ چیزی هنوز تغییر نکرده است. با تأیید، ابتدا از وضعیت فعلی یک نسخه نگه داشته می‌شود و بعد این تغییرها اعمال می‌شوند.", "Nothing has changed yet. On confirmation the current state is saved first, then these changes are applied.")),
+    '</p></div><div class="adm-box"><h2>' + escHtml(L("تغییرهای فایل", "Changes in the file")) + '</h2>',
+    '<p class="hint">' + escHtml(L("حالت: ", "Mode: ") + (plan.mode === "merge" ? L("ادغام", "Merge") : L("جایگزینی کامل", "Replace"))) + '</p>',
+    '<table class="adm-table"><thead><tr><th></th><th>' + escHtml(L("افزوده", "Added")) + '</th><th>' + escHtml(L("تغییر", "Changed")) + '</th><th>' + escHtml(L("حذف", "Removed")) + '</th></tr></thead><tbody>' + rows + '</tbody></table>',
+    plan.mode === "replace" ? '<p class="adm-note">' + escHtml(L("در حالت جایگزینی، هر موردی که در فایل نیست حذف می‌شود.", "In replace mode, anything not in the file is removed.")) + '</p>' : '',
+    '<form method="post" action="/api/content" class="adm-form"><input type="hidden" name="action" value="content.restore"><input type="hidden" name="token" value="' + escHtml(plan.token) + '"><input type="hidden" name="tab" value="backup"><input type="hidden" name="lang" value="' + escHtml(lang) + '">',
+    '<div class="checks"><label><input type="checkbox" name="confirm" value="yes" required> ' + escHtml(L("این تغییرها را بررسی کردم و می‌خواهم اعمال شوند", "I have reviewed these changes and want to apply them")) + '</label></div>',
+    '<p><button type="submit">' + escHtml(L("اعمال بازگردانی", "Apply restore")) + '</button> <a class="adm-btn ghost" href="/admin?tab=backup&lang=' + escHtml(lang) + '">' + escHtml(L("انصراف", "Cancel")) + '</a></p></form></div></main></body></html>'
+  ];
+  return parts.join('');
+}
+async function handleRestorePreview(request, env) {
+  if (!getEnv(env, "STATS_PASSWORD")) return new Response("Not configured", { status: 503 });
+  const guard = basicAuthOr401(request, env, "Content Admin");
+  if (guard) return guard;
+  const token = new URL(request.url).searchParams.get("token") || "";
+  let plan = null;
+  try { plan = await env.STATS_KV.get(RESTORE_PENDING_KEY, "json"); } catch (e) { plan = null; }
+  if (!plan || !token || plan.token !== token) {
+    return new Response("This restore preview has expired. Upload the file again.", { status: 404, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
+  }
+  return new Response(renderRestorePlan(plan, plan.lang === "en" ? "en" : "fa"), {
+    headers: { "content-type": "text/html; charset=UTF-8", "cache-control": "no-store", "x-robots-tag": "noindex, nofollow" }
+  });
 }
 function postUrl(base, slug, lang) {
   return base + "/blog/" + slug + (lang === DEFAULT_LANG ? "" : "?lang=" + lang);
@@ -4268,7 +4352,9 @@ async function handleProjectsPage(request, url, env) {
 // Achievements live in localStorage so a purchase on /shop still counts when
 // the visitor comes back to the home page. No account, no webhook, no server write.
 function achInline() {
-  return '<script>function lzAch(id){try{var a=JSON.parse(localStorage.getItem("lz_ach")||"[]");if(a.indexOf(id)===-1){a.push(id);localStorage.setItem("lz_ach",JSON.stringify(a));}}catch(e){}}</script>';
+  return '<script>function lzAch(id){try{var a=JSON.parse(localStorage.getItem("lz_ach")||"[]");if(a.indexOf(id)===-1){a.push(id);localStorage.setItem("lz_ach",JSON.stringify(a));}}catch(e){}}' +
+    'document.addEventListener("click",function(e){var a=e.target&&e.target.closest?e.target.closest(\'a[href^="https://daramet.com/"],a[href^="https://www.daramet.com/"]\'):null;if(a)lzAch("daramet-shop");});' +
+    'function lzSubmit(f){var b=f.querySelector(\'button[type="submit"]\');if(!b)return true;if(b.getAttribute("aria-busy")==="true")return false;b.setAttribute("aria-busy","true");b.disabled=true;setTimeout(function(){b.disabled=false;b.removeAttribute("aria-busy");},15000);return true;}</script>';
 }
 function achUnlockInline(id) {
   return "<script>lzAch(" + JSON.stringify(id) + ")</script>";
@@ -4454,6 +4540,9 @@ async function handleShopPage(request, url, env) {
   }
   if (order && order.kind === "shop") {
     const st = NOAPAY_STATUS[order.status] || NOAPAY_STATUS.pending;
+    // The invoice exists on the server: this is the "invoice created" event,
+    // not a purchase. The purchase badge is only added for a confirmed payment.
+    body += achUnlockInline("shop1-invoice");
     body += '<section class="shop-order" aria-live="polite"><h2>' + escHtml(S("سفارش شما", "Your order")) + "</h2>" +
       '<div class="status ' + st.cls + '" role="status">' + escHtml(S(st.fa, st.en)) + "</div>" +
       (order.product_name ? '<p class="meta">' + escHtml(S("محصول:", "Product:")) + " " + escHtml(order.product_name) + "</p>" : "") +
@@ -4480,7 +4569,7 @@ async function handleShopPage(request, url, env) {
         (p.price > 0 ? '<span class="shop-price"><b>' + escHtml(shopPriceLabel(p.price)) + "</b> <em>" + escHtml(S("تومان", "Toman")) + "</em></span>" : "") + "</div>" +
         (pdesc ? '<p class="shop-desc" dir="auto">' + escHtml(pdesc) + "</p>" : "");
       if (p.mode === "redirect") {
-        body += '<p class="shop-actions"><a class="act" href="' + escHtml(p.url) + '" target="_blank" rel="noopener" onclick="lzAch(\'shop1-buy\')">' +
+        body += '<p class="shop-actions"><a class="act" href="' + escHtml(p.url) + '" target="_blank" rel="noopener">' +
           escHtml(S("خرید در فروشگاه محصول", "Buy on the product page")) + ' <svg class="ext" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg></a></p>' +
           '<p class="muted small">' + escHtml(S("پرداخت و تحویل در همان فروشگاه انجام می‌شود.", "Payment and delivery happen on that store.")) + "</p>";
       } else if (p.price < 1000) {
@@ -4488,11 +4577,11 @@ async function handleShopPage(request, url, env) {
       } else {
         const fid = "buy-" + p.id;
         body += '<details class="buy-box"><summary>' + escHtml(S("خرید و ساخت فاکتور", "Buy and create an invoice")) + "</summary>" +
-          '<form method="post" action="/api/shop/order" class="shop-form">' +
+          '<form method="post" action="/api/shop/order" class="shop-form" onsubmit="return lzSubmit(this)">' +
           '<input type="hidden" name="product" value="' + escHtml(p.id) + '">' +
           '<input type="hidden" name="lang" value="' + escHtml(lang) + '">' +
           (p.fields.length ? p.fields.map((f) => shopFieldInput(f, lang, fid)).join("") : "") +
-          '<p class="shop-actions"><button type="submit" onclick="lzAch(\'shop1-buy\')">' + escHtml(S("ساخت فاکتور و پرداخت", "Create invoice and pay")) + "</button></p>" +
+          '<p class="shop-actions"><button type="submit">' + escHtml(S("ساخت فاکتور و پرداخت", "Create invoice and pay")) + "</button></p>" +
           '<p class="muted small">' + escHtml(S("پرداخت با NoaPay انجام می‌شود؛ اطلاعات واردشده فقط برای همین سفارش استفاده می‌شود.", "Payment is handled by NoaPay; the details you enter are used for this order only.")) + "</p></form></details>";
       }
       body += "</article>";
@@ -4524,7 +4613,7 @@ async function handleShopPage(request, url, env) {
     body += '<button type="button" class="shop-fab" id="customFab" aria-haspopup="dialog" aria-controls="customDialog">' +
       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>' + escHtml(cTitle) + "</span></button>" +
       '<dialog class="shop-dialog" id="customDialog" aria-labelledby="customTitle">' +
-      '<form method="post" action="/api/shop/custom" class="shop-form">' +
+      '<form method="post" action="/api/shop/custom" class="shop-form" onsubmit="return lzSubmit(this)">' +
       '<input type="hidden" name="lang" value="' + escHtml(lang) + '">' +
       '<div class="shop-dialog-head"><h2 id="customTitle" dir="auto">' + escHtml(cTitle) + '</h2><button type="button" class="shop-dialog-x" id="customClose" aria-label="' + escHtml(S("بستن", "Close")) + '">×</button></div>' +
       (cDesc ? '<p class="muted" dir="auto">' + escHtml(cDesc) + "</p>" : "") +
@@ -4573,8 +4662,10 @@ async function handleShopMarkdown(url, env) {
   const shop = catalog.shop;
   const products = shop.products.filter((p) => p.active);
   const catalogFailed = catalog.status === "error" || catalog.status === "unavailable";
-  const out = ["# " + S("فروشگاه", "Shop") + " — " + tr(SEO.fullName, lang), ""];
+  const out = ["# " + S("فروشگاه — عرشیا محبی (AsliCode)", "Shop — Arshia Mohebi (AsliCode)"), ""];
   out.push(S("محصولات با قیمت به تومان. پرداخت با فاکتور امن یا صفحهٔ فروشگاه محصول.", "Products are priced in Toman. Pay with a secure invoice or on the product's own store page."), "");
+  // The HTML page links the price page in the same place; the twin keeps the CTA.
+  out.push("[" + S("همهٔ قیمت‌ها در یک صفحه", "All prices on one page") + "](" + base + "/pricing" + (lang === DEFAULT_LANG ? "" : "?lang=" + lang) + ")", "");
   // The empty and error copy is word for word the copy the HTML page shows: the
   // same heading, then the same sentence, so a reader switching twins sees one text.
   if (!products.length) {
@@ -4740,15 +4831,27 @@ function handleKeywordsTxt(url) {
 }
 // Form fields are configured per product; only those keys are read back, so a
 // visitor cannot smuggle extra data into the stored order.
+// The same rules the browser applies, enforced again on the server: a visitor
+// can post the form directly, so the type cannot be trusted to the input alone.
+function shopFieldValueOk(type, v) {
+  if (!v) return true;
+  if (type === "email") return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
+  if (type === "url") return /^https?:\/\/[^\s]+$/i.test(v);
+  if (type === "number") return /^-?\d{1,15}$/.test(v);
+  if (type === "tel") return /^[+\d][\d\s()\-]{5,24}$/.test(v);
+  return true;
+}
 function shopReadFields(fields, form) {
   const values = {};
   const missing = [];
+  const invalid = [];
   for (const f of fields) {
     const v = String(form.get(f.key) || "").trim().slice(0, f.type === "textarea" ? 1200 : 300);
     if (f.required && !v) missing.push(f.key);
+    else if (v && !shopFieldValueOk(f.type, v)) invalid.push(f.key);
     if (v) values[f.key] = v;
   }
-  return { values, missing };
+  return { values, missing, invalid };
 }
 function shopFieldSummary(fields, values) {
   return fields.filter((f) => values[f.key]).map((f) => (f.label.en || f.label.fa || f.key) + ": " + values[f.key]).join(" | ").slice(0, 400);
@@ -4768,14 +4871,16 @@ async function handleShopOrder(request, env) {
   }
   if (product.price < 1000) return shopRedirect(request, "amount", lang);
   const read = shopReadFields(product.fields, form);
-  if (read.missing.length) return shopRedirect(request, "field", lang, product.id);
+  if (read.missing.length || read.invalid.length) return shopRedirect(request, "field", lang, product.id);
   const cfg = await noapayConfig(env);
   if (!cfg.apiKey) return shopRedirect(request, "unconfigured", lang);
   const summary = shopFieldSummary(product.fields, read.values);
   const desc = (tr(product.name, "en") || tr(product.name, "fa")).slice(0, 80) + (summary ? " — " + summary : "");
   const ref = (crypto.randomUUID ? crypto.randomUUID().replace(/-/g, "") : Date.now().toString(36) + Math.random().toString(36).slice(2)).slice(0, 24);
-  const u = new URL(request.url);
-  const returnUrl = u.origin + "/shop?ref=" + ref + (lang !== DEFAULT_LANG ? "&lang=" + lang : "");
+  // The gateway only accepts a return URL on the host registered for the key.
+  // Build it from the canonical site address, never from a spoofable Host.
+  const returnBase = SEO_SITE || new URL(request.url).origin;
+  const returnUrl = returnBase + "/shop?ref=" + ref + (lang !== DEFAULT_LANG ? "&lang=" + lang : "");
   try {
     const res = await fetch("https://noapay.org/api/v1/invoice/create", {
       method: "POST",
@@ -4818,14 +4923,16 @@ async function handleShopCustom(request, env) {
   const amount = parseInt(get("amount"), 10);
   if (!Number.isFinite(amount) || amount < shop.custom.min || amount > 500000000) return shopRedirect(request, "amount", lang);
   const read = shopReadFields(shop.custom.fields, form);
-  if (read.missing.length) return shopRedirect(request, "field", lang);
+  if (read.missing.length || read.invalid.length) return shopRedirect(request, "field", lang);
   const cfg = await noapayConfig(env);
   if (!cfg.apiKey) return shopRedirect(request, "unconfigured", lang);
   const summary = shopFieldSummary(shop.custom.fields, read.values);
   const desc = "Custom amount" + (summary ? " — " + summary : "");
   const ref = (crypto.randomUUID ? crypto.randomUUID().replace(/-/g, "") : Date.now().toString(36) + Math.random().toString(36).slice(2)).slice(0, 24);
-  const u = new URL(request.url);
-  const returnUrl = u.origin + "/shop?ref=" + ref + (lang !== DEFAULT_LANG ? "&lang=" + lang : "");
+  // The gateway only accepts a return URL on the host registered for the key.
+  // Build it from the canonical site address, never from a spoofable Host.
+  const returnBase = SEO_SITE || new URL(request.url).origin;
+  const returnUrl = returnBase + "/shop?ref=" + ref + (lang !== DEFAULT_LANG ? "&lang=" + lang : "");
   try {
     const res = await fetch("https://noapay.org/api/v1/invoice/create", {
       method: "POST",
@@ -4883,6 +4990,23 @@ async function saveNoaPayOrder(env, key, data) {
   all[key] = Object.assign(all[key] || {}, data || {});
   await env.STATS_KV.put("noapay:orders", JSON.stringify(all));
 }
+// Reconciliation for webhooks that never arrived: every ten minutes, ask the
+// gateway about orders that are still pending. Writes only when the state
+// actually changed, so a quiet shop costs one KV write per ten minutes.
+var NOAPAY_CHECK_KEY = "noapay:lastcheck:v1";
+async function cronNoaPay(env) {
+  if (!env || !env.STATS_KV) return;
+  const cfg = await noapayConfig(env);
+  if (!cfg.apiKey) return;
+  const now = Date.now();
+  const last = Number(await env.STATS_KV.get(NOAPAY_CHECK_KEY)) || 0;
+  if (now - last < 6e5) return;
+  await env.STATS_KV.put(NOAPAY_CHECK_KEY, String(now));
+  let all = {};
+  try { all = (await env.STATS_KV.get("noapay:orders", "json")) || {}; } catch (e) { return; }
+  const pending = Object.keys(all).filter((k) => all[k] && all[k].status === "pending" && all[k].invoice_token).slice(0, 10);
+  for (const k of pending) await refreshNoaPayOrder(env, k, cfg).catch(() => null);
+}
 async function noapayOrderKeyByToken(env, token) {
   if (!env || !env.STATS_KV || !token) return "";
   try {
@@ -4934,7 +5058,7 @@ async function handleNoaPayWebhook(request, env) {
   const msgBytes = new TextEncoder().encode(ts + "." + text);
   const mac = await crypto.subtle.sign("HMAC", key, msgBytes);
   const hex = Array.from(new Uint8Array(mac)).map((b) => b.toString(16).padStart(2, "0")).join("");
-  if (hex !== m[2]) return new Response("Bad signature", { status: 401 });
+  if (!safeEqual(hex, m[2])) return new Response("Bad signature", { status: 401 });
   let evt;
   try { evt = JSON.parse(text); } catch (e) { return new Response("Bad json", { status: 400 }); }
   const delivery = request.headers.get("x-starbot-delivery") || "";
@@ -4948,10 +5072,30 @@ async function handleNoaPayWebhook(request, env) {
   }
   const token = evt.invoice_token || (evt.data && evt.data.invoice_token) || "";
   const state = noapayEventState(evt.event, evt.status);
-  if (token) {
-    const orderKey = (await noapayOrderKeyByToken(env, token)) || token;
-    await saveNoaPayOrder(env, orderKey, { status: state, event: evt.event || "", invoice_token: token, updated: new Date().toISOString() });
+  // `ping` from the dashboard has no invoice: acknowledge it and stop.
+  if (!token) return new Response("ok", { status: 200, headers: { "content-type": "text/plain" } });
+  // Only a token this site created may change an order. A validly signed event
+  // for someone else's invoice must not create a paid order here.
+  const orderKey = await noapayOrderKeyByToken(env, token);
+  if (!orderKey) {
+    console.log("[noapay] webhook for an unknown invoice, ignored");
+    return new Response("ok", { status: 200, headers: { "content-type": "text/plain" } });
   }
+  const order = await noapayOrder(env, orderKey);
+  // A confirmed payment never becomes un-paid, and the same event arriving
+  // twice does not fulfil twice.
+  if (order && order.status === "paid") return new Response("ok", { status: 200, headers: { "content-type": "text/plain" } });
+  // Before marking an order paid, the payable total in the signed webhook must
+  // match the total stored when the invoice was created.
+  if (state === "paid") {
+    const storedTotal = Number(order && order.total_toman != null ? order.total_toman : order && order.amount);
+    const sentTotal = evt.total_toman != null ? Number(evt.total_toman) : NaN;
+    if (!Number.isFinite(storedTotal) || !Number.isFinite(sentTotal) || Math.abs(storedTotal - sentTotal) > 0.5) {
+      console.log("[noapay] amount mismatch on a confirmed webhook, order left pending");
+      return new Response("ok", { status: 200, headers: { "content-type": "text/plain" } });
+    }
+  }
+  await saveNoaPayOrder(env, orderKey, { status: state, event: evt.event || "", invoice_token: token, updated: new Date().toISOString() });
   return new Response("ok", { status: 200, headers: { "content-type": "text/plain" } });
 }
 
@@ -5097,14 +5241,22 @@ async function handleContentExport(request, env) {
   const guard = basicAuthOr401(request, env, "Content Backup");
   if (guard) return guard;
   if (!env.STATS_KV) return new Response("KV not configured", { status: 503 });
+  const previous = new URL(request.url).searchParams.get("previous") === "1";
   const content = normContent(await env.STATS_KV.get(CONTENT_KEY, "json"));
   const shop = await getShop(env);
   const day = new Date().toISOString().slice(0, 10);
-  const body = JSON.stringify({ exportedAt: new Date().toISOString(), source: CONTENT_KEY, content, shop }, null, 2) + "\n";
+  let body = JSON.stringify({ exportedAt: new Date().toISOString(), source: CONTENT_KEY, content, shop }, null, 2) + "\n";
+  let name = "site-backup-" + day + ".json";
+  if (previous) {
+    const snap = await env.STATS_KV.get(PRE_RESTORE_KEY, "json").catch(() => null);
+    if (!snap) return new Response("No pre-restore backup has been saved yet.", { status: 404, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
+    body = JSON.stringify({ exportedAt: snap.at, source: "pre-restore", content: snap.content, shop: snap.shop }, null, 2) + "\n";
+    name = "site-before-restore-" + String(snap.at || "").slice(0, 10) + ".json";
+  }
   return new Response(body, {
     headers: {
       "content-type": "application/json; charset=utf-8",
-      "content-disposition": 'attachment; filename="site-backup-' + day + '.json"',
+      "content-disposition": 'attachment; filename="' + name + '"',
       "cache-control": "no-store",
       "x-robots-tag": "noindex, nofollow"
     }
@@ -5165,6 +5317,20 @@ async function submitIndexNow(env, paths) {
   }));
   return results;
 }
+// The panel must be able to say what happened after the redirect, and after a
+// reload too, so the last real answer from each engine is kept next to the
+// submitted URL count and the time.
+async function recordIndexNow(env, paths, results) {
+  if (!env || !env.STATS_KV || !paths || !paths.length || !results || !results.length) return;
+  try {
+    await env.STATS_KV.put(INDEXNOW_LAST_KEY, JSON.stringify({
+      at: new Date().toISOString(),
+      urls: paths.map((p) => SEO_SITE + p),
+      results
+    }));
+  } catch (e) {
+  }
+}
 // ── the editing panel: Basic auth with STATS_PASSWORD, never indexed ───────
 // ── One admin panel: every management task in one place ─────────────────────
 // Basic auth with STATS_PASSWORD, never indexed. Each tab is a plain link, so
@@ -5213,6 +5379,10 @@ body.adm{padding:0;background:#eef6f1}
 .adm-btn.ghost{background:#fff;color:var(--link);border:1px solid #cfe2d8}
 .adm-btn.danger{background:#b6493f}
 .adm-list{display:flex;flex-direction:column;gap:.5rem;margin:0}
+.adm-table{width:100%;border-collapse:collapse;margin:.5rem 0;font-size:.9rem}
+.adm-table th,.adm-table td{padding:.5rem .65rem;text-align:start;border-bottom:1px solid var(--border);font-variant-numeric:tabular-nums}
+.adm-table th:first-child{width:40%}.adm-table thead th{font-size:.78rem;color:var(--muted);font-weight:700}
+.adm-table tbody tr:last-child td,.adm-table tbody tr:last-child th{border-bottom:0}
 .adm-item{display:flex;align-items:center;gap:.7rem;flex-wrap:wrap;padding:.65rem .8rem;border:1px solid var(--border);border-radius:13px;background:#fff}
 .adm-item .grow{flex:1;min-width:160px}
 .adm-item b{display:block;font-size:.92rem;line-height:1.6}
@@ -5335,6 +5505,7 @@ async function handleAdminContent(request, env) {
   const shop = await getShop(env);
   const cfg = await noapayConfig(env);
   const msg = url.searchParams.get("saved") || "";
+  const errMsg = url.searchParams.get("err") === "1";
   const indexnowParam = url.searchParams.get("indexnow") || "";
   let indexnowMsg = "";
   if (indexnowParam) {
@@ -5346,6 +5517,10 @@ async function handleAdminContent(request, env) {
       }).join(" | ");
     } catch (e) { indexnowMsg = "IndexNow: " + indexnowParam; }
   }
+  let inLast = null;
+  try { inLast = await env.STATS_KV.get(INDEXNOW_LAST_KEY, "json"); } catch (e) { }
+  let prevSnap = null;
+  try { prevSnap = await env.STATS_KV.get(PRE_RESTORE_KEY, "json"); } catch (e) { }
   let gb = [];
   try { gb = (await env.STATS_KV.get(GUESTBOOK_KEY, "json")) || []; } catch (e) { }
   let orders = {};
@@ -5483,14 +5658,20 @@ async function handleAdminContent(request, env) {
     panel += '<div class="adm-box"><h2>' + escHtml(L("یادگاری‌ها", "Guestbook")) + "</h2>" + (gb.length ? '<div class="adm-list">' + gb.map((m) => '<div class="adm-item"><div class="grow"><b dir="auto">' + escHtml(m.name || L("ناشناس", "Anonymous")) + '</b><span class="sub" dir="auto" style="white-space:pre-wrap">' + escHtml(m.text || "") + " · " + escHtml(String(m.date || "").slice(0, 16).replace("T", " ")) + '</span></div><div class="ops"><form method="post" action="/api/content" onsubmit="return confirm(\'' + escHtml(L("این پیام حذف شود؟", "Delete this message?")) + '\')"><input type="hidden" name="action" value="guestbook.del"><input type="hidden" name="id" value="' + escHtml(m.id) + '"><input type="hidden" name="tab" value="guestbook"><input type="hidden" name="lang" value="' + escHtml(lang) + '"><button type="submit" class="adm-del">' + escHtml(L("حذف", "Delete")) + "</button></form></div></div>").join("") + "</div>" : '<p class="adm-note">' + escHtml(L("هنوز پیامی ثبت نشده است.", "No message yet.")) + "</p>") + "</div>";
   } else if (tab === "backup") {
     panel += '<div class="adm-box"><h2>' + escHtml(L("پشتیبان‌گیری", "Backup")) + '</h2><p class="hint">' + escHtml(L("یک فایل JSON از پروژه‌ها، نوشته‌ها و محصولات فروشگاه بگیرید. این فایل شامل کلیدهای پرداخت نیست.", "Download one JSON file with projects, posts and shop products. It does not include payment keys.")) + "</p>" +
-      '<p><a class="adm-btn" href="/admin/content.json" download>' + escHtml(L("دریافت فایل پشتیبان", "Download backup file")) + "</a></p></div>";
-    panel += '<div class="adm-box"><h2>' + escHtml(L("بازگردانی از پشتیبان", "Restore from a backup")) + '</h2><p class="hint">' + escHtml(L("فایل را انتخاب کنید؛ پیش از ثبت، تعداد تغییرها نشان داده می‌شود.", "Choose the file; the number of changes is shown before you confirm.")) + "</p>" +
-      '<form method="post" action="/api/content" enctype="multipart/form-data" id="restoreForm" class="adm-form" data-l-projects="' + escHtml(L("پروژه‌ها: ", "Projects: ")) + '" data-l-posts="' + escHtml(L("نوشته‌ها: ", "posts: ")) + '" data-l-products="' + escHtml(L("محصولات: ", "products: ")) + '" data-l-bad="' + escHtml(L("این فایل شبیه پشتیبان محتوا نیست.", "That file does not look like a content backup.")) + '" data-l-json="' + escHtml(L("فایل JSON معتبر نیست.", "That file is not valid JSON.")) + '" data-l-read="' + escHtml(L("فایل خوانده نشد.", "Could not read the file.")) + '"><input type="hidden" name="action" value="content.restore"><input type="hidden" name="tab" value="backup"><input type="hidden" name="lang" value="' + escHtml(lang) + '">' +
+      '<p><a class="adm-btn" href="/admin/content.json" download>' + escHtml(L("دریافت فایل پشتیبان", "Download backup file")) + "</a></p>" +
+      (prevSnap && prevSnap.at ? '<p class="adm-note">' + escHtml(L("آخرین نسخهٔ پیش از بازگردانی: ", "Last pre-restore snapshot: ") + String(prevSnap.at).slice(0, 16).replace("T", " ")) + ' — <a href="/admin/content.json?previous=1" download>' + escHtml(L("دریافت آن", "download it")) + "</a></p>" : "") +
+      "</div>";
+    panel += '<div class="adm-box"><h2>' + escHtml(L("بازگردانی از پشتیبان", "Restore from a backup")) + '</h2><p class="hint">' + escHtml(L("ابتدا پیش‌نمایش: فایل بررسی می‌شود و تعداد موارد افزوده، تغییرکرده و حذف‌شده نشان داده می‌شود. بازگردانی فقط با تأیید در صفحهٔ بعد انجام می‌شود.", "Preview first: the file is validated and the added, changed and removed counts are shown. Nothing is applied until you confirm on the next page.")) + "</p>" +
+      '<form method="post" action="/api/content" enctype="multipart/form-data" id="restoreUpload" class="adm-form"><input type="hidden" name="action" value="content.preview"><input type="hidden" name="tab" value="backup"><input type="hidden" name="lang" value="' + escHtml(lang) + '">' +
       '<label for="af-backup">' + escHtml(L("فایل JSON", "JSON file")) + '</label><input id="af-backup" name="backup" type="file" accept="application/json,.json" required>' +
       '<label for="af-mode">' + escHtml(L("حالت", "Mode")) + '</label><select id="af-mode" name="mode"><option value="replace">' + escHtml(L("جایگزینی کامل", "Replace all")) + '</option><option value="merge">' + escHtml(L("ادغام بر اساس شناسه", "Merge by id")) + "</option></select>" +
-      '<p class="adm-note" id="restorePreview" aria-live="polite">' + escHtml(L("فایل را انتخاب کنید تا تعداد تغییرها دیده شود.", "Choose a file to see how many items will change.")) + "</p>" +
-      '<div class="checks"><label><input type="checkbox" name="confirm" value="yes" required> ' + escHtml(L("می‌دانم که محتوای فعلی بازنویسی می‌شود", "I understand this overwrites current content")) + "</label></div>" +
-      '<p><button type="submit" id="restoreBtn" disabled>' + escHtml(L("بازگردانی", "Restore")) + "</button></p></form></div>";
+      '<p><button type="submit">' + escHtml(L("بررسی و پیش‌نمایش", "Check and preview")) + "</button></p></form></div>";
+    panel += '<div class="adm-box"><h2>' + escHtml(L("وضعیت IndexNow", "IndexNow status")) + "</h2>" +
+      (inLast && inLast.at
+        ? '<p class="adm-note">' + escHtml(L("آخرین ارسال: ", "Last submission: ") + String(inLast.at).slice(0, 19).replace("T", " ")) + " · " + escHtml(L("تعداد URL: ", "URLs: ") + String((inLast.urls || []).length)) + " · " + escHtml(L("ناموفق: ", "failed: ") + String((inLast.results || []).filter((r) => !r.ok).length)) + "</p>" +
+          '<ul class="adm-list">' + (inLast.results || []).map((r) => '<li class="adm-item"><div class="grow"><b dir="ltr" style="font-size:.82rem">' + escHtml(String(r.endpoint || "")) + '</b><span class="sub">' + (r.disabled ? escHtml(L("غیرفعال", "disabled")) : escHtml(L("کد پاسخ: ", "HTTP: ") + String(r.status || 0)) + (r.error ? " · " + escHtml(String(r.error)) : "")) + "</span></div><span class=\"adm-badge " + (r.ok ? "live" : "draft") + '">' + escHtml(r.ok ? "OK" : "FAIL") + "</span></li>").join("") + "</ul>"
+        : '<p class="adm-note">' + escHtml(L("هنوز از این پنل چیزی برای IndexNow ارسال نشده است.", "Nothing has been submitted to IndexNow from this panel yet.")) + "</p>") +
+      "</div>";
   } else if (tab === "help") {
     panel += '<div class="adm-box adm-help"><h2>' + escHtml(L("راهنمای پنل", "Panel guide")) + "</h2><ul>" +
       "<li>" + escHtml(L("محصولات: نام، قیمت تومان و فیلدهای فرم خرید را اینجا بسازید. دو حالت تحویل: ساخت فاکتور یا هدایت به صفحهٔ پرداخت محصول.", "Products: set the name, Toman price and checkout fields. Two delivery modes: create an invoice here, or redirect to the product's payment page.")) + "</li>" +
@@ -5506,7 +5687,7 @@ async function handleAdminContent(request, env) {
     '<nav class="adm-links"><a href="/" target="_blank" rel="noopener">' + escHtml(L("مشاهدهٔ سایت", "View site")) + '</a><a href="/stats" target="_blank" rel="noopener">' + escHtml(L("آمار کامل", "Full stats")) + "</a>" +
     '<span class="lang"><a href="' + admUrl(tab, "fa") + '"' + (lang === "fa" ? ' aria-current="true"' : "") + ' lang="fa" hreflang="fa-IR">فارسی</a><a href="' + admUrl(tab, "en") + '"' + (lang === "en" ? ' aria-current="true"' : "") + ' lang="en" hreflang="en">English</a></span></nav></header>' +
     '<main class="adm-wrap"><div class="adm-head"><h1>' + escHtml(L("پنل مدیریت", "Admin panel")) + "</h1><p>" + escHtml(L("همهٔ کارهای سایت در یک جا: فروشگاه، پروژه‌ها، نوشته‌ها، پرداخت‌ها، یادگاری‌ها و پشتیبان.", "Everything in one place: shop, projects, posts, payments, guestbook and backups.")) + "</p></div>" +
-    (msg ? '<div class="adm-banner">' + escHtml(msg) + "</div>" : "") +
+    (msg ? '<div class="adm-banner' + (errMsg ? " warn" : "") + '">' + escHtml(msg) + "</div>" : "") +
     (indexnowMsg ? '<div class="adm-banner warn">' + escHtml(indexnowMsg) + "</div>" : "") +
     '<div class="adm-body">' + tabs + '<section class="adm-panel" aria-label="' + escHtml(L("محتوای بخش", "Section content")) + '">' + panel + "</section></div></main>" +
     "<script>(function(){" +
@@ -5530,9 +5711,6 @@ async function handleAdminContent(request, env) {
     "render();}" +
     "document.querySelectorAll('.fe').forEach(feInit);" +
     "document.querySelectorAll('.mode-form').forEach(function(f){var wrap=f.querySelector('.fields-wrap'),url=f.querySelector('input[name=pUrl]');function sync(){var m=f.querySelector('input[name=mode]:checked');var red=!!(m&&m.value==='redirect');if(wrap){wrap.classList.toggle('adm-off',red);wrap.querySelectorAll('input,select,textarea,button').forEach(function(el){if(el!==wrap.querySelector('input[name=fields]'))el.disabled=red;});}if(url){url.required=red;}}f.querySelectorAll('input[name=mode]').forEach(function(r){r.addEventListener('change',sync);});sync();});" +
-    "var rf=document.getElementById('restoreForm');if(rf){var fi=document.getElementById('af-backup'),pv=document.getElementById('restorePreview'),btn=document.getElementById('restoreBtn'),parsed=null,bad='';var LBL={p:rf.getAttribute('data-l-projects'),s:rf.getAttribute('data-l-posts'),x:rf.getAttribute('data-l-products'),bad:rf.getAttribute('data-l-bad'),json:rf.getAttribute('data-l-json'),read:rf.getAttribute('data-l-read')};" +
-    "function rep(){if(bad){pv.textContent=bad;btn.disabled=true;return;}if(!parsed){btn.disabled=true;return;}var c=parsed.content&&typeof parsed.content==='object'?parsed.content:parsed;var ip=Array.isArray(c.projects)?c.projects.length:0,is=Array.isArray(c.posts)?c.posts.length:0,sp=parsed.shop&&Array.isArray(parsed.shop.products)?parsed.shop.products.length:0;pv.textContent=LBL.p+ip+', '+LBL.s+is+', '+LBL.x+sp;btn.disabled=false;}" +
-    "fi.addEventListener('change',function(){var f=fi.files&&fi.files[0];parsed=null;bad='';if(!f){rep();return;}var r=new FileReader();r.onload=function(){try{var d=JSON.parse(String(r.result||''));var c=d&&d.content&&typeof d.content==='object'?d.content:d;if(!c||(!Array.isArray(c.projects)&&!Array.isArray(c.posts))){bad="+JSON.stringify(L("این فایل شبیه پشتیبان محتوا نیست.", "That file does not look like a content backup."))+";}else{parsed=d;} }catch(e){bad="+JSON.stringify(L("فایل JSON معتبر نیست.", "That file is not valid JSON."))+";}rep();};r.onerror=function(){bad="+JSON.stringify(L("فایل خوانده نشد.", "Could not read the file."))+";rep();};r.readAsText(f);});rep();}" +
     "})();</script></body></html>";
   return new Response(html, { headers: { "content-type": "text/html; charset=UTF-8", "cache-control": "no-store", "x-robots-tag": "noindex, nofollow" } });
 }
@@ -5563,12 +5741,15 @@ async function handleContentPost(request, env, ctx) {
   };
   const tab = allowedTab.indexOf(get("tab")) !== -1 ? get("tab") : tabOfAction(action);
   const dest = (extra) => "/admin?tab=" + tab + (lang === "en" ? "&lang=en" : "") + extra;
-  const fail = (text) => redirectTo(request, dest("&saved=" + encodeURIComponent(text)));
+  // A failed action must not look like a successful save: the banner is styled
+  // and announced as a warning when `err=1` is present.
+  const fail = (text) => redirectTo(request, dest("&saved=" + encodeURIComponent(text) + "&err=1"));
   let msg = "";
   // Collected for IndexNow below: which listing changed and, for a post, its slug.
   let touchedSlug = "";
   let touchedDraft = false;
   let shopUrls = false;
+  let restorePostSlugs = [];
   try {
     if (action === "project.add") {
       const titleEn = get("pTitleEn") || get("pTitleFa");
@@ -5722,74 +5903,93 @@ async function handleContentPost(request, env, ctx) {
       if (newSecret) cfg.webhookSecret = newSecret;
       await saveNoaPayConfig(env, cfg);
       msg = "NoaPay config saved.";
-    } else if (action === "content.restore" || action === "content.import") {
-      // Restore/merge the whole content:v1 entry and the shop catalogue from an
-      // uploaded JSON backup. Payment keys are never part of a backup.
+    } else if (action === "content.preview") {
+      // Step one: validate the file and show exactly what would change. The
+      // uploaded content waits in KV for 15 minutes; nothing public is touched.
       const file = form.get("backup");
       if (!file || typeof file.text !== "function") return fail("Choose a JSON backup file first.");
-      if (get("confirm") !== "yes") return fail("Tick the confirmation box before restoring.");
+      if (Number(file.size || 0) > 2e6) return fail("That backup is larger than 2 MB; it is probably not a content file.");
       let parsed;
       try {
         parsed = JSON.parse(await file.text());
       } catch (e) {
         return fail("The file is not valid JSON.");
       }
-      // /admin/content.json downloads { exportedAt, source, content, shop }.
       const entry = parsed && parsed.content && typeof parsed.content === "object" ? parsed.content : parsed;
       if (!entry || typeof entry !== "object" || (!Array.isArray(entry.projects) && !Array.isArray(entry.posts))) {
         return fail("That JSON has no projects or posts arrays — it does not look like a content backup.");
       }
       const incoming = normContent(entry);
+      const incomingShop = parsed && parsed.shop && typeof parsed.shop === "object" ? normShop(parsed.shop) : null;
       const mode = get("mode") === "merge" ? "merge" : "replace";
-      let projectsChanged = 0, postsChanged = 0, projectsRemoved = 0, postsRemoved = 0;
+      const zero = { added: 0, removed: 0, changed: 0, addedKeys: [], changedKeys: [], removedKeys: [] };
+      const diff = {
+        projects: restoreListDiff(current.projects, incoming.projects, "id", mode),
+        posts: restoreListDiff(current.posts, incoming.posts, "slug", mode),
+        // A content-only backup does not touch the shop, so do not announce
+        // product removals that the confirmation step would not perform.
+        products: incomingShop ? restoreListDiff(shop.products, incomingShop.products, "id", mode) : zero
+      };
+      const plan = {
+        token: (crypto.randomUUID ? crypto.randomUUID().replace(/-/g, "") : Date.now().toString(36) + Math.random().toString(36).slice(2)),
+        at: new Date().toISOString(),
+        mode,
+        lang,
+        content: incoming,
+        shop: incomingShop,
+        diff,
+        postKeys: diff.posts.addedKeys.concat(diff.posts.changedKeys, diff.posts.removedKeys)
+      };
+      await env.STATS_KV.put(RESTORE_PENDING_KEY, JSON.stringify(plan), { expirationTtl: 900 });
+      return redirectTo(request, "/admin/restore?token=" + encodeURIComponent(plan.token));
+    } else if (action === "content.restore") {
+      // Step two: an explicit confirmation of the exact preview that was shown.
+      const token = get("token");
+      if (!token || get("confirm") !== "yes") return fail("Open the preview and tick the confirmation box before restoring.");
+      let plan = null;
+      try { plan = await env.STATS_KV.get(RESTORE_PENDING_KEY, "json"); } catch (e) { plan = null; }
+      if (!plan || plan.token !== token) return fail("That restore preview has expired. Upload the file again.");
+      // Keep the state that is about to be replaced, in the same KV entry shape
+      // the download button already produces, so it can be restored itself.
+      await env.STATS_KV.put(PRE_RESTORE_KEY, JSON.stringify({ at: new Date().toISOString(), content: current, shop }));
+      const incoming = normContent(plan.content);
+      const mode = plan.mode === "merge" ? "merge" : "replace";
       if (mode === "replace") {
-        projectsRemoved = current.projects.filter((p) => !incoming.projects.some((x) => x.id === p.id)).length;
-        postsRemoved = current.posts.filter((p) => !incoming.posts.some((x) => x.slug === p.slug)).length;
-        projectsChanged = incoming.projects.length;
-        postsChanged = incoming.posts.length;
         current.projects = incoming.projects;
         current.posts = incoming.posts;
       } else {
         const byId = new Map(current.projects.map((p) => [p.id, p]));
         for (const p of incoming.projects) {
-          if (byId.has(p.id)) {
-            const before = JSON.stringify(byId.get(p.id));
-            Object.assign(byId.get(p.id), p);
-            if (JSON.stringify(byId.get(p.id)) !== before) projectsChanged++;
-          } else {
-            current.projects.push(p);
-            projectsChanged++;
-          }
+          if (byId.has(p.id)) Object.assign(byId.get(p.id), p);
+          else { current.projects.push(p); byId.set(p.id, p); }
         }
         const bySlug = new Map(current.posts.map((p) => [p.slug, p]));
         for (const p of incoming.posts) {
-          if (bySlug.has(p.slug)) {
-            const before = JSON.stringify(bySlug.get(p.slug));
-            Object.assign(bySlug.get(p.slug), p);
-            if (JSON.stringify(bySlug.get(p.slug)) !== before) postsChanged++;
-          } else {
-            current.posts.push(p);
-            postsChanged++;
-          }
+          if (bySlug.has(p.slug)) Object.assign(bySlug.get(p.slug), p);
+          else { current.posts.push(p); bySlug.set(p.slug, p); }
         }
       }
-      let shopMsg = "";
-      if (parsed && parsed.shop && typeof parsed.shop === "object") {
-        const incomingShop = normShop(parsed.shop);
+      if (plan.shop && typeof plan.shop === "object") {
+        const incomingShop = normShop(plan.shop);
         if (mode === "replace") {
           shop = incomingShop;
         } else {
           const byProduct = new Map(shop.products.map((p) => [p.id, p]));
           for (const p of incomingShop.products) {
             if (byProduct.has(p.id)) Object.assign(byProduct.get(p.id), p);
-            else shop.products.push(p);
+            else { shop.products.push(p); byProduct.set(p.id, p); }
           }
           if (incomingShop.custom && typeof incomingShop.custom === "object") shop.custom = incomingShop.custom;
         }
         shopChanged = true;
-        shopMsg = ", " + incomingShop.products.length + " shop product(s)";
+        shopUrls = true;
       }
-      msg = "Restored (" + mode + "): " + projectsChanged + " project(s)" + (mode === "replace" ? " (" + projectsRemoved + " removed)" : "") + ", " + postsChanged + " post(s)" + (mode === "replace" ? " (" + postsRemoved + " removed)" : "") + shopMsg + " changed.";
+      const d = plan.diff || {};
+      const sum = (x) => (x ? x.added + "/" + x.changed + "/" + x.removed : "0/0/0");
+      msg = "Restored (" + mode + ") — projects added/changed/removed: " + sum(d.projects) + ", posts: " + sum(d.posts) + ", products: " + sum(d.products) + ". The previous state was saved.";
+      restorePostSlugs = Array.isArray(plan.postKeys) ? plan.postKeys : [];
+      await env.STATS_KV.delete(RESTORE_PENDING_KEY).catch(() => {
+      });
       touchedSlug = "";
     } else {
       return fail("Unknown action.");
@@ -5797,8 +5997,9 @@ async function handleContentPost(request, env, ctx) {
     if (shopChanged) await saveShop(env, shop);
     await saveContent(env, current);
     let urls = [];
-    if (action === "content.restore" || action === "content.import") {
+    if (action === "content.restore") {
       urls = indexNowPaths("project.add", "", false).concat(indexNowPaths("post.add", "", false));
+      for (const slug of restorePostSlugs) for (const l of LANGS) urls.push(postUrl("", slug, l));
     } else {
       urls = indexNowPaths(action, touchedSlug, touchedDraft);
     }
@@ -5807,7 +6008,10 @@ async function handleContentPost(request, env, ctx) {
     const seen = new Set();
     urls = urls.filter((u) => (seen.has(u) ? false : (seen.add(u), true)));
     let inResult = [];
-    if (urls.length) inResult = await submitIndexNow(env, urls);
+    if (urls.length) {
+      inResult = await submitIndexNow(env, urls);
+      await recordIndexNow(env, urls, inResult);
+    }
     const inParam = inResult.length ? "&indexnow=" + encodeURIComponent(JSON.stringify(inResult)) : "";
     return redirectTo(request, dest("&saved=" + encodeURIComponent(msg) + inParam));
   } catch (e) {

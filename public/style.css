@@ -1377,6 +1377,8 @@ body .donate{ gap:1rem; min-height:0; padding:1.4rem 1.35rem 1.3rem; }
 .donate .dgoal-header{ order:2; flex-direction:column; align-items:center; text-align:center; gap:.55rem; }
 .donate .tank{ order:3; }
 .donate .dremain{ order:4; margin-top:-.45rem; font-size:.84rem; color:var(--muted); text-align:center; }
+.donate .dnote{ order:5; margin:.15rem 0 0; font-size:.78rem; color:var(--muted); text-align:center; }
+.donate .dnote.warn{ color:#8a5a12; }
 .donate .dsupporters{ order:5; margin-top:0; gap:.8rem; }
 /* Daramet strip: totals and page link, fed by its public embed endpoint */
 .dm{

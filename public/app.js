@@ -610,6 +610,24 @@
       if (dmCount) dmCount.textContent = fmtT(dm.count || 0);
     }
 
+    var note = document.getElementById('dnote');
+    if (note) {
+      if (donate && donate.unavailable) {
+        note.hidden = false;
+        note.className = 'dnote warn';
+        note.textContent = lang === 'fa' ? 'آمار حمایت از دارمت دریافت نشد؛ عددی نمایش داده نمی‌شود.' : 'Daramet figures could not be loaded; no number is shown.';
+      } else if (donate && donate.stale) {
+        note.hidden = false;
+        note.className = 'dnote';
+        var at = donate.updatedAt ? new Date(donate.updatedAt) : null;
+        var when = at && !isNaN(at.getTime()) ? at.toLocaleString(lang === 'fa' ? 'fa-IR' : 'en-GB', { dateStyle: 'short', timeStyle: 'short' }) : '';
+        note.textContent = (lang === 'fa' ? 'دارمت الان پاسخ نداد؛ آخرین مقدار معتبر' : 'Daramet did not answer; last valid reading') + (when ? ' — ' + when : '');
+      } else {
+        note.hidden = true;
+        note.textContent = '';
+      }
+    }
+
     var waiting = document.getElementById('dwaiting');
     var hasSupporters = (top.length > 0) || (donate && donate.last && donate.last.name) || Boolean(dm && dm.total > 0);
     donateExtras(goal, cur);
@@ -1164,7 +1182,9 @@
     { id: 'card', ic: '🪪', fa: ['کارت‌دار', 'کارت بازدیدکننده‌ات رو ساختی'], en: ['Card Holder', 'You made your visitor card'] },
     { id: 'supporter', ic: '💛', fa: ['حامی', 'روی حمایت کلیک کردی'], en: ['Supporter', 'You clicked support'] },
     { id: 'shop1-open', ic: '🛍️', fa: ['فروشگاه‌گرد', 'فروشگاه را باز کردی'], en: ['Shopper', 'You opened the shop'] },
-    { id: 'shop1-buy', ic: '🎁', fa: ['خریدار', 'از فروشگاه خرید کردی'], en: ['Buyer', 'You bought from the shop'] },
+    { id: 'shop1-invoice', ic: '🧾', fa: ['فاکتورساز', 'برای خرید از فروشگاه فاکتور ساختی'], en: ['Invoice starter', 'You created a shop invoice'] },
+    { id: 'shop1-buy', ic: '🎁', fa: ['خریدار', 'پرداختت تأیید شد'], en: ['Buyer', 'Your payment was confirmed'] },
+    { id: 'daramet-shop', ic: '🏪', fa: ['دارمتی', 'فروشگاه دارمت را باز کردی'], en: ['Daramet visitor', 'You opened the Daramet shop'] },
     { id: 'shop-custom', ic: '🧾', fa: ['فاکتورساز', 'فرم پرداخت دلخواه را باز کردی'], en: ['Invoicer', 'You opened the custom payment form'] },
     { id: 'snake', ic: '🐍', fa: ['مارباز', 'توی اسنیک 5 امتیاز گرفتی'], en: ['Snake Charmer', 'You scored 5 in Snake'] },
     { id: 'tipper', ic: '💡', fa: ['نکته‌چین', 'یه دستور از نکتهٔ روز کپی کردی'], en: ['Tipster', 'You copied a tip command'] },

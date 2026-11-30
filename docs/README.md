@@ -9,6 +9,8 @@ Everything in this folder documents the AsliCode site as it exists in this repos
 | [../AGENTS.md](../AGENTS.md) | Repo map and conventions for AI coding tools |
 | [keywords.md](keywords.md) | Every keyword group, every term, where it is used, and what was not done |
 | [keywords.fa.md](keywords.fa.md) | همان سند کلیدواژه‌ها به فارسی |
+| [seo-geo-keywords.md](seo-geo-keywords.md) | SEO/GEO implementation, schemas, page surfaces and the 22 covered categories |
+| [seo-geo-keywords.fa.md](seo-geo-keywords.fa.md) | پیاده‌سازی سئو/GEO، اسکیماها، سطح صفحه‌ها و ۲۲ دستهٔ پوشش‌داده‌شده |
 | [screenshots.md](screenshots.md) | Curated screenshot gallery and capture method |
 | [screenshots.fa.md](screenshots.fa.md) | گالری اسکرین‌شات‌ها به فارسی |
 | [../CONTRIBUTING.md](../CONTRIBUTING.md) | How to send a change |

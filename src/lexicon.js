@@ -359,6 +359,16 @@ export const KEYWORD_GROUPS = [
       "آسلی کد = AsliCode"]
   },
   {
+    fa: "مفاهیم معنایی و موجودیت‌ها",
+    en: "Semantic concepts and entities",
+    terms: ["Entity", "Entity SEO", "Entity Recognition", "Knowledge Graph", "Knowledge Panel", "Brand Entity",
+      "Personal Entity", "Named Entity", "Semantic Search", "Semantic Web", "Structured Data", "Schema Markup",
+      "JSON-LD", "SameAs", "Knowledge Base", "Brand Identity", "Digital Identity", "Online Identity",
+      "موجودیت", "موجودیت برند", "موجودیت شخصی", "شناسایی موجودیت", "گراف دانش", "پنل دانش",
+      "جست‌وجوی معنایی", "وب معنایی", "داده ساختاریافته", "اسکیما", "جی‌سان‌ال‌دی", "هویت دیجیتال",
+      "هویت آنلاین", "برند شخصی دیجیتال", "پایگاه دانش", "نام تجاری", "اعتبار برند"]
+  },
+  {
     fa: "کلمات عمومی جست‌وجو",
     en: "General search words",
     terms: ["Official", "Official Website", "Official Profile", "Personal Website", "Personal Brand",

@@ -10,6 +10,8 @@
 | [../README.md](../README.md) | همان راهنما به انگلیسی |
 | [../AGENTS.md](../AGENTS.md) | نقشهٔ ریپو و قاعده‌ها برای ابزارهای هوش مصنوعی |
 | [keywords.fa.md](keywords.fa.md) | همهٔ گروه‌های کلیدواژه، همهٔ کلمه‌ها، جای استفاده و کارهایی که انجام نشد |
+| [seo-geo-keywords.fa.md](seo-geo-keywords.fa.md) | پیاده‌سازی سئو/GEO، اسکیماها، سطح صفحه‌ها و ۲۲ دستهٔ پوشش‌داده‌شده |
+| [seo-geo-keywords.md](seo-geo-keywords.md) | همان سند به انگلیسی |
 | [keywords.md](keywords.md) | همان سند کلیدواژه‌ها به انگلیسی |
 | [screenshots.fa.md](screenshots.fa.md) | گالری مرتب اسکرین‌شات‌ها و روش گرفتنشان |
 | [screenshots.md](screenshots.md) | همان گالری به انگلیسی |
