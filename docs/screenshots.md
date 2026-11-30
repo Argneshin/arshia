@@ -2,7 +2,16 @@
 
 All images live in [`../screenshots/`](../screenshots) and are committed to this repository. The current UI set was captured on November 30, 2026 from the local Cloudflare Worker (`wrangler dev`) with Playwright, at 320, 390 and 1280 CSS pixels, in Persian and English.
 
-## How the current set was captured
+## Post-deploy verification set (November 30, 2026)
+
+Captured from the live site `https://arshia.rrast.ir` in the cloud browser **after** the deploy of commit `4f46b8f`, at 320, 390, 640, 768, 1024, 1280 and 1440 CSS pixels in Persian and English. The page was scrolled through before each `fullPage` shot so reveal animations had run; no mock HTML was used.
+
+- [`../screenshots/live-2026-11-30/`](../screenshots/live-2026-11-30) — 42 images: home, empty shop and pricing.
+- [`../screenshots/local-2026-11-30/`](../screenshots/local-2026-11-30) — 24 images: the admin tabs (overview, products, posts, payments, backup) at 390 and 1280 in both languages, plus `/shop` with one local test product.
+
+The admin set comes from a local `wrangler dev` with a local test password and `INDEXNOW_DISABLED=1`; the `disabled / FAIL` badge in the IndexNow box is that test configuration, not the production answer. The production shop had no published product when the live set was captured, so its empty state is real.
+
+## How the earlier set was captured
 
 - Browser: Playwright Chromium against the local Worker, not a mock or a design file.
 - Widths: 320, 390 and 1280 pixels; the viewport height was 900 pixels.
