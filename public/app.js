@@ -69,7 +69,7 @@
   var I18N = {
     fa: {
       telegram: 'تلگرام', youtube: 'یوتوب', instagram: 'اینستاگرام', github: 'گیتهاب',
-      navProjects: 'پروژه‌ها', navBlog: 'نوشته‌ها', navShop1: 'فروشگاه ۱', navShop2: 'فروشگاه ۲', skipToContent: 'رفتن به محتوا',
+      navProjects: 'پروژه‌ها', navBlog: 'نوشته‌ها', navShop1: 'فروشگاه', navShop2: 'فروشگاه دارمت', navPricing: 'قیمت‌ها و پرداخت', pricingTeaserNote: 'بدون اشتراک، بدون هزینهٔ پنهان', darametShopAria: 'فروشگاه دارمت (در دارمت باز می‌شود)', skipToContent: 'رفتن به محتوا',
       latest: 'آخرین ویدیو', latestMany: 'آخرین ویدیوها',
       fromChannel: 'از کانال', featured: 'پروژه‌ی منتخب', updated: 'آپدیت', starsU: 'ستاره', forksU: 'فورک',
       qr: 'کد QR', terminal: 'ترمینال', copyLink: 'کپی لینک', save: 'ذخیره', close: 'بستن', copied: 'کپی شد',
@@ -90,7 +90,7 @@
     },
     en: {
       telegram: 'Telegram', youtube: 'YouTube', instagram: 'Instagram', github: 'GitHub',
-      navProjects: 'Projects', navBlog: 'Blog', navShop1: 'Shop 1', navShop2: 'Shop 2', skipToContent: 'Skip to content',
+      navProjects: 'Projects', navBlog: 'Blog', navShop1: 'Shop', navShop2: 'Daramet shop', navPricing: 'Pricing & payment', pricingTeaserNote: 'No subscription, no hidden fees', darametShopAria: 'Daramet shop (opens on Daramet)', skipToContent: 'Skip to content',
       latest: 'Latest video', latestMany: 'Latest videos',
       fromChannel: 'From the channel', featured: 'Featured project', updated: 'Updated', starsU: 'stars', forksU: 'forks',
       qr: 'QR code', terminal: 'Terminal', copyLink: 'Copy link', save: 'Save', close: 'Close', copied: 'Copied',
@@ -1155,11 +1155,9 @@
     { id: 'explorer', ic: '🧭', fa: ['کاوشگر', 'سه تا لینک مختلف رو باز کردی'], en: ['Explorer', 'You opened three different links'] },
     { id: 'card', ic: '🪪', fa: ['کارت‌دار', 'کارت بازدیدکننده‌ات رو ساختی'], en: ['Card Holder', 'You made your visitor card'] },
     { id: 'supporter', ic: '💛', fa: ['حامی', 'روی حمایت کلیک کردی'], en: ['Supporter', 'You clicked support'] },
-    { id: 'shop1-open', ic: '🛍️', fa: ['فروشگاه‌گرد ۱', 'فروشگاه ۱ را باز کردی'], en: ['Shopper I', 'You opened shop 1'] },
-    { id: 'shop2-open', ic: '🛒', fa: ['فروشگاه‌گرد ۲', 'فروشگاه ۲ را باز کردی'], en: ['Shopper II', 'You opened shop 2'] },
-    { id: 'shop1-buy', ic: '🎁', fa: ['خریدار ۱', 'از فروشگاه ۱ خرید کردی'], en: ['Buyer I', 'You bought from shop 1'] },
-    { id: 'shop2-buy', ic: '💳', fa: ['خریدار ۲', 'از فروشگاه ۲ خرید کردی'], en: ['Buyer II', 'You bought from shop 2'] },
-    { id: 'shop2-invoice', ic: '🧾', fa: ['فاکتورساز', 'در فروشگاه ۲ فاکتور ساختی'], en: ['Invoicer', 'You created an invoice in shop 2'] },
+    { id: 'shop1-open', ic: '🛍️', fa: ['فروشگاه‌گرد', 'فروشگاه را باز کردی'], en: ['Shopper', 'You opened the shop'] },
+    { id: 'shop1-buy', ic: '🎁', fa: ['خریدار', 'از فروشگاه خرید کردی'], en: ['Buyer', 'You bought from the shop'] },
+    { id: 'shop-custom', ic: '🧾', fa: ['فاکتورساز', 'فرم پرداخت دلخواه را باز کردی'], en: ['Invoicer', 'You opened the custom payment form'] },
     { id: 'snake', ic: '🐍', fa: ['مارباز', 'توی اسنیک 5 امتیاز گرفتی'], en: ['Snake Charmer', 'You scored 5 in Snake'] },
     { id: 'tipper', ic: '💡', fa: ['نکته‌چین', 'یه دستور از نکتهٔ روز کپی کردی'], en: ['Tipster', 'You copied a tip command'] },
     { id: 'night', ic: '🦉', fa: ['جغد شب', 'نصفه‌شب سر زدی'], en: ['Night Owl', 'You visited in the middle of the night'] }

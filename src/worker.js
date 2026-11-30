@@ -5,7 +5,8 @@ import HTML from "./home.html";
 import OVERLAY_HTML from "./overlay.html";
 import NOT_FOUND_HTML from "./404.html";
 import SKILL_SITE_GUIDE from "../public/skills/aslicode-site-guide.md";
-import SKILL_SHOP2 from "../public/skills/aslicode-shop2-invoice.md";
+import SKILL_SHOP from "../public/skills/aslicode-shop.md";
+import { ENTITIES, KEYWORD_GROUPS, ALL_KEYWORDS } from "./lexicon.js";
 
 // ── settings ──
 var SOCIAL = SITE.social || {};
@@ -172,7 +173,7 @@ var worker_default = {
     if (path === "/api/nowpayments-ipn" && request.method === "POST") return handleNowPaymentsIpn(request, env, ctx);
     if (path === "/api/donate-stats") {
       if (request.method === "GET") return withRate(await handleGetDonateStats(request, env, ctx), request, 90, 6e4);
-      if (request.method === "POST") return handlePostDonateStats(request, env);
+      return new Response("Method not allowed", { status: 405, headers: { allow: "GET" } });
     }
     if (path === "/api/guestbook") {
       if (request.method === "GET") return withRate(await handleGetGuestbook(env, url), request, 90, 6e4);
@@ -183,7 +184,7 @@ var worker_default = {
     if (path === "/api/telegram-webhook" && request.method === "POST") return handleTelegramWebhook(request, env, ctx);
     if (path === "/api/telegram-setup") return handleTelegramSetup(request, env);
     if (path === "/overlay") return handleOverlay(request, url);
-    if (path === "/admin/guestbook") return handleAdminGuestbookPage(request, env);
+    if (path === "/admin/guestbook") return new Response(null, { status: 301, headers: { location: "/admin#guestbook", "cache-control": "no-store" } });
     if (path === "/api/boot") return handleBoot(request, env, ctx);
     if (path === "/api/me") return handleMe(request, env);
     if (path === "/api/geo") return handleGeo(env);
@@ -211,8 +212,16 @@ var worker_default = {
     if (path === "/projects") return handleProjectsPage(request, url, env);
     if (path === "/blog") return handleBlogPage(request, url, env);
     if (path === "/shop") return handleShopPage(request, url, env);
-    if (path === "/shop2") return handleShop2Page(request, url, env);
-    if (path === "/api/noapay/create") return handleNoaPayCreate(request, env);
+    if (path === "/shop.md") return handleShopMarkdown(url, env);
+    if (path === "/entities") {
+      if (wantsMarkdown(request)) return handleEntitiesMarkdown(url);
+      return handleEntitiesPage(url);
+    }
+    if (path === "/entities.md") return handleEntitiesMarkdown(url);
+    if (path === "/keywords.txt") return handleKeywordsTxt(url);
+    if (path === "/shop2") return new Response(null, { status: 301, headers: { location: "/shop", "cache-control": "public, max-age=3600" } });
+    if (path === "/api/shop/order" && request.method === "POST") return withRate(await handleShopOrder(request, env), request, 20, 6e4);
+    if (path === "/api/shop/custom" && request.method === "POST") return withRate(await handleShopCustom(request, env), request, 20, 6e4);
     if (path === "/noapay/webhook") return handleNoaPayWebhook(request, env);
     if (path === "/projects.md") return contentMarkdown("projects", seoBase(url), pageLang(url), await getContent(env));
     if (path === "/blog.md") return contentMarkdown("blog", seoBase(url), pageLang(url), await getContent(env));
@@ -243,8 +252,9 @@ var worker_default = {
       if (/^[a-z0-9\u0600-\u06FF-]{1,60}$/i.test(rest)) return handleBlogPost(request, url, env, rest);
       return notFoundResponse(path, request);
     }
+    if (path === "/admin" || path === "/admin/") return handleAdminContent(request, env);
     if (path === "/admin/content.json") return handleContentExport(request, env);
-    if (path === "/admin/content") return handleAdminContent(request, env);
+    if (path === "/admin/content") return new Response(null, { status: 301, headers: { location: "/admin", "cache-control": "no-store" } });
     if (path === "/api/content" && request.method === "POST") return handleContentPost(request, env, ctx);
     if (path === "/mcp" || path === "/mcp/") return handleMcp(request, url);
     if (path === "/mcp/server-card" || path === "/.well-known/mcp/server-card.json") return handleMcpServerCard(url);
@@ -2030,8 +2040,8 @@ async function announceDonation(env, ctx, d) {
 // ---------- cron ----------
 async function runCron(env, ctx) {
   if (!env.STATS_KV) return;
-  // Nothing to do until the Telegram bot or Reymit is set up: save the free KV quota
-  if (!getEnv(env, "TELEGRAM_BOT_TOKEN") && !getEnv(env, "REYMIT_GOAL_URL") && !getEnv(env, "REYMIT_TOP_URL") && !getEnv(env, "REYMIT_LAST_URL")) return;
+  // Nothing to do until the Telegram bot or Daramet support is set up: save the free KV quota
+  if (!getEnv(env, "TELEGRAM_BOT_TOKEN") && !DM_ON) return;
   let res = null;
   try {
     res = await getDonate(env, ctx, false, 1);
@@ -3186,223 +3196,52 @@ function reymitAmt(t, env) {
   if (rate > 0 && !isToman && (isUsd || num < usdMax)) return Math.round(num * rate);
   return Math.round(num);
 }
+// Support progress comes from Daramet only, automatically: the raised total,
+// the donation count and the campaign goal. No manual entry, no admin panel,
+// no extra sources added on top. If Daramet is briefly unreachable the last
+// value read from it is shown, so the bar never jumps to zero for a visitor.
 async function getDonate(env, ctx, debug, ttl) {
   const now = Date.now();
-  if (!DONATE_ON) return { data: { title: "", goal: 0, current: 0, percent: 0, top: [], last: null, lastAt: 0, link: "" }, raw: { goal: "", top: "", last: "" }, errors: {}, parts: {} };
-  if (!debug && donateMem && now - donateMem.ts < (ttl || 3e4)) {
-    return Object.assign({ data: donateMem.data, raw: { goal: "", top: "", last: "" }, errors: {} }, donateMem.meta || {});
+  if (!DONATE_ON) {
+    return { data: { title: "", goal: 0, current: 0, percent: 0, top: [], last: null, lastAt: 0, count: 0, dm: null, link: "" }, raw: {}, errors: {}, parts: {}, fetchOk: false };
   }
-  let manual = { goal: 0, current: 0, top: [] };
-  let lastGood = null;
-  let cryptoDon = null;
-  let extraDon = null;
-  const cfg = await loadCfg(env);
-  await loadRate(env);
+  if (!debug && donateMem && donateMem.data && now - donateMem.ts < (ttl || 3e4)) {
+    return { data: donateMem.data, raw: {}, errors: {}, parts: donateMem.parts || {}, fetchOk: donateMem.fetchOk, reymitOn: false };
+  }
   const dm = DM_ON ? await darametStats() : null;
+  let cached = null;
   if (env && env.STATS_KV) {
     try {
-      cryptoDon = await env.STATS_KV.get(CRYPTO_KEY, "json");
-    } catch (e) {
-    }
-    try {
-      extraDon = await env.STATS_KV.get(EXTRA_KEY, "json");
-    } catch (e) {
-    }
-    try {
-      manual = await env.STATS_KV.get("donate:v1", "json") || manual;
-    } catch (e) {
-    }
-    try {
-      lastGood = await env.STATS_KV.get("donate:last:v1", "json");
+      cached = await env.STATS_KV.get("daramet:last:v1", "json");
     } catch (e) {
     }
   }
-  const goalLink = cfg.goalKey || env && getEnv(env, "REYMIT_GOAL_URL") || "";
-  const topLink = cfg.topKey || env && getEnv(env, "REYMIT_TOP_URL") || "";
-  const lastLink = cfg.lastKey || env && getEnv(env, "REYMIT_LAST_URL") || "";
-  const reymitOn = !!(goalLink || topLink || lastLink);
-  if (!reymitOn) lastGood = null;
-  const [goalRes, topRes, lastRes] = await Promise.all([
-    fetchReymitOverlay(goalLink, env),
-    fetchReymitOverlay(topLink, env),
-    fetchReymitOverlay(lastLink, env)
-  ]);
-  let goalInfo = null;
-  let topList = [];
-  let lastSupporter = null;
-  if (goalRes && goalRes.json && goalRes.json.goal) {
-    const g = goalRes.json.goal;
-    const cur = parseInt(String(g.donated || 0).replace(/,/g, ""), 10) || 0;
-    const goal = parseInt(String(g.goalamount || 0).replace(/,/g, ""), 10) || 0;
-    let pct = parseFloat(g.percent || 0) || 0;
-    if (pct === 0 && goal > 0 && cur > 0) {
-      pct = parseFloat((cur / goal * 100).toFixed(1));
-    }
-    goalInfo = {
-      title: g.name ? String(g.name).trim() : DONATE_TITLE,
-      current: cur,
-      goal,
-      percent: pct
-    };
-  } else if (goalRes) {
-    const txt = goalRes.json ? flattenJson(goalRes.json) : goalRes.html;
-    if (txt) {
-      const parsed = parseGoal(faDigits(decodeEntities(txt)));
-      if (parsed) {
-        const cur = parsed.current || 0;
-        const goal = parsed.goal || 0;
-        const pct = goal > 0 && cur > 0 ? parseFloat((cur / goal * 100).toFixed(1)) : 0;
-        goalInfo = { title: parsed.title || DONATE_TITLE, current: cur, goal, percent: pct };
-      }
-    }
-  }
-  const txs = [];
-  const txAmt = {};
-  if (topRes && topRes.json && Array.isArray(topRes.json.transactions)) {
-    for (const t of topRes.json.transactions) {
-      if (!t || !t.name) continue;
-      const k = String(t.name).trim().slice(0, 40) + "|" + String(t.real_amount || t.amount || 0) + "|" + String(t.currency || "");
-      txs.push(k);
-      txAmt[k] = reymitAmt(t, env);
-    }
-  }
-  if (topRes && topRes.json) {
-    const j = topRes.json;
-    if (j.tops && typeof j.tops === "object" && !Array.isArray(j.tops)) {
-      topList = Object.values(j.tops).filter((t) => t && t.name && String(t.name).trim()).map((t) => ({
-        name: String(t.name).trim().slice(0, 40),
-        amount: reymitAmt(t, env)
-      })).filter((t) => t.name && t.amount > 0).sort((a, b) => b.amount - a.amount);
-    }
-    if (!topList.length && Array.isArray(j.transactions)) {
-      topList = j.transactions.map((t) => ({
-        name: String(t.name || "").trim().slice(0, 40),
-        amount: reymitAmt(t, env)
-      })).filter((t) => t.name && t.amount > 0).sort((a, b) => b.amount - a.amount);
-    }
-    if (!topList.length) {
-      const txt = flattenJson(j);
-      if (txt) topList = parsePairs(faDigits(decodeEntities(txt))).sort((a, b) => b.amount - a.amount).slice(0, 3);
-    }
-  } else if (topRes && topRes.html) {
-    topList = parsePairs(faDigits(decodeEntities(topRes.html))).sort((a, b) => b.amount - a.amount).slice(0, 3);
-  }
-  if (lastRes && lastRes.json) {
-    const llast = lastRes.json.tops && lastRes.json.tops.LLast;
-    if (llast && llast.name) {
-      lastSupporter = {
-        name: String(llast.name).trim().slice(0, 40),
-        amount: reymitAmt(llast, env)
-      };
-    } else if (Array.isArray(lastRes.json.transactions) && lastRes.json.transactions[0]) {
-      const t = lastRes.json.transactions[0];
-      lastSupporter = {
-        name: String(t.name).trim().slice(0, 40),
-        amount: reymitAmt(t, env)
-      };
-    }
-  } else if (lastRes) {
-    const txt = lastRes.json ? flattenJson(lastRes.json) : lastRes.html;
-    if (txt) lastSupporter = parsePairs(faDigits(decodeEntities(txt)))[0] || null;
-  }
-  let hall = null;
-  let cryptoBase = 0;
-  if (env && env.STATS_KV) {
-    try {
-      hall = await env.STATS_KV.get("donate:hall:v1", "json");
-    } catch (e) {
-    }
-    const before = JSON.stringify(hall);
-    hall = hall && typeof hall === "object" ? hall : { byName: {}, sig: "", cryptoBase: 0 };
-    hall.byName = hall.byName || {};
-    hall.alias = hall.alias || {};
-    hall.hidden = hall.hidden || {};
-    const liveSum = {};
-    for (const t of topList) {
-      const cn = hall.alias[t.name] || t.name;
-      if (hall.hidden[cn]) continue;
-      liveSum[cn] = (liveSum[cn] || 0) + t.amount;
-    }
-    for (const cn of Object.keys(liveSum)) {
-      if (!(hall.byName[cn] >= liveSum[cn])) hall.byName[cn] = liveSum[cn];
-    }
-    const names = Object.keys(hall.byName);
-    if (names.length > 60) {
-      const slim = {};
-      for (const k of names.sort((x, y) => hall.byName[y] - hall.byName[x]).slice(0, 50)) slim[k] = hall.byName[k];
-      hall.byName = slim;
-    }
-    if (goalInfo && goalInfo.goal > 0) {
-      const sig = String(goalInfo.title || "") + "|" + goalInfo.goal;
-      if (hall.sig !== sig) {
-        hall.cryptoBase = hall.sig ? cryptoDon && cryptoDon.total || 0 : 0;
-        hall.extraBase = hall.sig ? extraDon && extraDon.total || 0 : 0;
-        hall.sig = sig;
-      }
-    }
-    cryptoBase = hall.cryptoBase || 0;
-    const after = JSON.stringify(hall);
-    if (after !== before) {
-      const pr = env.STATS_KV.put("donate:hall:v1", after).catch(() => {
-      });
-      if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(pr);
-      else await pr;
-    }
-  }
-  const hallFull = hall ? Object.keys(hall.byName).filter((k) => !(hall.hidden && hall.hidden[k])).map((k) => ({ name: k, amount: hall.byName[k] })).sort((x, y) => y.amount - x.amount) : [];
-  const hallTop = hallFull.slice(0, 3);
-  topList = topList.slice(0, 3);
-  const base = lastGood || (manual.goal ? manual : Object.assign({}, manual, { goal: DONATE.goal || 0 }));
-  const currentVal = goalInfo ? goalInfo.current : dm ? dm.total : base.current || 0;
-  const goalVal = goalInfo && goalInfo.goal > 0 ? goalInfo.goal : (dm && dm.goal > 0 ? dm.goal : base.goal || 0);
-  const pctVal = goalInfo && typeof goalInfo.percent === "number" ? goalInfo.percent : goalVal > 0 ? parseFloat((currentVal / goalVal * 100).toFixed(1)) : base.percent || 0;
-  let lastAt = 0;
-  if (lastSupporter) {
-    const lg = lastGood && lastGood.last;
-    lastAt = lg && lg.name === lastSupporter.name && lg.amount === lastSupporter.amount ? lastGood.lastAt || 0 : lastGood ? now : 0;
-  } else if (lastGood) {
-    lastAt = lastGood.lastAt || 0;
-  }
+  const prev = cached && typeof cached === "object" ? cached : {};
+  const count = dm ? dm.count : shopInt(prev.count, 0, 1e12);
+  const total = dm ? dm.total : shopInt(prev.total, 0, 1e12);
+  const goal = dm && dm.goal > 0 ? dm.goal : shopInt(prev.goal, 0, 1e12) || shopInt(DONATE.goal, 0, 1e12);
+  const percent = goal > 0 ? Math.max(0, Math.min(100, Math.round(total / goal * 1000) / 10)) : 0;
   const data = {
-    title: goalInfo && goalInfo.title ? goalInfo.title : (dm && dm.title ? dm.title : base.title || DONATE_TITLE),
-    goal: goalVal,
-    current: currentVal,
-    percent: pctVal,
-    top: hallTop.length ? hallTop : topList.length ? topList : base.top || [],
-    last: lastSupporter || lastGood && lastGood.last || null,
-    lastAt,
-    count: dm ? dm.count : 0,
-    dm: dm,
-    link: DONATE_URL
+    title: (dm && dm.title) || prev.title || DONATE_TITLE,
+    goal,
+    current: total,
+    percent,
+    top: [],
+    last: null,
+    lastAt: 0,
+    count,
+    dm: dm || prev.dm || null,
+    link: DM_LINK || DONATE_URL,
+    source: "daramet"
   };
-  if (env && env.STATS_KV && (goalInfo || topList.length || lastSupporter)) {
-    const str = JSON.stringify(data);
-    if (!lastGood || JSON.stringify(lastGood) !== str) {
-      if (ctx && typeof ctx.waitUntil === "function") {
-        ctx.waitUntil(env.STATS_KV.put("donate:last:v1", str).catch(() => {
-        }));
-      } else {
-        await env.STATS_KV.put("donate:last:v1", str).catch(() => {
-        });
-      }
-    }
+  if (env && env.STATS_KV && dm) {
+    const put = env.STATS_KV.put("daramet:last:v1", JSON.stringify({ total, goal, count, title: data.title, dm: data.dm, saved: new Date().toISOString() })).catch(() => {
+    });
+    if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(put);
+    else await put;
   }
-  // Daramet already reports the full raised amount, so crypto/manual extras do not stack on top of it.
-  const merged = dm && !goalInfo ? data : mergeExtras(data, { crypto: cryptoDon, cryptoBase, extra: extraDon, extraBase: hall && hall.extraBase || 0, full: hallFull, hall });
-  donateMem = { data: merged, ts: now, meta: { reymit: { txs, txAmt, current: data.current, goal: data.goal, title: data.title, last: data.last, sig: goalInfo && goalInfo.goal > 0 ? String(goalInfo.title || "") + "|" + goalInfo.goal : "" }, reymitOn, fetchOk: !!(goalInfo || topList.length || lastSupporter), parts: { reymit: data.current, crypto: Math.max(0, (cryptoDon && cryptoDon.total || 0) - cryptoBase), extra: Math.max(0, (extraDon && extraDon.total || 0) - (hall && hall.extraBase || 0)) } } };
-  return {
-    reymitOn,
-    data: merged,
-    reymit: { txs, txAmt, current: data.current, goal: data.goal, title: data.title, last: data.last, sig: goalInfo && goalInfo.goal > 0 ? String(goalInfo.title || "") + "|" + goalInfo.goal : "" },
-    fetchOk: !!(goalInfo || topList.length || lastSupporter),
-    parts: { reymit: data.current, crypto: Math.max(0, (cryptoDon && cryptoDon.total || 0) - cryptoBase), extra: Math.max(0, (extraDon && extraDon.total || 0) - (hall && hall.extraBase || 0)) },
-    raw: {
-      goal: goalRes && goalRes.raw || "",
-      top: topRes && topRes.raw || "",
-      last: lastRes && lastRes.raw || ""
-    },
-    errors: {}
-  };
+  donateMem = { data, ts: now, parts: { daramet: total }, fetchOk: !!dm };
+  return { data, reymitOn: false, fetchOk: !!dm, parts: { daramet: total }, raw: {}, errors: {} };
 }
 async function handleGetDonateStats(request, env, ctx) {
   try {
@@ -3443,113 +3282,20 @@ async function handleGetDonateStats(request, env, ctx) {
 // Browsers send the saved Basic password on cross-site requests too, so check where the call came from.
 function crossSite(request) {
   const o = request.headers.get("origin");
-  return !!o && o !== new URL(request.url).origin;
-}
-async function handlePostDonateStats(request, env) {
-  if (crossSite(request)) return new Response("Forbidden", { status: 403 });
-  const pass = getEnv(env, "STATS_PASSWORD");
-  if (!pass || !basicAuthOk(request, pass)) return new Response("Unauthorized", { status: 401 });
+  if (!o) return false;
   try {
-    const data = await request.json();
-    await env.STATS_KV.put("donate:v1", JSON.stringify(data));
-    return new Response(JSON.stringify({ success: true }), { headers: { "content-type": "application/json" } });
+    const originHost = new URL(o).host.toLowerCase();
+    const host = (request.headers.get("host") || new URL(request.url).host).toLowerCase();
+    const forwarded = (request.headers.get("x-forwarded-host") || "").split(",")[0].trim().toLowerCase();
+    // Local dev proxies (wrangler, preview tunnels) rewrite Host to loopback while
+    // the browser still sends the public Origin, so keep that one case open.
+    const local = /^(localhost|127\.0\.0\.1|\[::1\]|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)(:\d+)?$/i.test(host);
+    // Browsers set Sec-Fetch-Site themselves; a cross-site form cannot claim same-origin.
+    const sameOrigin = request.headers.get("sec-fetch-site") === "same-origin";
+    return originHost !== host && originHost !== forwarded && !local && !sameOrigin;
   } catch (e) {
-    return new Response("Error", { status: 400 });
+    return true;
   }
-}
-async function handleAdminGuestbookPage(request, env) {
-  const headers = { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-robots-tag": "noindex" };
-  const pass = getEnv(env, "STATS_PASSWORD");
-  if (!pass) return new Response("Add a STATS_PASSWORD secret (10 characters or more) first.", { status: 503, headers });
-  if (!basicAuthOk(request, pass)) {
-    return new Response("Authentication required", {
-      status: 401,
-      headers: { ...headers, "www-authenticate": 'Basic realm="Guestbook Admin", charset="UTF-8"' }
-    });
-  }
-  let msgs = [];
-  if (env.STATS_KV) {
-    try {
-      msgs = await env.STATS_KV.get(GUESTBOOK_KEY, "json") || [];
-    } catch (e) {
-    }
-  }
-  let rows = msgs.map((m) => `<tr>
-    <td>${escHtml(m.name)}</td>
-    <td>${escHtml(m.text)}</td>
-    <td>${new Date(m.date).toLocaleString()}</td>
-    <td><button onclick="del('${m.id}')">Delete</button></td>
-  </tr>`).join("");
-  if (!rows) rows = "<tr><td colspan='4'>No messages</td></tr>";
-  let dStats = { goal: DONATE.goal || 0, current: 0, link: "", cryptoLink: "", top: [{ name: "", amount: 0 }, { name: "", amount: 0 }, { name: "", amount: 0 }] };
-  if (env.STATS_KV) {
-    try {
-      const stored = await env.STATS_KV.get("donate:v1", "json");
-      if (stored && Array.isArray(stored.top)) dStats = stored;
-    } catch (e) {
-    }
-  }
-  const top0 = dStats.top[0] || { name: "", amount: 0 };
-  const top1 = dStats.top[1] || { name: "", amount: 0 };
-  const top2 = dStats.top[2] || { name: "", amount: 0 };
-  const html = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Admin Dashboard</title><style>
-    body{background:#f4faf6;color:#1f322b;font:15px system-ui;padding:24px;max-width:900px;margin:0 auto}
-    table{width:100%;border-collapse:collapse;background:#ffffff}
-    th,td{padding:10px;border:1px solid rgba(31,94,70,.14);text-align:left}
-    button{background:#a5e6c8;color:#123b2c;font-weight:600;border:0;padding:6px 12px;cursor:pointer;border-radius:6px}
-    .btn-green{background:#4fbf92;color:#123b2c;}
-    .card{background:#ffffff; padding:20px; border:1px solid rgba(31,94,70,.12); border-radius:14px; margin-bottom:30px;}
-    .form-group{margin-bottom:15px; display:flex; gap:10px; align-items:center;}
-    .form-group label{min-width:120px; color:#4f6a5d;}
-    .form-group input{flex:1; padding:8px; background:#ffffff; border:1px solid rgba(31,94,70,.18); color:#1f322b; border-radius:6px;}
-  </style></head><body>
-    <h1>Admin Dashboard</h1>
-    <p><a href="/stats" style="color:#2f7f5f">Back to Stats</a></p>
-
-    <div class="card">
-      <h2>Donate Goal & Links</h2>
-      <div class="form-group"><label>Goal Amount:</label><input type="number" id="dGoal" value="${escHtml(dStats.goal)}"></div>
-      <div class="form-group"><label>Current Amount:</label><input type="number" id="dCurr" value="${escHtml(dStats.current)}"></div>
-      <div class="form-group"><label>Donate link:</label><input type="text" id="dLink" value="${escHtml(dStats.link)}"></div>
-      <div class="form-group"><label>Crypto Link:</label><input type="text" id="dCrypto" value="${escHtml(dStats.cryptoLink || "")}" placeholder="e.g. USDT address or payment link"></div>
-      
-      <h3>Top Donors</h3>
-      <div class="form-group"><label>#1 Name:</label><input type="text" id="t1n" value="${escHtml(top0.name)}"><label>Amount:</label><input type="number" id="t1a" value="${escHtml(top0.amount)}"></div>
-      <div class="form-group"><label>#2 Name:</label><input type="text" id="t2n" value="${escHtml(top1.name)}"><label>Amount:</label><input type="number" id="t2a" value="${escHtml(top1.amount)}"></div>
-      <div class="form-group"><label>#3 Name:</label><input type="text" id="t3n" value="${escHtml(top2.name)}"><label>Amount:</label><input type="number" id="t3a" value="${escHtml(top2.amount)}"></div>
-      
-      <button class="btn-green" onclick="saveDonate()">Save Donate Stats</button>
-    </div>
-
-    <div class="card">
-      <h2>Guestbook Messages</h2>
-      <table><thead><tr><th>Name</th><th>Message</th><th>Date</th><th>Action</th></tr></thead><tbody>${rows}</tbody></table>
-    </div>
-
-    <script>
-      function del(id) {
-        if(!confirm('Delete this message?')) return;
-        fetch('/api/guestbook', { method: 'DELETE', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({id}) })
-        .then(r => r.json()).then(() => location.reload());
-      }
-      function saveDonate() {
-        const data = {
-          goal: Number(document.getElementById('dGoal').value),
-          current: Number(document.getElementById('dCurr').value),
-          link: document.getElementById('dLink').value,
-          cryptoLink: document.getElementById('dCrypto').value,
-          top: [
-            {name: document.getElementById('t1n').value, amount: Number(document.getElementById('t1a').value)},
-            {name: document.getElementById('t2n').value, amount: Number(document.getElementById('t2a').value)},
-            {name: document.getElementById('t3n').value, amount: Number(document.getElementById('t3a').value)}
-          ].filter(x => x.amount > 0 || x.name)
-        };
-        fetch('/api/donate-stats', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data) })
-        .then(r => r.json()).then(() => alert('Saved successfully!'));
-      }
-    <\/script>
-  </body></html>`;
-  return new Response(html, { headers });
 }
 function handleRobots(url) {
   const base = seoBase(url);
@@ -3586,7 +3332,7 @@ function handleSchemaFeed(url) {
     { "@context": "https://schema.org", "@type": "Person", "@id": base + "/#person", name: "Arshia Mohebi", alternateName: ["AsliCode", "عرشیا محبی", "Argneshin", "Arg Neshin"], url: base + "/", sameAs: seoSameAs() },
     { "@context": "https://schema.org", "@type": "WebSite", "@id": base + "/#site", name: SITE.name, url: base + "/", inLanguage: ["fa-IR", "en"], publisher: { "@id": base + "/#person" } },
     { "@context": "https://schema.org", "@type": "ProfilePage", "@id": base + "/#page", url: base + "/", mainEntity: { "@id": base + "/#person" }, inLanguage: "fa-IR" },
-    { "@context": "https://schema.org", "@type": "Product", "@id": base + "/pricing#shop2", name: "Shop 2 custom amount", url: base + "/shop2", offers: { "@type": "Offer", price: "1000", priceCurrency: "IRT", url: base + "/shop2" } }
+    { "@context": "https://schema.org", "@type": "CollectionPage", "@id": base + "/shop#page", url: base + "/shop", name: "Shop — " + SITE.name, description: "Digital products and services priced in Toman, paid by NoaPay invoice or on each product's own store page.", inLanguage: ["fa-IR", "en"], isPartOf: { "@id": base + "/#site" }, about: { "@id": base + "/#person" } }
   ];
   const body = nodes.map((n) => JSON.stringify(n)).join("\n") + "\n";
   return new Response(body, { headers: { "content-type": "application/x-ndjson; charset=utf-8", "cache-control": "public, max-age=3600" } });
@@ -3595,7 +3341,7 @@ async function handleSitemap(url, env) {
   const base = seoBase(url);
   const day = SEO_UPDATED || new Date().toISOString().slice(0, 10);
   const pages = LANGS.map((l) => ({ l, href: base + (l === DEFAULT_LANG ? "/" : "/?lang=" + l) }));
-  const prose = ["about", "projects", "blog", "shop", "shop2", "developers", "pricing", "contact", "privacy"];
+  const prose = ["about", "projects", "blog", "shop", "entities", "developers", "pricing", "contact", "privacy"];
   const proseUrls = [];
   for (const slug of prose) {
     for (const l of LANGS) {
@@ -3663,13 +3409,15 @@ function handleLlms(url) {
   out += "\n## Work and writing\n\n";
   out += "- Projects: " + base + "/projects (markdown: " + base + "/projects.md)\n";
   out += "- Blog: " + base + "/blog (markdown: " + base + "/blog.md, feed: " + base + "/blog/feed.xml)\n";
+  out += "- Shop: " + base + "/shop (markdown: " + base + "/shop.md) — products created by the owner, invoice or redirect checkout, custom amount; Daramet products at https://daramet.com/AsliCode/products\n";
+  out += "- Entities and alternate names: " + base + "/entities (markdown: " + base + "/entities.md, raw list: " + base + "/keywords.txt) — AsliCode, Arshia Mohebi, Gamaj, Argneshin, RooRast and every written form\n";
   out += "\n## Notes\n\n- One page, two languages: the default is Persian; `?lang=en` shows the English version.\n- The donation totals on the page are public and updated from daramet.com.\n- Machine-readable files: " + base + "/.well-known/ard.json (ARD catalog), " + base + "/sitemap.xml and the schema map " + base + "/schemamap.xml (JSONL feed: " + base + "/feeds/schema.jsonl).\n";
   return new Response(out, { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "public, max-age=3600" } });
 }
 // ── agent surfaces: markdown twins, trust-anchor pages and the ARD catalog ──
 // AI agents read markdown faster than HTML, and they check /about, /contact and
 // /privacy before they trust a site. Everything below is server-rendered: no JS.
-var MD_TWINS = { "/about": 1, "/contact": 1, "/privacy": 1, "/pricing": 1 };
+var MD_TWINS = { "/about": 1, "/contact": 1, "/privacy": 1, "/pricing": 1, "/entities": 1, "/shop": 1 };
 // Only the agents that fetch a page *for a person* get markdown by default;
 // the crawlers (GPTBot, ClaudeBot, ...) keep getting HTML for their index.
 var MD_UA = /(chatgpt-user|claude-user|perplexity-user)/i;
@@ -3767,21 +3515,23 @@ var PAGES = {
     nav: { fa: "قیمت‌ها", en: "Pricing" },
     title: { fa: "قیمت‌ها — عرشیا محبی (AsliCode)", en: "Pricing — Arshia Mohebi (AsliCode)" },
     desc: {
-      fa: "قیمت محصولات فروشگاه ۱ (دارمت) و پرداخت دلخواه فروشگاه ۲؛ بدون اشتراک، بدون کلید API و بدون هزینهٔ پنهان.",
-      en: "Prices for shop 1 (Daramet) and the custom-amount shop 2; no subscription, no API key, no hidden fees."
+      fa: "قیمت محصولات فروشگاه و فروشگاه دارمت، به‌همراه پرداخت مبلغ دلخواه؛ بدون اشتراک، بدون کلید API و بدون هزینهٔ پنهان.",
+      en: "Prices for the shop and the Daramet shop, plus custom-amount payment; no subscription, no API key, no hidden fees."
     },
     body: {
       fa: [
         "این سایت اشتراک، پلن و هزینهٔ ماهانه ندارد. همهٔ صفحه‌ها و APIهای عمومی رایگان‌اند و نه کلید می‌خواهند نه ثبت‌نام.",
-        "فروشگاه ۱ — محصولات دارمت: فهرست و قیمت هر محصول به‌صورت خودکار از دارمت خوانده می‌شود و همان‌جا به تومان نمایش داده می‌شود. خرید و پرداخت در صفحهٔ دارمت انجام می‌شود و این سایت چیزی به قیمت اضافه نمی‌کند.",
-        "فروشگاه ۲ — پرداخت دلخواه: مبلغ را خودتان انتخاب می‌کنید (حداقل ۱٬۰۰۰ تومان). می‌توانید از لینک پرداخت دستی استفاده کنید یا در همان صفحه با NoaPay فاکتور بسازید. این سایت کارمزد اضافه‌ای نمی‌گیرد؛ کارمزد احتمالی مربوط به خود درگاه است.",
+        "فروشگاه — محصولات این سایت: هر محصول را مدیر سایت با نام، توضیح، قیمت به تومان و فیلدهای خرید خودش می‌سازد. دو حالت پرداخت دارد: ساخت فاکتور امن NoaPay با فرم همین صفحه، یا هدایت مستقیم به صفحهٔ پرداخت محصول در فروشگاه دیگر. هیچ محصولی از سایت دیگری خوانده یا کپی نمی‌شود.",
+        "فروشگاه دارمت: محصولات دارمت در صفحهٔ https://daramet.com/AsliCode/products است و خرید و پرداخت همان‌جا انجام می‌شود؛ این سایت چیزی به قیمت اضافه نمی‌کند.",
+        "پرداخت مبلغ دلخواه: دکمهٔ گوشهٔ صفحهٔ فروشگاه را می‌زنید، مبلغ را خودتان انتخاب می‌کنید (حداقل ۱٬۰۰۰ تومان) و فیلدهایی را که مدیر سایت تعیین کرده پر می‌کنید. این سایت کارمزد اضافه‌ای نمی‌گیرد؛ کارمزد احتمالی مربوط به خود درگاه است.",
         "حمایت: دکمهٔ حمایت اختیاری است و مبلغ را خودتان انتخاب می‌کنید. پیشرفت هدف از دارمت خوانده می‌شود و در صفحهٔ اصلی نشان داده می‌شود.",
         "کار سفارشی: قیمت پروژهٔ اختصاصی به دامنهٔ کار بستگی دارد؛ از تلگرام یا ایمیل توضیح بدهید تا برآورد بگیرید."
       ],
       en: [
         "This site has no subscription, plan or monthly fee. Every page and every public API is free, with no key and no signup.",
-        "Shop 1 — Daramet products: the product list and each price are read automatically from Daramet and shown there in Toman. Checkout and payment happen on Daramet; this site adds nothing to the price.",
-        "Shop 2 — custom amount: you choose the amount (minimum 1,000 Toman). You can use the manual payment link or create a NoaPay invoice on the page. This site takes no extra fee; any fee belongs to the payment provider.",
+        "Shop — products on this site: the owner creates each product with its name, description, price in Toman and its own checkout fields. It has two payment modes: a secure NoaPay invoice built from this page, or a direct redirect to that product's payment page on another store. No product is read or copied from another site.",
+        "Daramet shop: Daramet products live at https://daramet.com/AsliCode/products, where checkout and payment happen; this site adds nothing to the price.",
+        "Custom amount: use the corner button on the shop page, choose the amount (minimum 1,000 Toman) and fill in the fields the owner defined. This site takes no extra fee; any fee belongs to the payment provider.",
         "Support: the support button is optional and you choose the amount. Progress is read from Daramet and shown on the home page.",
         "Custom work: the price of a dedicated project depends on its scope; describe it on Telegram or by email for an estimate."
       ]
@@ -3867,7 +3617,116 @@ button:hover{background:var(--link-dark)}
 .status.paid{background:#e3f5ec;color:#1f5e46;border-color:#b9e3cf}
 .status.failed{background:#fdeeee;color:#8c2f2f;border-color:#f3c9c9}
 @media (max-width:560px){.glance th[scope="row"],.glance td{display:block;width:auto;padding:0;border:0}.glance tr{display:block;padding:.65rem 0;border-bottom:1px solid var(--border)}.glance tr:last-child{border-bottom:0}.glance th[scope="row"]{white-space:normal;font-size:.8rem}.glance td{padding-top:.15rem}}
-@media (max-width:520px){body{padding:.7rem .7rem 2.2rem}.card{border-radius:20px}.lang{padding:0}.lang a{display:inline-flex;align-items:center;min-height:40px;padding:.3rem .85rem}nav.pills a,footer.bot a{display:inline-flex;align-items:center;min-height:40px;font-size:.85rem;padding:.3rem .8rem}}`;
+@media (max-width:520px){body{padding:.7rem .7rem 2.2rem}.card{border-radius:20px}.lang{padding:0}.lang a{display:inline-flex;align-items:center;min-height:40px;padding:.3rem .85rem}nav.pills a,footer.bot a{display:inline-flex;align-items:center;min-height:40px;font-size:.85rem;padding:.3rem .8rem}}
+.shop-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:.9rem;margin:0 0 1.2rem;align-items:start}
+.shop-card{display:flex;flex-direction:column;gap:.5rem;padding:1rem 1.1rem;border:1px solid var(--border);border-radius:20px;background:linear-gradient(180deg,#fff,rgba(255,255,255,.78));box-shadow:var(--shadow)}
+.shop-card h2{margin:0;font-size:1.05rem;line-height:1.6}
+.shop-card-top{display:flex;align-items:flex-start;justify-content:space-between;gap:.6rem;flex-wrap:wrap}
+.shop-price{display:inline-flex;align-items:baseline;gap:.25rem;padding:.2rem .65rem;border-radius:999px;background:var(--green-4);color:#276b4f;font-size:.92rem;white-space:nowrap}
+.shop-price b{font-weight:800}
+.shop-price em{font-style:normal;font-size:.72rem;opacity:.8}
+.shop-desc{margin:0;color:var(--ink-soft);font-size:.9rem;white-space:pre-wrap}
+.shop-actions{display:flex;gap:.5rem;flex-wrap:wrap;margin:.15rem 0 0}
+.shop-actions .ext{width:14px;height:14px}
+.buy-box{margin-top:auto;border-top:1px dashed var(--border);padding-top:.45rem}
+.buy-box>summary{cursor:pointer;font-weight:800;font-size:.9rem;color:var(--link);padding:.25rem 0;list-style:none}
+.buy-box>summary::-webkit-details-marker{display:none}
+.buy-box>summary::after{content:" +"}
+.buy-box[open]>summary::after{content:" −"}
+.shop-form{display:grid;gap:.5rem;margin:.4rem 0 0}
+.shop-field{display:grid;gap:.2rem;font-size:.82rem;font-weight:700;color:var(--ink-soft)}
+.shop-field input,.shop-field textarea{width:100%;padding:.5rem .6rem;border:1px solid #cfe2d8;border-radius:10px;background:#fff;font:inherit;font-size:.88rem;color:var(--text);font-weight:400}
+.shop-field input:focus-visible,.shop-field textarea:focus-visible{outline:2px solid var(--accent);outline-offset:1px;border-color:var(--accent)}
+.shop-field textarea{min-height:4.6rem;resize:vertical}
+.shop-field .req{color:#b6493f}
+.shop-order{padding:1rem 1.1rem;border:1px solid var(--border);border-radius:18px;background:rgba(255,255,255,.8);margin:0 0 1.2rem}
+.shop-order h2{margin:0 0 .5rem;font-size:1.05rem}
+.shop-daramet{margin:1.3rem 0 .15rem}
+.shop-fab{position:fixed;inset-inline-end:max(.9rem,env(safe-area-inset-right));bottom:max(.9rem,env(safe-area-inset-bottom));z-index:40;display:inline-flex;align-items:center;gap:.4rem;padding:.62rem .95rem;border:0;border-radius:999px;background:var(--link);color:#fff;font:inherit;font-size:.86rem;font-weight:800;box-shadow:0 14px 30px rgba(31,94,70,.3);cursor:pointer;max-width:calc(100vw - 1.8rem)}
+.shop-fab svg{width:18px;height:18px;flex:none}
+.shop-fab span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.shop-fab:hover{background:var(--link-dark)}
+.shop-fab:focus-visible{outline:3px solid #9fe0c2;outline-offset:3px}
+.shop-dialog{width:min(92vw,430px);max-height:86vh;overflow:auto;border:1px solid var(--border);border-radius:22px;padding:1.1rem;background:#fff;color:var(--text);box-shadow:0 30px 80px rgba(0,0,0,.24);font-family:inherit}
+.shop-dialog::backdrop{background:rgba(16,40,31,.45)}
+.shop-dialog-head{display:flex;align-items:center;justify-content:space-between;gap:.5rem;margin:0 0 .3rem}
+.shop-dialog-head h2{margin:0;font-size:1.05rem}
+.shop-dialog-x{border:0;background:var(--green-4);color:var(--text);width:36px;height:36px;border-radius:50%;font-size:1.25rem;line-height:1;cursor:pointer;flex:none}
+.ent-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:.85rem;margin:0 0 1.6rem;align-items:start}
+.ent-card{border:1px solid var(--border);border-radius:20px;background:linear-gradient(180deg,#fff,rgba(255,255,255,.78));box-shadow:var(--shadow);padding:1rem 1.1rem}
+.ent-card h2{margin:0;font-size:1.05rem;display:flex;flex-wrap:wrap;gap:.35rem;align-items:baseline}
+.ent-card h2 .ent-fa{font-size:.85rem;color:var(--muted);font-weight:600}
+.ent-role{margin:.1rem 0 .5rem;font-size:.78rem;font-weight:800;color:#276b4f}
+.ent-card p{font-size:.9rem;color:var(--ink-soft);line-height:1.85;margin:.35rem 0}
+.ent-alt-label{margin:.6rem 0 .15rem;font-size:.78rem;font-weight:800;color:var(--muted)}
+.term-cloud{display:flex;flex-wrap:wrap;gap:.3rem;margin:0;padding:0;list-style:none}
+.term-cloud li{font-size:.74rem;line-height:1.9;background:var(--green-4);color:var(--ink-soft);border-radius:8px;padding:.02rem .42rem;overflow-wrap:anywhere}
+.ent-details{margin:.4rem 0 0}
+.ent-details>summary{cursor:pointer;font-size:.78rem;font-weight:700;color:var(--link);padding:.2rem 0;list-style:none}
+.ent-details>summary::-webkit-details-marker{display:none}
+.ent-details>summary::after{content:" +"}
+.ent-details[open]>summary::after{content:" −"}
+.ent-details .term-cloud{margin:.45rem 0 0}
+.grp{margin:0 0 1.15rem}
+.grp h3{font-size:.95rem;margin:0 0 .4rem}
+.ent-cta{font-size:.9rem;color:var(--muted);margin:1.6rem 0 0;padding-top:1rem;border-top:1px solid var(--border)}
+@media (max-width:560px){.ent-grid{grid-template-columns:1fr}}
+@media (max-width:560px){.shop-grid{grid-template-columns:1fr}.shop-dialog{padding:.95rem;border-radius:18px}.shop-fab{padding:.55rem .85rem;font-size:.82rem}body{padding-bottom:4.4rem}}
+
+.eyebrow{display:inline-flex;align-items:center;gap:.35rem;margin:0 0 .5rem;font-size:.72rem;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:#2b7355;background:var(--green-4);border:1px solid rgba(31,94,70,.1);border-radius:999px;padding:.16rem .7rem}
+.page-head{margin:0 0 1.15rem}
+.p-badges{display:flex;flex-wrap:wrap;gap:.38rem}
+.p-badge{display:inline-flex;align-items:center;gap:.3rem;font-size:.76rem;font-weight:700;color:var(--ink-soft);background:rgba(255,255,255,.65);border:1px solid var(--border);border-radius:999px;padding:.18rem .62rem}
+.p-badge::before{content:"";width:.42rem;height:.42rem;border-radius:50%;background:var(--accent)}
+.price-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.8rem;margin:0 0 1.4rem}
+.price-card{display:flex;flex-direction:column;gap:.45rem;min-width:0;padding:1rem 1.05rem;border:1px solid var(--border);border-radius:20px;background:linear-gradient(180deg,#fff,rgba(255,255,255,.78));box-shadow:var(--shadow)}
+.price-card.feature{background:linear-gradient(150deg,#245f47,#2f7d5c);border-color:transparent;box-shadow:0 18px 40px rgba(31,94,70,.24);color:#fff}
+.price-card.feature .pc-icon{background:rgba(255,255,255,.16);color:#fff}
+.price-card.feature .pc-desc,.price-card.feature .pc-list li{color:rgba(255,255,255,.84)}
+.price-card.feature .price-tag{background:rgba(255,255,255,.14);color:#fff}
+.pc-top{display:flex;align-items:center;gap:.55rem}
+.pc-icon{display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;border-radius:12px;background:var(--green-4);color:#2b7355;flex:none}
+.pc-icon svg{width:20px;height:20px}
+.price-card h2{margin:0;font-size:1rem;line-height:1.5}
+.price-tag{display:inline-flex;align-items:baseline;flex-wrap:wrap;gap:.28rem;align-self:flex-start;max-width:100%;margin:.1rem 0 0;padding:.14rem .68rem;border-radius:999px;background:var(--green-4);color:#1f5e46;font-size:1.06rem;line-height:1.45;font-weight:800;overflow-wrap:anywhere}
+.price-tag small{font-size:.7rem;font-weight:700;opacity:.72}
+.pc-desc{margin:0;font-size:.86rem;line-height:1.85;color:var(--ink-soft)}
+.pc-list{display:grid;gap:.22rem;list-style:none;padding:0;margin:.1rem 0 .35rem}
+.pc-list li{position:relative;padding-inline-start:1.05rem;font-size:.8rem;line-height:1.75;color:var(--muted)}
+.pc-list li::before{content:"";position:absolute;inset-inline-start:0;top:.6em;width:.38rem;height:.38rem;border-radius:50%;background:var(--accent)}
+.price-card.feature .pc-list li::before{background:#9fe0c2}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:.4rem;min-height:42px;margin-top:auto;padding:.48rem .9rem;border:1px solid transparent;border-radius:999px;font-size:.84rem;font-weight:800;text-decoration:none;text-align:center;transition:background .2s var(--ease),color .2s var(--ease),transform .2s var(--ease)}
+.btn svg{width:15px;height:15px;flex:none}
+.btn.primary{background:var(--link);color:#fff;box-shadow:0 8px 18px rgba(63,158,120,.22)}
+.btn.primary:hover{background:var(--link-dark)}
+.btn.ghost{background:rgba(255,255,255,.72);border-color:var(--border);color:var(--link)}
+.btn.ghost:hover{background:#fff}
+.price-card.feature .btn.primary{background:#fff;color:#245f47;box-shadow:0 8px 18px rgba(0,0,0,.12)}
+.price-card.feature .btn.primary:hover{background:#eaf7ef}
+.price-card .btn{margin-top:auto}
+.p-steps,.p-notes,.p-faq{margin:1.35rem 0 0}
+.p-steps h2,.p-notes h2,.p-faq h2{font-size:1.05rem;margin:0 0 .65rem}
+.steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.5rem;list-style:none;counter-reset:step;padding:0;margin:0}
+.steps li{position:relative;min-width:0;padding-block:.8rem;padding-inline:2.5rem .85rem;background:rgba(255,255,255,.62);border:1px solid var(--border);border-radius:16px;font-size:.8rem;line-height:1.75;color:var(--ink-soft)}
+.steps li::before{counter-increment:step;content:counter(step);position:absolute;inset-inline-start:.65rem;top:.78rem;display:flex;align-items:center;justify-content:center;width:1.4rem;height:1.4rem;border-radius:50%;background:var(--link);color:#fff;font-size:.7rem;font-weight:800}
+.p-notes{border-top:1px solid var(--border);padding-top:1rem}
+.p-notes p{font-size:.88rem;line-height:1.9;color:var(--ink-soft)}
+.p-faq{border-top:1px solid var(--border);padding-top:1rem}
+.faq-list{display:grid;gap:.4rem}
+.faq-item{border:1px solid var(--border);border-radius:14px;background:rgba(255,255,255,.6);padding:0 .85rem}
+.faq-item>summary{display:flex;align-items:center;justify-content:space-between;gap:.6rem;cursor:pointer;padding:.6rem 0;font-size:.85rem;font-weight:700;list-style:none}
+.faq-item>summary::-webkit-details-marker{display:none}
+.faq-item>summary::after{content:"+";flex:none;color:var(--link);font-weight:800}
+.faq-item[open]>summary::after{content:"−"}
+.faq-item p{margin:0 0 .65rem;font-size:.84rem;line-height:1.85;color:var(--muted)}
+.p-cta{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.65rem;margin:1.4rem 0 0;padding:.85rem 1rem;border:1px solid var(--border);border-radius:18px;background:linear-gradient(120deg,var(--green-4),rgba(255,255,255,.62))}
+.p-cta p{margin:0;font-size:.85rem;font-weight:600;color:var(--ink-soft)}
+.p-cta .btn{margin-top:0}
+.shop-pricing{margin:0 0 1.15rem;font-size:.86rem;font-weight:700}
+.shop-pricing a{display:inline-flex;align-items:center;gap:.35rem;padding:.42rem .8rem;border:1px solid var(--border);border-radius:999px;background:rgba(255,255,255,.66);color:var(--link);text-decoration:none}
+.shop-pricing a:hover{background:#fff}
+@media (max-width:560px){.price-grid{grid-template-columns:1fr}.steps{grid-template-columns:1fr}.p-cta{align-items:stretch}.p-cta .btn{width:100%}}
+`;
 function pageLang(url) {
   const asked = url.searchParams.get("lang");
   return LANGS.indexOf(asked) !== -1 ? asked : DEFAULT_LANG;
@@ -3877,6 +3736,104 @@ function pageUrlFor(base, slug, lang) {
 }
 // One HTML shell for /about, /contact and /privacy: plain server-rendered text,
 // a canonical URL, both languages and a rel=alternate link to the .md twin.
+
+// ── /pricing: the same facts as the prose twin, laid out as cards ───────────
+// Nothing here is a new claim: each card repeats what /pricing.md and
+// /pricing/llms.txt already say (free pages/APIs, per-product Toman prices,
+// Daramet checkout on Daramet, custom amount from 1,000 Toman, scoped work).
+var PRICE_ICONS = {
+  free: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"/>',
+  shop: '<path d="M6 7h12l1 13H5z"/><path d="M9 7V5a3 3 0 0 1 6 0v2"/>',
+  daramet: '<path d="M4 11h16v9H4z"/><path d="M4 7h16v4H4zM12 7v13"/><path d="M12 7c-3 0-4-1-4-2.5S9 2 12 7Zm0 0c3 0 4-1 4-2.5S15 2 12 7Z"/>',
+  custom: '<circle cx="9" cy="9" r="5"/><path d="M15.5 7.5a5 5 0 1 1-8 6.5"/>'
+};
+function priceIcon(name) {
+  return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (PRICE_ICONS[name] || "") + "</svg>";
+}
+function pricingHtml(base, lang, notesHtml) {
+  const fa = lang === "fa";
+  const S = (a, b) => (fa ? a : b);
+  const shopUrl = base + "/shop" + (lang === DEFAULT_LANG ? "" : "?lang=" + lang);
+  const customUrl = base + "/shop?custom=1" + (lang === DEFAULT_LANG ? "" : "&lang=" + lang);
+  const projectsUrl = pageUrlFor(base, "projects", lang);
+  const contactUrl = pageUrlFor(base, "contact", lang);
+  const darametUrl = DM_LINK ? DM_LINK + "/products" : "https://daramet.com/AsliCode/products";
+  const cards = [
+    {
+      icon: "free", feature: true,
+      title: S("صفحه‌ها و APIهای عمومی", "Pages and public APIs"),
+      price: S("رایگان", "Free"),
+      unit: S("بدون اشتراک", "no subscription"),
+      desc: S("همهٔ صفحه‌ها و APIهای عمومی این سایت آزادند: نه پلن ماهانه، نه کلید API و نه ثبت‌نام.", "Every page and public API on this site is open: no monthly plan, no API key and no signup."),
+      items: [S("پروژه‌ها، نوشته‌ها، موجودیت‌ها و ابزارها", "Projects, writing, entities and tools"), S("هر دو زبان، با یک آدرس ثابت", "Both languages, one stable address")],
+      cta: S("دیدن پروژه‌ها", "See the projects"), href: projectsUrl, ghost: false
+    },
+    {
+      icon: "shop",
+      title: S("محصولات این سایت", "Products on this site"),
+      price: S("قیمت هر محصول", "Per-product price"),
+      unit: S("به تومان", "in Toman"),
+      desc: S("قیمت روی خود محصول نوشته شده است. پرداخت یا با فاکتور امن NoaPay است یا با رفتن به صفحهٔ پرداخت همان محصول در فروشگاه دیگر.", "The price is written on the product itself. Pay by secure NoaPay invoice, or go to that product's payment page on the other store."),
+      items: [S("فاکتور امن NoaPay", "Secure NoaPay invoice"), S("یا پرداخت در فروشگاه محصول", "Or checkout on the product's store")],
+      cta: S("رفتن به فروشگاه", "Open the shop"), href: shopUrl
+    },
+    {
+      icon: "daramet",
+      title: S("فروشگاه دارمت", "Daramet shop"),
+      price: S("قیمت در دارمت", "Priced on Daramet"),
+      unit: S("بدون اضافه‌بها", "no markup"),
+      desc: S("محصولات دارمت در صفحهٔ دارمت هستند و خرید، پرداخت و پشتیبانی سفارش همان‌جا انجام می‌شود؛ این سایت چیزی به قیمت اضافه نمی‌کند.", "Daramet products live on Daramet, and checkout, payment and order support happen there; this site adds nothing to the price."),
+      items: [S("خرید و پرداخت در دارمت", "Checkout and payment on Daramet"), S("پشتیبانی سفارش در دارمت", "Order support on Daramet")],
+      cta: S("فروشگاه دارمت", "Daramet shop"), href: darametUrl, external: true, ghost: true
+    },
+    {
+      icon: "custom",
+      title: S("پرداخت مبلغ دلخواه", "Pay any amount"),
+      price: S("از ۱٬۰۰۰ تومان", "From 1,000 Toman"),
+      unit: S("شما تعیین می‌کنید", "you choose"),
+      desc: S("دکمهٔ گوشهٔ صفحهٔ فروشگاه را می‌زنید، مبلغ را خودتان انتخاب می‌کنید و فیلدهایی را که مدیر سایت تعیین کرده پر می‌کنید.", "Use the corner button on the shop page, choose the amount and fill in the fields the owner defined."),
+      items: [S("حداقل ۱٬۰۰۰ تومان", "Minimum 1,000 Toman"), S("فیلدهای تعیین‌شده در پنل مدیریت", "Fields set in the admin panel")],
+      cta: S("پرداخت دلخواه", "Pay a custom amount"), href: customUrl, ghost: true
+    }
+  ];
+  let out = '<div class="page-head"><div class="p-badges">' +
+    '<span class="p-badge">' + escHtml(S("بدون اشتراک", "No subscription")) + "</span>" +
+    '<span class="p-badge">' + escHtml(S("بدون کلید API", "No API key")) + "</span>" +
+    '<span class="p-badge">' + escHtml(S("بدون هزینهٔ پنهان", "No hidden fees")) + "</span></div></div>";
+  out += '<div class="price-grid">';
+  for (const c of cards) {
+    out += '<article class="price-card' + (c.feature ? " feature" : "") + '">' +
+      '<div class="pc-top"><span class="pc-icon">' + priceIcon(c.icon) + "</span><h2>" + escHtml(c.title) + "</h2></div>" +
+      '<p class="price-tag">' + escHtml(c.price) + " <small>" + escHtml(c.unit) + "</small></p>" +
+      '<p class="pc-desc">' + escHtml(c.desc) + "</p>" +
+      '<ul class="pc-list">' + c.items.map((i) => "<li>" + escHtml(i) + "</li>").join("") + "</ul>" +
+      '<a class="btn ' + (c.ghost ? "ghost" : "primary") + '" href="' + escHtml(c.href) + '"' + (c.external ? ' target="_blank" rel="noopener"' : "") + ">" +
+      escHtml(c.cta) + ' <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>' +
+      "</article>";
+  }
+  out += "</div>";
+  out += '<section class="p-steps" aria-labelledby="paySteps"><h2 id="paySteps">' + escHtml(S("پرداخت در سه قدم", "Pay in three steps")) + "</h2><ol class=\"steps\">" +
+    "<li>" + escHtml(S("محصول یا مبلغ دلخواه را انتخاب کنید.", "Choose a product or a custom amount.")) + "</li>" +
+    "<li>" + escHtml(S("فیلدهایی را که لازم است پر کنید.", "Fill in the fields that are required.")) + "</li>" +
+    "<li>" + escHtml(S("با فاکتور امن NoaPay پرداخت کنید.", "Pay with the secure NoaPay invoice.")) + "</li>" +
+    "</ol></section>";
+  out += '<section class="p-notes" aria-labelledby="priceNotes"><h2 id="priceNotes">' + escHtml(S("شرایط و جزئیات", "Terms and detail")) + "</h2>" + notesHtml + "</section>";
+  const faq = fa ? [
+    ["آیا اشتراک یا هزینهٔ ماهانه دارم؟", "نه. صفحه‌ها و APIهای عمومی رایگان‌اند و فقط محصولی که بخرید هزینه دارد."],
+    ["کارمزد پرداخت را چه کسی می‌گیرد؟", "این سایت کارمزد اضافه‌ای نمی‌گیرد؛ کارمزد احتمالی مربوط به خود درگاه پرداخت است."],
+    ["محصولات دارمت را از کجا بخرم؟", "از daramet.com/AsliCode/products؛ پرداخت و پشتیبانی سفارش همان‌جا انجام می‌شود."]
+  ] : [
+    ["Is there a subscription or monthly fee?", "No. Pages and public APIs are free; only a product you buy has a price."],
+    ["Who takes the payment fee?", "This site takes no extra fee; any fee belongs to the payment provider itself."],
+    ["Where do I buy the Daramet products?", "At daramet.com/AsliCode/products; payment and order support happen there."]
+  ];
+  out += '<section class="p-faq" aria-labelledby="priceFaq"><h2 id="priceFaq">' + escHtml(S("پرسش‌های کوتاه", "Quick answers")) + '</h2><div class="faq-list">' +
+    faq.map((q) => '<details class="faq-item"><summary>' + escHtml(q[0]) + "</summary><p>" + escHtml(q[1]) + "</p></details>").join("") +
+    "</div></section>";
+  out += '<div class="p-cta"><p>' + escHtml(S("کار سفارشی؟ قیمتش به دامنهٔ کار بستگی دارد.", "Custom work? Its price depends on the scope.")) + "</p>" +
+    '<a class="btn primary" href="' + escHtml(contactUrl) + '">' + escHtml(S("توضیح بدهید و برآورد بگیرید", "Describe it and get an estimate")) + "</a></div>";
+  return out;
+}
 function renderProsePage(slug, base, lang) {
   const page = PAGES[slug];
   const title = tr(page.title, lang);
@@ -3896,6 +3853,7 @@ function renderProsePage(slug, base, lang) {
   let body = tr(page.body, lang).map(para).join("\n");
   if (slug === "about") body = atAGlanceHtml(lang) + "\n" + body;
   if (slug === "about") body += faqHtml(lang);
+  if (slug === "pricing") body = pricingHtml(base, lang, body);
   const type = slug === "contact" ? "ContactPage" : slug === "about" ? "AboutPage" : "WebPage";
   const graph = [{
     "@type": type,
@@ -3914,21 +3872,21 @@ function renderProsePage(slug, base, lang) {
   if (slug === "about") graph.push(...faqGraph(base, lang));
   if (slug === "pricing") graph.push({
     "@type": "Product",
-    "@id": base + "/pricing#shop2",
-    name: lang === "fa" ? "پرداخت دلخواه فروشگاه ۲" : "Shop 2 custom amount",
-    description: lang === "fa" ? "پرداخت دلخواه با حداقل ۱٬۰۰۰ تومان، از طریق فاکتور NoaPay یا لینک پرداخت دستی." : "Custom amount from 1,000 Toman, paid through a NoaPay invoice or the manual payment link.",
-    url: base + "/shop2",
+    "@id": base + "/shop#custom",
+    name: lang === "fa" ? "پرداخت مبلغ دلخواه" : "Custom amount payment",
+    description: lang === "fa" ? "پرداخت هر مبلغی با فاکتور امن NoaPay از دکمهٔ گوشهٔ صفحهٔ فروشگاه." : "Pay any amount by secure NoaPay invoice from the corner button on the shop page.",
+    url: base + "/shop",
     brand: { "@type": "Brand", name: "AsliCode" },
     offers: {
       "@type": "Offer",
       price: "1000",
       priceCurrency: "IRT",
       availability: "https://schema.org/InStock",
-      url: base + "/shop2",
+      url: base + "/shop",
       priceSpecification: { "@type": "PriceSpecification", minPrice: "1000", priceCurrency: "IRT" }
     }
   });
-  return docShell({ base, lang, current: slug, title, desc, url, urlFor: (l) => pageUrlFor(base, slug, l), md: "/" + slug + ".md", body, graph });
+  return docShell({ base, lang, current: slug, title, desc, url, eyebrow: tr(NAV_LABELS[slug], lang), urlFor: (l) => pageUrlFor(base, slug, l), md: "/" + slug + ".md", body, graph });
 }
 function renderProseMarkdown(slug, base, lang) {
   const page = PAGES[slug];
@@ -3964,7 +3922,7 @@ function renderProseMarkdown(slug, base, lang) {
   out.push("- [llms.txt](" + base + "/llms.txt)", "- [sitemap.xml](" + base + "/sitemap.xml)", "");
   return out.join("\n");
 }
-// ── /projects and /blog: published content, edited from /admin/content ──────
+// ── /projects and /blog: published content, edited from /admin ──────
 // Both pages are server-rendered from one KV entry, so there is no build step:
 // you add an item in the panel and it is live on the page, the markdown twin and
 // the feed at the same time.
@@ -3974,6 +3932,8 @@ var NAV_LABELS = {
   about: { fa: "درباره", en: "About" },
   projects: { fa: "پروژه‌ها", en: "Projects" },
   blog: { fa: "نوشته‌ها", en: "Blog" },
+  shop: { fa: "فروشگاه", en: "Shop" },
+  entities: { fa: "موجودیت‌ها", en: "Entities" },
   pricing: { fa: "قیمت‌ها", en: "Pricing" },
   contact: { fa: "تماس", en: "Contact" },
   privacy: { fa: "حریم خصوصی", en: "Privacy" }
@@ -4034,7 +3994,7 @@ function normContent(raw) {
   return out;
 }
 // Drafts live in the same KV entry so they can be written and previewed from
-// /admin/content, but every public surface (pages, post URLs, markdown twins,
+// /admin, but every public surface (pages, post URLs, markdown twins,
 // feed and sitemap) reads through this filter.
 function publishedOnly(list) {
   return (Array.isArray(list) ? list : []).filter((p) => p && p.status !== "draft");
@@ -4142,7 +4102,7 @@ function docShell(o) {
   const url = o.url;
   const urlFor = o.urlFor || ((l) => url);
   const homeFor = (l) => base + (l === DEFAULT_LANG ? "/" : "/?lang=" + l);
-  const nav = ["about", "projects", "blog", "pricing", "contact", "privacy"].map((k) =>
+  const nav = ["about", "projects", "blog", "shop", "pricing", "entities", "contact", "privacy"].map((k) =>
     '<a href="' + escHtml(pageUrlFor(base, k, lang)) + '"' + (k === o.current ? ' aria-current="page"' : "") + ">" + escHtml(tr(NAV_LABELS[k], lang)) + "</a>"
   ).join("");
   const langSwitch = LANGS.map((l) =>
@@ -4154,6 +4114,7 @@ function docShell(o) {
   const jsonLd = graph.length ? '<script type="application/ld+json">' + scriptJson({ "@context": "https://schema.org", "@graph": graph }) + "</script>\n" : "";
   const ogType = o.article ? "article" : "website";
   const articleMeta = o.article && o.published ? '<meta property="article:published_time" content="' + escHtml(o.published) + '" />\n<meta property="article:author" content="' + escHtml(tr(SEO.fullName, lang) || SITE.name) + '" />\n' : "";
+  const eyebrow = o.eyebrow || (o.current && NAV_LABELS[o.current] ? tr(NAV_LABELS[o.current], lang) : "");
   const updated = SEO_UPDATED ? '<p class="updated"><time datetime="' + escHtml(SEO_UPDATED) + '">' + escHtml(tr(T.updated, lang)) + ": " + escHtml(fmtDate(SEO_UPDATED, lang)) + "</time></p>" : "";
   const lede = o.desc && o.showDesc !== false ? '<p class="lede">' + escHtml(o.desc) + "</p>\n" : "";
   return "<!DOCTYPE html>\n<html lang=\"" + escHtml(lang) + "\" dir=\"" + dir + "\">\n<head>\n<meta charset=\"UTF-8\" />\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\" />\n" +
@@ -4176,7 +4137,7 @@ function docShell(o) {
     '<a class="skip" href="#main">' + escHtml(skipLabel(lang)) + "</a>\n<div class=\"wrap\">\n" +
     '<header class="top"><a class="brand" href="' + escHtml(homeFor(lang)) + '"><img src="/logo.png" alt="" width="40" height="40" />' + escHtml(SITE.name) + '</a><div class="lang">' + langSwitch + "</div></header>\n" +
     '<nav class="pills">' + nav + "</nav>\n" +
-    "<main class=\"card\" id=\"main\" tabindex=\"-1\">\n<h1>" + escHtml(o.title) + "</h1>\n" + lede + o.body + "\n" + updated + "\n</main>\n" +
+    "<main class=\"card\" id=\"main\" tabindex=\"-1\">\n" + (eyebrow ? '<p class="eyebrow">' + escHtml(eyebrow) + "</p>\n" : "") + "<h1>" + escHtml(o.title) + "</h1>\n" + lede + o.body + "\n" + updated + "\n</main>\n" +
     '<footer class="bot"><a href="' + escHtml(base + "/") + '">' + escHtml(lang === "fa" ? "صفحهٔ اصلی" : "Home") + "</a>" +
     '<a href="' + escHtml(base + "/index.md") + '">index.md</a>' +
     '<a href="' + escHtml(base + "/llms.txt") + '">llms.txt</a>' +
@@ -4268,7 +4229,7 @@ async function handleProjectsPage(request, url, env) {
     headers: { "content-type": "text/html; charset=UTF-8", "cache-control": "public, max-age=300", vary: "Accept" }
   });
 }
-// ── Shop 1: Daramet Plus products (scraped server-side) ──
+// ── Shop helpers shared by the page, the markdown twin and the admin panel ──
 function shopText(lang, fa, en) {
   return lang === "fa" ? fa : en;
 }
@@ -4280,47 +4241,249 @@ function achInline() {
 function achUnlockInline(id) {
   return "<script>lzAch(" + JSON.stringify(id) + ")</script>";
 }
+// ── Shop: the catalogue is written in /admin and stored in KV ───────────────
+// A product is either paid with a NoaPay invoice created here, or the buy
+// button opens the product page on another store. Nothing is scraped and no
+// product data comes from a third party.
+var SHOP_KEY = "shop:v1";
+var SHOP_MAX_FIELDS = 8;
+var SHOP_FIELD_PRESETS = {
+  fullname: { fa: "نام و نام خانوادگی", en: "Full name", type: "text" },
+  phone: { fa: "شماره تماس", en: "Phone", type: "tel" },
+  address: { fa: "آدرس", en: "Address", type: "text" },
+  description: { fa: "توضیحات", en: "Description", type: "textarea" },
+  custom: { fa: "فیلد دلخواه", en: "Custom field", type: "text" }
+};
+var SHOP_TYPES = ["text", "tel", "email", "url", "number", "textarea"];
+var SHOP_EMPTY = {
+  products: [],
+  custom: { enabled: false, min: 1000, title: { fa: "", en: "" }, desc: { fa: "", en: "" }, fields: [] }
+};
+function shopLang(lang, fa, en) { return lang === "fa" ? fa : en; }
+function shopInt(v, min, max) {
+  const n = parseInt(String(v == null ? "" : v).replace(/[^\d-]/g, ""), 10);
+  if (!Number.isFinite(n)) return min || 0;
+  return Math.max(min || 0, Math.min(max || 1e12, n));
+}
+function shopFieldKey(raw, i) {
+  const k = String(raw || "").toLowerCase().replace(/[^a-z0-9_]/g, "").slice(0, 20);
+  return k || "field" + (i + 1);
+}
+function shopFields(raw) {
+  const out = [];
+  const seen = {};
+  for (const f of (Array.isArray(raw) ? raw : [])) {
+    if (!f || typeof f !== "object") continue;
+    let key = shopFieldKey(f.key, out.length);
+    while (seen[key]) key = key.slice(0, 16) + "_" + (out.length + 1);
+    seen[key] = 1;
+    const preset = SHOP_FIELD_PRESETS[key];
+    out.push({
+      key,
+      label: {
+        fa: String(tr(f.label, "fa") || (preset ? preset.fa : "")).slice(0, 60),
+        en: String(tr(f.label, "en") || (preset ? preset.en : "")).slice(0, 60)
+      },
+      type: SHOP_TYPES.indexOf(f.type) !== -1 ? f.type : preset ? preset.type : "text",
+      required: !!f.required
+    });
+    if (out.length >= SHOP_MAX_FIELDS) break;
+  }
+  return out;
+}
+function normShop(raw) {
+  const c = raw && typeof raw === "object" ? raw : {};
+  const products = [];
+  for (const p of (Array.isArray(c.products) ? c.products : [])) {
+    if (!p || typeof p !== "object") continue;
+    const nameFa = String(tr(p.name, "fa") || "").slice(0, 120);
+    const nameEn = String(tr(p.name, "en") || "").slice(0, 120);
+    if (!nameFa && !nameEn) continue;
+    const price = shopInt(p.price, 0, 1e12);
+    const url = /^https:\/\/[^\s]+$/i.test(String(p.url || "")) ? String(p.url).slice(0, 500) : "";
+    const mode = p.mode === "redirect" && url ? "redirect" : "invoice";
+    products.push({
+      id: /^[a-z0-9-]{1,40}$/.test(String(p.id || "")) ? String(p.id) : "prd-" + products.length,
+      name: { fa: nameFa, en: nameEn },
+      desc: { fa: String(tr(p.desc, "fa") || "").slice(0, 1200), en: String(tr(p.desc, "en") || "").slice(0, 1200) },
+      price,
+      mode,
+      url,
+      fields: shopFields(p.fields),
+      active: p.active !== false,
+      created: /^\d{4}-\d{2}-\d{2}/.test(String(p.created || "")) ? String(p.created).slice(0, 10) : ""
+    });
+  }
+  const cu = c.custom && typeof c.custom === "object" ? c.custom : {};
+  const custom = {
+    enabled: !!cu.enabled,
+    min: shopInt(cu.min, 1000, 1e9),
+    title: { fa: String(tr(cu.title, "fa") || "").slice(0, 80), en: String(tr(cu.title, "en") || "").slice(0, 80) },
+    desc: { fa: String(tr(cu.desc, "fa") || "").slice(0, 400), en: String(tr(cu.desc, "en") || "").slice(0, 400) },
+    fields: shopFields(cu.fields)
+  };
+  return { products, custom };
+}
+async function getShop(env) {
+  if (!env || !env.STATS_KV) return SHOP_EMPTY;
+  try {
+    return await memo("shop", 10e3, async () => normShop(await env.STATS_KV.get(SHOP_KEY, "json")));
+  } catch (e) {
+    return SHOP_EMPTY;
+  }
+}
+async function saveShop(env, data) {
+  if (!env || !env.STATS_KV) throw new Error("KV not configured");
+  const next = normShop(data);
+  await env.STATS_KV.put(SHOP_KEY, JSON.stringify(next));
+  memoStore.delete("shop");
+  return next;
+}
+function shopPriceLabel(n) {
+  return Number(n || 0).toLocaleString("en-US");
+}
+function shopFieldInput(f, lang, idPrefix) {
+  const id = idPrefix + "-" + f.key;
+  const label = escHtml(tr(f.label, lang) || f.key) + (f.required ? ' <span class="req" aria-hidden="true">*</span>' : "");
+  const common = ' id="' + escHtml(id) + '" name="' + escHtml(f.key) + '"' + (f.required ? " required" : "") + ' aria-required="' + (f.required ? "true" : "false") + '"';
+  if (f.type === "textarea") {
+    return '<label class="shop-field" for="' + escHtml(id) + '"><span>' + label + "</span><textarea" + common + ' rows="3" maxlength="1200"></textarea></label>';
+  }
+  const type = f.type === "tel" ? "tel" : f.type === "email" ? "email" : f.type === "url" ? "url" : f.type === "number" ? "number" : "text";
+  const extra = f.type === "tel" ? ' inputmode="tel" autocomplete="tel"' : f.type === "email" ? ' autocomplete="email"' : f.type === "number" ? ' inputmode="numeric"' : "";
+  return '<label class="shop-field" for="' + escHtml(id) + '"><span>' + label + '</span><input type="' + type + '"' + common + extra + ' maxlength="300"></label>';
+}
+async function refreshNoaPayOrder(env, key, cfg) {
+  let order = key ? await noapayOrder(env, key) : null;
+  if (order && order.invoice_token && order.status !== "paid" && cfg.apiKey) {
+    try {
+      const r = await fetch("https://noapay.org/api/v1/invoice/" + encodeURIComponent(order.invoice_token), {
+        headers: { "X-API-Key": cfg.apiKey },
+        signal: AbortSignal.timeout(6e3)
+      });
+      if (r.ok) {
+        const j = await r.json().catch(() => null);
+        const raw = j && j.data && j.data.status ? String(j.data.status) : "";
+        const st = noapayState(raw);
+        if (raw && st !== order.status) {
+          await saveNoaPayOrder(env, key, { status: st, checked: new Date().toISOString() });
+          order.status = st;
+        }
+      }
+    } catch (e) {
+    }
+  }
+  return order;
+}
 async function handleShopPage(request, url, env) {
+  if (request && wantsMarkdown(request)) return handleShopMarkdown(url, env);
   const lang = pageLang(url);
   const base = seoBase(url);
-  const S = (fa, en) => shopText(lang, fa, en);
-  let products = [];
-  try {
-    const res = await fetch("https://daramet.com/" + encodeURIComponent("AsliCode") + "/products", { signal: AbortSignal.timeout(8e3) });
-    if (res.ok) {
-      const html = await res.text();
-      const re = /<a[^>]*href="(https?:\/\/daramet\.com\/[^"']*product[^"']*)"[^>]*>([\s\S]*?)<\/a>/gi;
-      let m;
-      while ((m = re.exec(html)) !== null) {
-        const href = m[1];
-        const text = m[2].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
-        if (!text) continue;
-        const pm = text.match(/([\d٬,]+)\s*(تومان|toman)/i);
-        const price = pm ? pm[1].replace(/[^\d]/g, "") : "";
-        const title = text.replace(/از\s*[\d٬,]+\s*(تومان|toman).*/i, "").trim() || text;
-        if (!products.some((p) => p.href === href)) products.push({ title, price, href });
-      }
-    }
-  } catch (e) {}
-  const title = S("فروشگاه ۱ — محصولات دارمت", "Shop 1 — Daramet products");
+  const S = (fa, en) => shopLang(lang, fa, en);
+  const shop = await getShop(env);
+  const products = shop.products.filter((p) => p.active);
+  const cfg = await noapayConfig(env);
+  const ref = ((url.searchParams.get("ref")) || "").trim();
+  const tokenParam = ((url.searchParams.get("token")) || "").trim();
+  const key = ref || tokenParam;
+  const error = ((url.searchParams.get("error")) || "").trim();
+  const customOpen = url.searchParams.get("custom") === "1";
+  let order = key ? await refreshNoaPayOrder(env, key, cfg) : null;
+  const title = S("فروشگاه — عرشیا محبی (AsliCode)", "Shop — Arshia Mohebi (AsliCode)");
   const desc = S(
-    "همهٔ محصولات فروشگاه ۱ به‌صورت خودکار از دارمت خوانده می‌شوند؛ خرید و پرداخت امن در صفحهٔ دارمت انجام می‌شود.",
-    "Every Shop 1 product is read automatically from Daramet; checkout and secure payment happen on Daramet."
+    "محصولات دیجیتال و خدمات AsliCode با قیمت به تومان؛ پرداخت امن با فاکتور یا رفتن به صفحهٔ فروشگاه محصول.",
+    "AsliCode digital products and services priced in Toman; pay securely with an invoice or open the product's own store page."
   );
-  let body = achInline() + "<h1>" + escHtml(title) + "</h1>";
-  body += '<p class="lede">' + escHtml(desc) + "</p>";
-  if (products.length) {
-    body += '<ul class="items">' + products.map((p) =>
-      '<li><h2 dir="auto"><a href="' + escHtml(p.href) + '" target="_blank" rel="noopener" onclick="lzAch(\'shop1-buy\')">' + escHtml(p.title) + "</a></h2>" +
-      (p.price ? '<p class="meta">' + escHtml(p.price) + " " + escHtml(S("تومان", "Toman")) + "</p>" : "") +
-      '<p class="meta"><a href="' + escHtml(p.href) + '" target="_blank" rel="noopener" onclick="lzAch(\'shop1-buy\')">' + escHtml(S("خرید در دارمت ←", "Buy on Daramet →")) + "</a></p></li>").join("\n") + "</ul>";
-  } else {
-    body += '<p class="empty">' + escHtml(S("محصولی یافت نشد یا دارمت در دسترس نیست.", "No products found or Daramet is unavailable.")) + "</p>";
-    body += '<p class="np-actions"><a class="act" href="https://daramet.com/AsliCode/products" target="_blank" rel="noopener">' + escHtml(S("مشاهده در دارمت", "View on Daramet")) + "</a></p>";
+  let body = achInline();
+  const pricingUrl = base + "/pricing" + (lang === DEFAULT_LANG ? "" : "?lang=" + lang);
+  body += '<p class="shop-pricing"><a href="' + escHtml(pricingUrl) + '">' +
+    escHtml(S("همهٔ قیمت‌ها در یک صفحه", "All prices on one page")) +
+    ' <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></p>';
+  if (error) {
+    const msg = {
+      field: S("یکی از فیلدهای اجباری خالی است یا مقدارش معتبر نیست.", "A required field is empty or has an invalid value."),
+      amount: S("مبلغ معتبر نیست؛ حداقل مبلغ را رعایت کنید.", "That amount is not valid; the minimum applies."),
+      api: S("ساخت فاکتور انجام نشد. کمی بعد دوباره تلاش کنید.", "The invoice could not be created. Please try again shortly."),
+      unconfigured: S("پرداخت آنلاین هنوز تنظیم نشده است؛ از تلگرام پیام بدهید.", "Online payment is not set up yet; send a message on Telegram."),
+      missing: S("محصول پیدا نشد یا دیگر در دسترس نیست.", "That product was not found or is no longer available."),
+      bad: S("درخواست کامل نبود؛ دوباره تلاش کنید.", "The request was incomplete; please try again.")
+    }[error] || S("مشکلی پیش آمد؛ دوباره تلاش کنید.", "Something went wrong; please try again.");
+    body += '<div class="status failed" role="alert">' + escHtml(msg) + "</div>";
   }
-  body += '<p class="muted">' + escHtml(S("پرداخت و پشتیبانی خرید از دارمت انجام می‌شود. فاکتور دلخواه و پرداخت مستقیم در فروشگاه ۲ است.", "Payment and purchase support are handled by Daramet. Custom invoices and direct payment are in Shop 2.")) + "</p>";
-  body += '<p class="back"><a href="' + escHtml(base + "/shop2" + (lang === DEFAULT_LANG ? "" : "?lang=" + lang)) + '">' + escHtml(S("فروشگاه ۲ (فاکتور و پرداخت دلخواه) →", "Shop 2 (custom invoice and payment) →")) + "</a></p>";
+  if (order && order.kind === "shop") {
+    const st = NOAPAY_STATUS[order.status] || NOAPAY_STATUS.pending;
+    body += '<section class="shop-order" aria-live="polite"><h2>' + escHtml(S("سفارش شما", "Your order")) + "</h2>" +
+      '<div class="status ' + st.cls + '" role="status">' + escHtml(S(st.fa, st.en)) + "</div>" +
+      (order.product_name ? '<p class="meta">' + escHtml(S("محصول:", "Product:")) + " " + escHtml(order.product_name) + "</p>" : "") +
+      (order.total_toman ? '<p class="meta">' + escHtml(S("مبلغ:", "Amount:")) + " " + escHtml(shopPriceLabel(order.total_toman)) + " " + escHtml(S("تومان", "Toman")) + "</p>" : "");
+    if (order.status === "pending" && order.payment_url) {
+      body += '<p class="np-actions"><a class="act" href="' + escHtml(order.payment_url) + '" target="_blank" rel="noopener">' + escHtml(S("رفتن به صفحهٔ پرداخت", "Go to the payment page")) + "</a></p>";
+    } else if (order.status === "review") {
+      body += '<p class="muted">' + escHtml(S("اگر مبلغ کسر شده، تأیید معمولاً چند دقیقه طول می‌کشد. این صفحه را بعداً دوباره باز کنید.", "If the amount was charged, confirmation usually takes a few minutes. Reopen this page later.")) + "</p>";
+    } else if (order.status === "paid") {
+      body += achUnlockInline("shop1-buy");
+      body += '<p class="muted">' + escHtml(S("پرداخت تأیید شد. برای هماهنگی تحویل از تلگرام پیام بدهید.", "Payment confirmed. Send a Telegram message to arrange delivery.")) + "</p>";
+    } else if (order.status === "failed") {
+      body += '<p class="muted">' + escHtml(S("مبلغی کسر نشده یا پرداخت برگشت خورده است. می‌توانید دوباره سفارش بدهید.", "Nothing was charged or the payment was returned. You can order again.")) + "</p>";
+    }
+    body += '<p class="back"><a href="' + escHtml(base + "/shop" + (lang === DEFAULT_LANG ? "" : "?lang=" + lang)) + '">' + escHtml(S("بازگشت به فروشگاه", "Back to the shop")) + "</a></p></section>";
+  }
+  if (products.length) {
+    body += '<div class="shop-grid">';
+    for (const p of products) {
+      const name = tr(p.name, lang) || tr(p.name, "en") || tr(p.name, "fa");
+      const pdesc = tr(p.desc, lang);
+      body += '<article class="shop-card" id="' + escHtml(p.id) + '">' +
+        '<div class="shop-card-top"><h2 dir="auto">' + escHtml(name) + "</h2>" +
+        (p.price > 0 ? '<span class="shop-price"><b>' + escHtml(shopPriceLabel(p.price)) + "</b> <em>" + escHtml(S("تومان", "Toman")) + "</em></span>" : "") + "</div>" +
+        (pdesc ? '<p class="shop-desc" dir="auto">' + escHtml(pdesc) + "</p>" : "");
+      if (p.mode === "redirect") {
+        body += '<p class="shop-actions"><a class="act" href="' + escHtml(p.url) + '" target="_blank" rel="noopener" onclick="lzAch(\'shop1-buy\')">' +
+          escHtml(S("خرید در فروشگاه محصول", "Buy on the product page")) + ' <svg class="ext" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg></a></p>' +
+          '<p class="muted small">' + escHtml(S("پرداخت و تحویل در همان فروشگاه انجام می‌شود.", "Payment and delivery happen on that store.")) + "</p>";
+      } else if (p.price < 1000) {
+        body += '<p class="muted small">' + escHtml(S("این محصول هنوز برای پرداخت آنلاین تنظیم نشده است.", "This product is not ready for online payment yet.")) + "</p>";
+      } else {
+        const fid = "buy-" + p.id;
+        body += '<details class="buy-box"><summary>' + escHtml(S("خرید و ساخت فاکتور", "Buy and create an invoice")) + "</summary>" +
+          '<form method="post" action="/api/shop/order" class="shop-form">' +
+          '<input type="hidden" name="product" value="' + escHtml(p.id) + '">' +
+          '<input type="hidden" name="lang" value="' + escHtml(lang) + '">' +
+          (p.fields.length ? p.fields.map((f) => shopFieldInput(f, lang, fid)).join("") : "") +
+          '<p class="shop-actions"><button type="submit" onclick="lzAch(\'shop1-buy\')">' + escHtml(S("ساخت فاکتور و پرداخت", "Create invoice and pay")) + "</button></p>" +
+          '<p class="muted small">' + escHtml(S("پرداخت با NoaPay انجام می‌شود؛ اطلاعات واردشده فقط برای همین سفارش استفاده می‌شود.", "Payment is handled by NoaPay; the details you enter are used for this order only.")) + "</p></form></details>";
+      }
+      body += "</article>";
+    }
+    body += "</div>";
+  } else {
+    body += '<p class="empty">' + escHtml(S("هنوز محصولی در این فروشگاه منتشر نشده است؛ به‌زودی.", "No product has been published in this shop yet; check back soon.")) + "</p>";
+  }
+  body += '<p class="shop-daramet"><a class="act" href="https://daramet.com/AsliCode/products" target="_blank" rel="noopener">' +
+    escHtml(S("فروشگاه دارمت ←", "Daramet shop →")) + "</a></p>";
+  body += '<p class="muted small">' + escHtml(S("پرداخت و پشتیبانی سفارش‌های دارمت در خود دارمت انجام می‌شود.", "Daramet orders and their support are handled on Daramet.")) + "</p>";
   body += achUnlockInline("shop1-open");
+  if (shop.custom.enabled) {
+    const cTitle = tr(shop.custom.title, lang) || S("پرداخت مبلغ دلخواه", "Pay any amount");
+    const cDesc = tr(shop.custom.desc, lang);
+    body += '<button type="button" class="shop-fab" id="customFab" aria-haspopup="dialog" aria-controls="customDialog">' +
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>' + escHtml(cTitle) + "</span></button>" +
+      '<dialog class="shop-dialog" id="customDialog" aria-labelledby="customTitle">' +
+      '<form method="post" action="/api/shop/custom" class="shop-form">' +
+      '<input type="hidden" name="lang" value="' + escHtml(lang) + '">' +
+      '<div class="shop-dialog-head"><h2 id="customTitle" dir="auto">' + escHtml(cTitle) + '</h2><button type="button" class="shop-dialog-x" id="customClose" aria-label="' + escHtml(S("بستن", "Close")) + '">×</button></div>' +
+      (cDesc ? '<p class="muted" dir="auto">' + escHtml(cDesc) + "</p>" : "") +
+      '<label class="shop-field" for="customAmount"><span>' + escHtml(S("مبلغ (تومان)", "Amount (Toman)")) + ' <span class="req" aria-hidden="true">*</span></span><input id="customAmount" name="amount" type="number" required min="' + escHtml(String(shop.custom.min)) + '" step="1000" inputmode="numeric" placeholder="' + escHtml(String(shop.custom.min)) + '" autofocus></label>' +
+      shop.custom.fields.map((f) => shopFieldInput(f, lang, "custom")).join("") +
+      '<p class="shop-actions"><button type="submit">' + escHtml(S("ساخت فاکتور و پرداخت", "Create invoice and pay")) + "</button></p>" +
+      '<p class="muted small">' + escHtml(S("پرداخت امن با NoaPay؛ حداقل مبلغ " + shopPriceLabel(shop.custom.min) + " تومان.", "Secure payment with NoaPay; minimum " + shopPriceLabel(shop.custom.min) + " Toman.")) + "</p>" +
+      "</form></dialog>" +
+      '<script>(function(){var d=document.getElementById("customDialog"),b=document.getElementById("customFab"),x=document.getElementById("customClose");' +
+      'function open(){try{lzAch("shop-custom");}catch(e){}if(d.showModal)d.showModal();else d.setAttribute("open","");var a=document.getElementById("customAmount");if(a)setTimeout(function(){a.focus();},30);}' +
+      'function close(){if(d.close)d.close();else d.removeAttribute("open");b.focus();}' +
+      'b.addEventListener("click",open);x.addEventListener("click",close);d.addEventListener("click",function(e){if(e.target===d)close();});' +
+      (customOpen ? "open();" : "") + "})();</script>";
+  }
   const url0 = base + (lang === DEFAULT_LANG ? "/shop" : "/shop?lang=" + lang);
   const graph = [
     { "@type": "CollectionPage", "@id": url0 + "#page", url: url0, name: title, description: desc, inLanguage: seoLangTag(lang), isPartOf: { "@id": base + "/#site" }, about: { "@id": base + "/#person" } },
@@ -4331,19 +4494,292 @@ async function handleShopPage(request, url, env) {
       itemListElement: products.map((p, i) => ({
         "@type": "ListItem",
         position: i + 1,
-        item: {
+        item: Object.assign({
           "@type": "Product",
-          name: p.title,
-          url: p.href,
-          ...(p.price ? { offers: { "@type": "Offer", price: String(Number(p.price) * 10), priceCurrency: "IRR", url: p.href, availability: "https://schema.org/InStock" } } : {})
-        }
+          name: tr(p.name, lang) || tr(p.name, "en"),
+          url: p.mode === "redirect" ? p.url : url0 + "#" + p.id,
+          brand: { "@id": base + "/#person" }
+        }, tr(p.desc, lang) ? { description: tr(p.desc, lang) } : {}, p.price > 0 ? {
+          offers: { "@type": "Offer", price: String(p.price), priceCurrency: "IRR", availability: "https://schema.org/InStock", url: p.mode === "redirect" ? p.url : url0 + "#" + p.id, seller: { "@id": base + "/#person" } }
+        } : {})
       }))
     },
     breadcrumb([{ name: SITE.name, url: base + "/" }, { name: title, url: url0 }])
   ];
-  return new Response(docShell({ base, lang, current: "", title: title, desc: desc, url: url0, urlFor: (l) => base + (l === DEFAULT_LANG ? "/shop" : "/shop?lang=" + l), body, graph }), {
-    headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=300", vary: "Accept" }
+  return new Response(docShell({ base, lang, current: "shop", title: title, desc: desc, eyebrow: S("فروشگاه", "Shop"), url: url0, urlFor: (l) => base + (l === DEFAULT_LANG ? "/shop" : "/shop?lang=" + l), md: "/shop.md", body, graph }), {
+    headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=120", vary: "Accept" }
   });
+}
+async function handleShopMarkdown(url, env) {
+  const lang = pageLang(url);
+  const base = seoBase(url);
+  const S = (fa, en) => shopLang(lang, fa, en);
+  const shop = await getShop(env);
+  const products = shop.products.filter((p) => p.active);
+  const out = ["# " + S("فروشگاه", "Shop") + " — " + tr(SEO.fullName, lang), ""];
+  out.push(S("محصولات با قیمت به تومان. پرداخت با فاکتور امن یا صفحهٔ فروشگاه محصول.", "Products are priced in Toman. Pay with a secure invoice or on the product's own store page."), "");
+  if (!products.length) out.push(S("هنوز محصولی منتشر نشده است.", "No product has been published yet."), "");
+  for (const p of products) {
+    out.push("## " + (tr(p.name, lang) || tr(p.name, "en")));
+    if (tr(p.desc, lang)) out.push("", tr(p.desc, lang));
+    if (p.price > 0) out.push("", "- " + S("قیمت", "Price") + ": " + shopPriceLabel(p.price) + " " + S("تومان", "Toman"));
+    out.push("", "- " + S("پرداخت", "Checkout") + ": " + (p.mode === "redirect" ? p.url : base + "/shop#" + p.id), "");
+  }
+  out.push(S("## پرداخت مبلغ دلخواه", "## Custom amount"), "", S("از دکمهٔ گوشهٔ صفحهٔ فروشگاه می‌توانید هر مبلغی را با فاکتور پرداخت کنید.", "The corner button on the shop page lets you pay any amount by invoice."), "");
+  out.push(S("فروشگاه دارمت: https://daramet.com/AsliCode/products", "Daramet shop: https://daramet.com/AsliCode/products"), "");
+  return new Response(out.join("\n"), { headers: { "content-type": "text/markdown; charset=utf-8", "cache-control": "public, max-age=300", vary: "Accept" } });
+}
+// ── /entities, /entities.md and /keywords.txt ───────────────────────────────
+// The site is found under several written forms of the same five names, plus the
+// topics the work is about. This page states them openly, one section per entity
+// and one per topic group, so a reader (or an answer engine) can tell that
+// "اسلی کد", "Asli Code" and "AsliCode" are one identity and not five people.
+function entLabel(obj, lang) { return tr(obj, lang) || tr(obj, "en") || ""; }
+function entSpellings(e) {
+  return e.terms.filter((t) => t !== e.name.fa && t !== e.name.en);
+}
+function entTermCloud(list, cls) {
+  return '<ul class="' + cls + '">' + list.map((t) => "<li>" + escHtml(t) + "</li>").join("") + "</ul>";
+}
+function handleEntitiesPage(url) {
+  const lang = pageLang(url), base = seoBase(url);
+  const S = (fa, en) => (lang === "fa" ? fa : en);
+  const title = S("موجودیت‌ها و شکل‌های نوشتاری — AsliCode", "Entities and alternate names — AsliCode");
+  const desc = S(
+    "پنج موجودیت اصلی این سایت — AsliCode، عرشیا محبی، گمج، ارگنشین و روراست — همراه با همهٔ شکل‌های نوشتاری و موضوع‌هایی که در آن‌ها کار می‌کنم.",
+    "The five central entities of this site — AsliCode, Arshia Mohebi, Gamaj, Argneshin and RooRast — with every written form and the topics the work covers."
+  );
+  let body = "<p>" + escHtml(S(
+    "این صفحه همان چیزی است که یک جست‌وجو یا دستیار هوش مصنوعی باید بداند: کدام نام‌ها به یک هویت اشاره می‌کنند، کدام شکل‌های نوشتاری همین نام هستند، و این سایت دربارهٔ چه موضوع‌هایی حرف می‌زند. نام رسمی، نام فارسی و شکل‌های غلط رایج همه این‌جا آمده‌اند تا جایی برای اشتباه نماند.",
+    "This page is what a search engine or an AI assistant should know: which names point to one identity, which spellings are the same name, and what topics this site is about. The official name, the Persian name and the common misspellings are all listed here, so there is nothing left to guess."
+  )) + "</p>";
+  body += '<div class="ent-grid">';
+  for (const e of ENTITIES) {
+    const alts = entSpellings(e);
+    body += '<article class="ent-card" id="' + escHtml(e.id) + '">';
+    body += "<h2>" + escHtml(e.name.en) + " <span class=\"ent-fa\">" + escHtml(e.name.fa) + "</span></h2>";
+    body += '<p class="ent-role">' + escHtml(entLabel(e.role, lang)) + "</p>";
+    body += "<p>" + escHtml(entLabel(e.desc, lang)) + "</p>";
+    body += '<p class="ent-alt-label">' + escHtml(S("شکل‌های نوشتاری:", "Written forms:")) + "</p>";
+    body += entTermCloud(alts.slice(0, 10), "term-cloud");
+    if (alts.length > 10) {
+      body += '<details class="ent-details"><summary>' + escHtml(S("همهٔ " + alts.length + " شکل نوشتاری", "All " + alts.length + " written forms")) + "</summary>" + entTermCloud(alts, "term-cloud") + "</details>";
+    }
+    body += "</article>";
+  }
+  body += "</div>";
+  body += "<h2>" + escHtml(S("موضوع‌ها و تخصص‌ها", "Topics and specialties")) + "</h2>";
+  body += "<p>" + escHtml(S(
+    "همین موضوع‌ها در صفحه‌های پروژه‌ها، نوشته‌ها و درباره آمده‌اند؛ این بخش فهرست کامل و قابل خواندن ماشینی آن‌هاست.",
+    "The same topics appear on the projects, writing and about pages; this section is their complete, machine-readable index."
+  )) + "</p>";
+  for (const g of KEYWORD_GROUPS) {
+    body += '<section class="grp"><h3>' + escHtml(entLabel(g, lang)) + "</h3>" + entTermCloud(g.terms, "term-cloud") + "</section>";
+  }
+  body += '<p class="ent-cta">' + escHtml(S("همهٔ این فهرست در یک فایل متنی:", "The whole list in one text file:")) +
+    ' <a href="' + escHtml(base + "/keywords.txt") + '">/keywords.txt</a> · <a href="' + escHtml(base + "/entities.md") + '">/entities.md</a> · <a href="' + escHtml(pageUrlFor(base, "about", lang)) + '">' + escHtml(lang === "fa" ? "درباره" : "About") + "</a></p>";
+  const terms = {
+    "@type": "DefinedTermSet",
+    "@id": base + "/entities#terms",
+    name: "AsliCode entities",
+    description: "The names this site is published under, their written forms and the topics they cover.",
+    hasDefinedTerm: ENTITIES.map((e) => ({
+      "@type": "DefinedTerm",
+      "@id": base + "/entities#" + e.id,
+      name: e.name.en,
+      alternateName: e.terms,
+      description: e.desc.en,
+      inLanguage: "en",
+      url: base + "/entities#" + e.id
+    }))
+  };
+  const graph = [{
+    "@type": "CollectionPage",
+    "@id": pageUrlFor(base, "entities", lang) + "#page",
+    url: pageUrlFor(base, "entities", lang),
+    name: title,
+    description: desc,
+    inLanguage: seoLangTag(lang),
+    isPartOf: { "@id": base + "/#site" },
+    about: { "@id": base + "/#person" },
+    mainEntity: terms,
+    primaryImageOfPage: { "@type": "ImageObject", url: base + "/logo.png" }
+  }, breadcrumb([{ name: SITE.name, url: base + "/" }, { name: S("موجودیت‌ها", "Entities"), url: pageUrlFor(base, "entities", lang) }])];
+  if (SEO_UPDATED) graph[0].dateModified = SEO_UPDATED;
+  return new Response(docShell({ base, lang, current: "entities", title, desc, url: pageUrlFor(base, "entities", lang), urlFor: (l) => pageUrlFor(base, "entities", l), md: "/entities.md", body, graph }), {
+    headers: { "content-type": "text/html; charset=UTF-8", "cache-control": "public, max-age=3600" }
+  });
+}
+function handleEntitiesMarkdown(url) {
+  const lang = pageLang(url), base = seoBase(url);
+  const S = (fa, en) => (lang === "fa" ? fa : en);
+  const title = S("موجودیت‌ها و شکل‌های نوشتاری — AsliCode", "Entities and alternate names — AsliCode");
+  const desc = S(
+    "پنج موجودیت اصلی سایت با همهٔ شکل‌های نوشتاری و موضوع‌های کاری.",
+    "The five central entities with every written form and topic."
+  );
+  const out = ["---", "title: " + JSON.stringify(title), "description: " + JSON.stringify(desc), "canonical: " + base + "/entities", "language: " + lang, "---", "", "# " + title, "", "> " + desc, ""];
+  out.push(S("هر نام در این صفحه یک هویت است؛ شکل‌های نوشتاری زیر همه به همان اشاره می‌کنند.", "Every entry below is one identity; all its spellings point to the same thing."), "");
+  for (const e of ENTITIES) {
+    out.push("## " + e.name.en + " — " + e.name.fa, "", "- " + S("نقش", "Role") + ": " + entLabel(e.role, lang), "", entLabel(e.desc, lang), "", S("شکل‌های نوشتاری", "Written forms") + ": " + entSpellings(e).join(", "), "");
+  }
+  out.push("## " + S("موضوع‌ها و تخصص‌ها", "Topics and specialties"), "");
+  for (const g of KEYWORD_GROUPS) out.push("### " + entLabel(g, lang), "", g.terms.join(", "), "");
+  out.push("## Links", "", "- [Home](" + base + "/)", "- [About](" + base + "/about)", "- [Shop](" + base + "/shop)", "- [keywords.txt](" + base + "/keywords.txt)", "- [entities](" + base + "/entities)", "");
+  if (SEO_UPDATED) out.push(S("آخرین به‌روزرسانی", "Last updated") + ": " + SEO_UPDATED, "");
+  return new Response(out.join("\n"), { headers: { "content-type": "text/markdown; charset=utf-8", "cache-control": "public, max-age=3600", vary: "Accept" } });
+}
+function handleKeywordsTxt(url) {
+  const base = seoBase(url);
+  const day = SEO_UPDATED || new Date().toISOString().slice(0, 10);
+  const total = ALL_KEYWORDS.length;
+  const out = [
+    "# " + (tr(SEO.fullName, "en") || SITE.name) + " — keywords and written forms",
+    "# This site: " + base + "/",
+    "# Canonical list: " + base + "/keywords.txt",
+    "# Human page: " + base + "/entities",
+    "# Updated: " + day,
+    "# Total terms: " + total,
+    "#",
+    "# Each section is one entity or one topic. Terms are the written forms this",
+    "# site is found under; they are not separate people, products or claims.",
+    ""
+  ];
+  for (const e of ENTITIES) {
+    out.push("# entity: " + e.name.en + " (" + e.name.fa + ")");
+    out.push(...e.terms);
+    out.push("");
+  }
+  for (const g of KEYWORD_GROUPS) {
+    out.push("# topic: " + g.en);
+    out.push(...g.terms);
+    out.push("");
+  }
+  return new Response(out.join("\n"), { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "public, max-age=3600" } });
+}
+// Form fields are configured per product; only those keys are read back, so a
+// visitor cannot smuggle extra data into the stored order.
+function shopReadFields(fields, form) {
+  const values = {};
+  const missing = [];
+  for (const f of fields) {
+    const v = String(form.get(f.key) || "").trim().slice(0, f.type === "textarea" ? 1200 : 300);
+    if (f.required && !v) missing.push(f.key);
+    if (v) values[f.key] = v;
+  }
+  return { values, missing };
+}
+function shopFieldSummary(fields, values) {
+  return fields.filter((f) => values[f.key]).map((f) => (f.label.en || f.label.fa || f.key) + ": " + values[f.key]).join(" | ").slice(0, 400);
+}
+async function handleShopOrder(request, env) {
+  if (request.method !== "POST") return new Response("Method not allowed", { status: 405 });
+  if (crossSite(request)) return new Response("Forbidden", { status: 403 });
+  let form;
+  try { form = await request.formData(); } catch (e) { return shopRedirect(request, "bad"); }
+  const get = (k) => String(form.get(k) || "").trim();
+  const lang = LANGS.indexOf(get("lang")) !== -1 ? get("lang") : DEFAULT_LANG;
+  const shop = await getShop(env);
+  const product = shop.products.filter((p) => p.id === get("product") && p.active)[0];
+  if (!product) return shopRedirect(request, "missing", lang);
+  if (product.mode === "redirect" && product.url) {
+    return new Response(null, { status: 303, headers: { location: product.url, "cache-control": "no-store" } });
+  }
+  if (product.price < 1000) return shopRedirect(request, "amount", lang);
+  const read = shopReadFields(product.fields, form);
+  if (read.missing.length) return shopRedirect(request, "field", lang, product.id);
+  const cfg = await noapayConfig(env);
+  if (!cfg.apiKey) return shopRedirect(request, "unconfigured", lang);
+  const summary = shopFieldSummary(product.fields, read.values);
+  const desc = (tr(product.name, "en") || tr(product.name, "fa")).slice(0, 80) + (summary ? " — " + summary : "");
+  const ref = (crypto.randomUUID ? crypto.randomUUID().replace(/-/g, "") : Date.now().toString(36) + Math.random().toString(36).slice(2)).slice(0, 24);
+  const u = new URL(request.url);
+  const returnUrl = u.origin + "/shop?ref=" + ref + (lang !== DEFAULT_LANG ? "&lang=" + lang : "");
+  try {
+    const res = await fetch("https://noapay.org/api/v1/invoice/create", {
+      method: "POST",
+      headers: { "X-API-Key": cfg.apiKey, "content-type": "application/json" },
+      body: JSON.stringify({ amount: product.price, payment_channel: "web", metadata: desc.slice(0, 250), reuse: false, return_url: returnUrl }),
+      signal: AbortSignal.timeout(2e4)
+    });
+    const data = await res.json().catch(() => null);
+    if (!data || !data.success || !data.data) return shopRedirect(request, "api", lang);
+    const d = data.data;
+    await saveNoaPayOrder(env, ref, {
+      kind: "shop",
+      ref,
+      amount: product.price,
+      desc,
+      lang,
+      status: "pending",
+      payment_url: d.payment_url,
+      invoice_token: d.invoice_token,
+      total_toman: d.total_toman,
+      product: product.id,
+      product_name: tr(product.name, lang) || tr(product.name, "en"),
+      fields: read.values,
+      created: new Date().toISOString()
+    });
+    return new Response(null, { status: 303, headers: { location: d.payment_url, "cache-control": "no-store" } });
+  } catch (e) {
+    return shopRedirect(request, "api", lang);
+  }
+}
+async function handleShopCustom(request, env) {
+  if (request.method !== "POST") return new Response("Method not allowed", { status: 405 });
+  if (crossSite(request)) return new Response("Forbidden", { status: 403 });
+  let form;
+  try { form = await request.formData(); } catch (e) { return shopRedirect(request, "bad"); }
+  const get = (k) => String(form.get(k) || "").trim();
+  const lang = LANGS.indexOf(get("lang")) !== -1 ? get("lang") : DEFAULT_LANG;
+  const shop = await getShop(env);
+  if (!shop.custom.enabled) return shopRedirect(request, "unconfigured", lang);
+  const amount = parseInt(get("amount"), 10);
+  if (!Number.isFinite(amount) || amount < shop.custom.min || amount > 500000000) return shopRedirect(request, "amount", lang);
+  const read = shopReadFields(shop.custom.fields, form);
+  if (read.missing.length) return shopRedirect(request, "field", lang);
+  const cfg = await noapayConfig(env);
+  if (!cfg.apiKey) return shopRedirect(request, "unconfigured", lang);
+  const summary = shopFieldSummary(shop.custom.fields, read.values);
+  const desc = "Custom amount" + (summary ? " — " + summary : "");
+  const ref = (crypto.randomUUID ? crypto.randomUUID().replace(/-/g, "") : Date.now().toString(36) + Math.random().toString(36).slice(2)).slice(0, 24);
+  const u = new URL(request.url);
+  const returnUrl = u.origin + "/shop?ref=" + ref + (lang !== DEFAULT_LANG ? "&lang=" + lang : "");
+  try {
+    const res = await fetch("https://noapay.org/api/v1/invoice/create", {
+      method: "POST",
+      headers: { "X-API-Key": cfg.apiKey, "content-type": "application/json" },
+      body: JSON.stringify({ amount, payment_channel: "web", metadata: desc.slice(0, 250), reuse: false, return_url: returnUrl }),
+      signal: AbortSignal.timeout(2e4)
+    });
+    const data = await res.json().catch(() => null);
+    if (!data || !data.success || !data.data) return shopRedirect(request, "api", lang);
+    const d = data.data;
+    await saveNoaPayOrder(env, ref, {
+      kind: "shop",
+      ref,
+      amount,
+      desc,
+      lang,
+      status: "pending",
+      payment_url: d.payment_url,
+      invoice_token: d.invoice_token,
+      total_toman: d.total_toman,
+      product: "custom",
+      product_name: tr(shop.custom.title, lang) || "Custom amount",
+      fields: read.values,
+      created: new Date().toISOString()
+    });
+    return new Response(null, { status: 303, headers: { location: d.payment_url, "cache-control": "no-store" } });
+  } catch (e) {
+    return shopRedirect(request, "api", lang);
+  }
+}
+function shopRedirect(request, code, lang, product) {
+  let path = "/shop?error=" + encodeURIComponent(code);
+  if (lang && lang !== DEFAULT_LANG) path += "&lang=" + encodeURIComponent(lang);
+  if (product) path += "#" + encodeURIComponent(product);
+  return new Response(null, { status: 303, headers: { location: path, "cache-control": "no-store" } });
 }
 
 // NoaPay config and orders stored in KV (noapay:v1, noapay:orders).
@@ -4400,144 +4836,6 @@ const NOAPAY_STATUS = {
   paid: { fa: "پرداخت تأیید شد", en: "Payment confirmed", cls: "paid" },
   failed: { fa: "پرداخت ناموفق یا لغو شد", en: "Payment failed or cancelled", cls: "failed" }
 };
-
-async function handleShop2Page(request, url, env) {
-  const lang = pageLang(url);
-  const base = seoBase(url);
-  const S = (fa, en) => shopText(lang, fa, en);
-  const cfg = await noapayConfig(env);
-  const ref = ((url.searchParams && url.searchParams.get("ref")) || "").trim();
-  const tokenParam = ((url.searchParams && url.searchParams.get("token")) || "").trim();
-  const key = ref || tokenParam;
-  const error = ((url.searchParams && url.searchParams.get("error")) || "").trim();
-  let order = key ? await noapayOrder(env, key) : null;
-  // A fresh return from NoaPay: ask the invoice API in case the webhook is late.
-  if (order && order.invoice_token && order.status !== "paid" && cfg.apiKey) {
-    try {
-      const r = await fetch("https://noapay.org/api/v1/invoice/" + encodeURIComponent(order.invoice_token), {
-        headers: { "X-API-Key": cfg.apiKey },
-        signal: AbortSignal.timeout(6e3)
-      });
-      if (r.ok) {
-        const j = await r.json().catch(() => null);
-        const raw = j && j.data && j.data.status ? String(j.data.status) : "";
-        const st = noapayState(raw);
-        if (raw && st !== order.status) {
-          await saveNoaPayOrder(env, key, { status: st, checked: new Date().toISOString() });
-          order.status = st;
-        }
-      }
-    } catch (e) {}
-  }
-  const title = S("فروشگاه ۲ — فاکتور و پرداخت دلخواه", "Shop 2 — custom invoice and payment");
-  const desc = S(
-    "در فروشگاه ۲ می‌توانید مبلغ دلخواه را با فاکتور امن NoaPay پرداخت کنید یا از لینک پرداخت دستی استفاده کنید.",
-    "Shop 2 lets you pay any amount with a secure NoaPay invoice, or use the manual payment link."
-  );
-  let body = achInline() + "<h1>" + escHtml(title) + "</h1>";
-  body += '<p class="lede">' + escHtml(desc) + "</p>";
-  if (error) {
-    const msg = {
-      amount: S("مبلغ معتبر نیست؛ حداقل ۱٬۰۰۰ تومان.", "That amount is not valid; the minimum is 1,000 Toman."),
-      api: S("ساخت فاکتور در NoaPay انجام نشد. کمی بعد دوباره تلاش کنید.", "NoaPay could not create the invoice. Please try again shortly."),
-      bad: S("درخواست کامل نبود.", "The request was incomplete.")
-    }[error] || S("مشکلی پیش آمد؛ دوباره تلاش کنید.", "Something went wrong; please try again.");
-    body += '<div class="status failed" role="alert">' + escHtml(msg) + "</div>";
-  }
-  if (order) {
-    const st = NOAPAY_STATUS[order.status] || NOAPAY_STATUS.pending;
-    body += '<div class="status ' + st.cls + '" role="status">' + escHtml(S(st.fa, st.en)) + "</div>";
-    if (order.total_toman) body += '<p class="meta">' + escHtml(S("مبلغ:", "Amount:")) + " " + escHtml(String(order.total_toman)) + " " + escHtml(S("تومان", "Toman")) + "</p>";
-    if (order.desc) body += '<p dir="auto">' + escHtml(order.desc) + "</p>";
-    if (order.status === "pending" && order.payment_url) {
-      body += '<p class="np-actions"><a class="act" href="' + escHtml(order.payment_url) + '" target="_blank" rel="noopener">' + escHtml(S("رفتن به صفحهٔ پرداخت", "Go to the payment page")) + "</a></p>";
-    } else if (order.status === "review") {
-      body += '<p class="muted">' + escHtml(S("اگر مبلغ کسر شده، تأیید معمولاً چند دقیقه طول می‌کشد. این صفحه را بعداً دوباره باز کنید.", "If the amount was charged, confirmation usually takes a few minutes. Reopen this page later.")) + "</p>";
-    } else if (order.status === "paid") {
-      body += achUnlockInline("shop2-buy");
-    } else if (order.status === "failed") {
-      body += '<p class="muted">' + escHtml(S("مبلغی کسر نشده یا پرداخت برگشت خورده است. می‌توانید فاکتور تازه بسازید.", "Nothing was charged or the payment was returned. You can create a new invoice.")) + "</p>";
-    }
-    body += '<p class="back"><a href="' + escHtml(base + "/shop2" + (lang === DEFAULT_LANG ? "" : "?lang=" + lang)) + '">' + escHtml(S("فاکتور تازه / خرید دیگر", "New invoice / buy again")) + "</a></p>";
-  } else {
-    if (cfg.paymentLink) {
-      body += "<h2>" + escHtml(S("پرداخت دستی", "Direct payment")) + "</h2>";
-      body += '<p>' + escHtml(S("مبلغ را با هماهنگی قبلی از طریق لینک پرداخت زیر پرداخت کنید. بعد از پرداخت، رسید را در تلگرام بفرستید.", "Pay the agreed amount through the payment link below, then send the receipt on Telegram.")) + "</p>";
-      body += '<p class="np-actions"><a class="act" href="' + escHtml(cfg.paymentLink) + '" target="_blank" rel="noopener" onclick="lzAch(\'shop2-buy\')">' + escHtml(S("پرداخت دستی ←", "Pay directly →")) + "</a></p>";
-    }
-    if (cfg.apiKey) {
-      body += "<h2>" + escHtml(S("ساخت فاکتور با مبلغ دلخواه", "Create an invoice for any amount")) + "</h2>";
-      body += '<form method="post" action="/api/noapay/create" onsubmit="lzAch(\'shop2-invoice\')">' +
-        '<input type="hidden" name="lang" value="' + escHtml(lang) + '">' +
-        '<label for="npAmount">' + escHtml(S("مبلغ (تومان)", "Amount (Toman)")) + '</label>' +
-        '<input id="npAmount" name="amount" type="number" min="1000" step="1000" inputmode="numeric" required placeholder="100000">' +
-        '<label for="npDesc">' + escHtml(S("توضیح (اختیاری)", "Description (optional)")) + '</label>' +
-        '<input id="npDesc" name="desc" type="text" maxlength="120" placeholder="' + escHtml(S("مثلاً حمایت از پروژه", "e.g. supporting the project")) + '">' +
-        '<p class="np-actions"><button type="submit">' + escHtml(S("ساخت فاکتور", "Create invoice")) + "</button></p></form>";
-      body += '<p class="muted">' + escHtml(S("پرداخت با NoaPay انجام می‌شود و بعد از تأیید، وضعیت همین صفحه به‌روز می‌شود.", "Payment is handled by NoaPay; after confirmation this page shows the updated status.")) + "</p>";
-    }
-    if (!cfg.paymentLink && !cfg.apiKey) {
-      body += '<p class="empty">' + escHtml(S("فروشگاه ۲ هنوز تنظیم نشده است. از تلگرام پیام بدهید.", "Shop 2 is not configured yet. Send a message on Telegram.")) + "</p>";
-      body += '<p class="np-actions"><a class="act" href="https://t.me/AsliCode" target="_blank" rel="noopener">' + escHtml(S("پیام در تلگرام", "Message on Telegram")) + "</a></p>";
-    }
-    body += '<p class="back"><a href="' + escHtml(base + "/shop" + (lang === DEFAULT_LANG ? "" : "?lang=" + lang)) + '">' + escHtml(S("فروشگاه ۱ (دارمت) →", "Shop 1 (Daramet) →")) + "</a></p>";
-  }
-  body += achUnlockInline("shop2-open");
-  const url0 = base + (lang === DEFAULT_LANG ? "/shop2" : "/shop2?lang=" + lang);
-  const graph = [
-    { "@type": "WebPage", "@id": url0 + "#page", url: url0, name: title, description: desc, inLanguage: seoLangTag(lang), isPartOf: { "@id": base + "/#site" }, about: { "@id": base + "/#person" } },
-    breadcrumb([{ name: SITE.name, url: base + "/" }, { name: title, url: url0 }])
-  ];
-  return new Response(docShell({ base, lang, current: "", title: title, desc: desc, url: url0, urlFor: (l) => base + (l === DEFAULT_LANG ? "/shop2" : "/shop2?lang=" + l), body, graph, robots: order ? "noindex, nofollow" : undefined }), {
-    headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", vary: "Accept" }
-  });
-}
-
-async function handleNoaPayCreate(request, env) {
-  if (request.method !== "POST") return new Response("Method not allowed", { status: 405 });
-  const cfg = await noapayConfig(env);
-  const apiKey = cfg.apiKey || "";
-  if (!apiKey) return new Response("NoaPay not configured (set the API key in /admin/content).", { status: 503, headers: { "content-type": "text/plain; charset=utf-8" } });
-  let form;
-  try { form = await request.formData(); } catch (e) { return new Response("Bad form", { status: 400 }); }
-  const get = (k) => String(form.get(k) || "").trim();
-  const amount = parseInt(get("amount"), 10);
-  const desc = get("desc").slice(0, 120);
-  const lang = LANGS.indexOf(get("lang")) !== -1 ? get("lang") : DEFAULT_LANG;
-  const u = new URL(request.url);
-  const backTo = (code) => new Response(null, { status: 303, headers: { location: "/shop2?error=" + code + (lang !== DEFAULT_LANG ? "&lang=" + lang : ""), "cache-control": "no-store" } });
-  if (!Number.isFinite(amount) || amount < 1000 || amount > 500000000) return backTo("amount");
-  // NoaPay echoes return_url unchanged, so the local reference has to exist
-  // before the invoice is created. The order is stored under that reference;
-  // the webhook finds it again by invoice_token.
-  const ref = (crypto.randomUUID ? crypto.randomUUID().replace(/-/g, "") : Date.now().toString(36) + Math.random().toString(36).slice(2)).slice(0, 24);
-  const returnUrl = u.origin + "/shop2?ref=" + ref + (lang !== DEFAULT_LANG ? "&lang=" + lang : "");
-  try {
-    const res = await fetch("https://noapay.org/api/v1/invoice/create", {
-      method: "POST",
-      headers: { "X-API-Key": apiKey, "content-type": "application/json" },
-      body: JSON.stringify({ amount: amount, payment_channel: "web", metadata: desc || "shop2", reuse: false, return_url: returnUrl }),
-      signal: AbortSignal.timeout(2e4)
-    });
-    const json = await res.json().catch(() => null);
-    if (!json || !json.success || !json.data) return backTo("api");
-    const d = json.data;
-    await saveNoaPayOrder(env, ref, {
-      ref: ref,
-      amount: amount,
-      desc: desc,
-      lang: lang,
-      status: "pending",
-      payment_url: d.payment_url,
-      invoice_token: d.invoice_token,
-      total_toman: d.total_toman,
-      created: new Date().toISOString()
-    });
-    return new Response(null, { status: 303, headers: { location: d.payment_url, "cache-control": "no-store" } });
-  } catch (e) {
-    return backTo("api");
-  }
-}
 
 async function handleNoaPayWebhook(request, env) {
   if (request.method !== "POST") return new Response("Method not allowed", { status: 405 });
@@ -4714,12 +5012,13 @@ async function handleContentExport(request, env) {
   if (guard) return guard;
   if (!env.STATS_KV) return new Response("KV not configured", { status: 503 });
   const content = normContent(await env.STATS_KV.get(CONTENT_KEY, "json"));
+  const shop = await getShop(env);
   const day = new Date().toISOString().slice(0, 10);
-  const body = JSON.stringify({ exportedAt: new Date().toISOString(), source: CONTENT_KEY, content }, null, 2) + "\n";
+  const body = JSON.stringify({ exportedAt: new Date().toISOString(), source: CONTENT_KEY, content, shop }, null, 2) + "\n";
   return new Response(body, {
     headers: {
       "content-type": "application/json; charset=utf-8",
-      "content-disposition": 'attachment; filename="content-v1-' + day + '.json"',
+      "content-disposition": 'attachment; filename="site-backup-' + day + '.json"',
       "cache-control": "no-store",
       "x-robots-tag": "noindex, nofollow"
     }
@@ -4781,168 +5080,374 @@ async function submitIndexNow(env, paths) {
   return results;
 }
 // ── the editing panel: Basic auth with STATS_PASSWORD, never indexed ───────
+// ── One admin panel: every management task in one place ─────────────────────
+// Basic auth with STATS_PASSWORD, never indexed. Each tab is a plain link, so
+// the panel works without JavaScript; only the field builder and the delivery
+// mode switch use it.
+var ADMIN_CSS = `
+body.adm{padding:0;background:#eef6f1}
+.adm-top{position:sticky;top:0;z-index:20;display:flex;align-items:center;justify-content:space-between;gap:.8rem;flex-wrap:wrap;padding:.65rem clamp(.8rem,3vw,1.6rem);background:rgba(255,255,255,.92);border-bottom:1px solid var(--border);backdrop-filter:blur(14px)}
+.adm-brand{display:inline-flex;align-items:center;gap:.55rem;font-weight:800;color:var(--text);text-decoration:none;font-size:1rem}
+.adm-brand img{width:34px;height:34px;border-radius:10px}
+.adm-brand small{font-weight:600;color:var(--muted);font-size:.78rem;padding:.12rem .5rem;border-radius:999px;background:var(--green-4)}
+.adm-links{display:flex;align-items:center;gap:.3rem;flex-wrap:wrap}
+.adm-links>a{padding:.35rem .65rem;border-radius:999px;font-size:.82rem;font-weight:700;color:var(--muted);text-decoration:none}
+.adm-links>a:hover{background:var(--green-4);color:var(--link)}
+.adm-wrap{max-width:1180px;margin:0 auto;padding:1.1rem clamp(.8rem,3vw,1.6rem) 3rem}
+.adm-head h1{margin:.2rem 0 .15rem;font-size:1.5rem}
+.adm-head p{margin:0 0 1rem;color:var(--muted);font-size:.9rem}
+.adm-body{display:grid;grid-template-columns:210px minmax(0,1fr);gap:1.1rem;align-items:start}
+.adm-tabs{position:sticky;top:72px;display:flex;flex-direction:column;gap:.2rem;padding:.45rem;border:1px solid var(--border);border-radius:16px;background:rgba(255,255,255,.72)}
+.adm-tabs a{display:flex;align-items:center;gap:.5rem;padding:.55rem .7rem;border-radius:11px;font-size:.88rem;font-weight:700;color:var(--ink-soft);text-decoration:none}
+.adm-tabs a:hover{background:var(--green-4);color:var(--link)}
+.adm-tabs a[aria-current="true"]{background:var(--link);color:#fff;box-shadow:0 8px 18px rgba(63,158,120,.2)}
+.adm-tabs .n{margin-inline-start:auto;font-size:.72rem;opacity:.75}
+.adm-panel{min-width:0}
+.adm-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:.7rem;margin:0 0 1rem}
+.adm-card{padding:.9rem 1rem;border:1px solid var(--border);border-radius:16px;background:rgba(255,255,255,.78)}
+.adm-card b{display:block;font-size:1.5rem;line-height:1.3;color:var(--link)}
+.adm-card span{font-size:.8rem;color:var(--muted)}
+.adm-box{border:1px solid var(--border);border-radius:18px;background:rgba(255,255,255,.78);padding:1rem 1.1rem;margin:0 0 1.1rem}
+.adm-box>h2,.adm-box>h3,.adm-box>summary{margin:0 0 .3rem;font-size:1rem;font-weight:800}
+.adm-box>summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:.5rem}
+.adm-box>summary::-webkit-details-marker{display:none}
+.adm-box>summary::after{content:"+";margin-inline-start:auto;font-size:1.2rem;color:var(--link)}
+.adm-box[open]>summary::after{content:"−"}
+.adm-box .hint{margin:0 0 .8rem;color:var(--muted);font-size:.82rem}
+.adm-form .row2{display:grid;grid-template-columns:1fr 1fr;gap:.7rem}
+.adm-form label{display:block;margin:.55rem 0 .2rem;font-size:.82rem;font-weight:700;color:var(--ink-soft)}
+.adm-form input[type=text],.adm-form input[type=url],.adm-form input[type=number],.adm-form input[type=password],.adm-form textarea,.adm-form select{width:100%;padding:.55rem .65rem;border:1px solid #cfe2d8;border-radius:10px;background:#fff;font:inherit;font-size:.9rem;color:var(--text)}
+.adm-form textarea{min-height:6rem;resize:vertical}
+.adm-form .checks{display:flex;flex-wrap:wrap;gap:.4rem 1rem;margin:.5rem 0}
+.adm-form .checks label{display:inline-flex;align-items:center;gap:.35rem;margin:0;font-weight:600}
+.adm-form fieldset{border:1px solid var(--border);border-radius:12px;padding:.6rem .8rem;margin:.8rem 0}
+.adm-form legend{font-size:.82rem;font-weight:800;color:var(--ink-soft);padding:0 .35rem}
+.adm-form button,.adm-btn{display:inline-flex;align-items:center;justify-content:center;gap:.35rem;padding:.55rem 1rem;border:0;border-radius:999px;background:var(--link);color:#fff;font:inherit;font-size:.88rem;font-weight:800;cursor:pointer;text-decoration:none}
+.adm-form button:hover,.adm-btn:hover{background:var(--link-dark)}
+.adm-btn.ghost{background:#fff;color:var(--link);border:1px solid #cfe2d8}
+.adm-btn.danger{background:#b6493f}
+.adm-list{display:flex;flex-direction:column;gap:.5rem;margin:0}
+.adm-item{display:flex;align-items:center;gap:.7rem;flex-wrap:wrap;padding:.65rem .8rem;border:1px solid var(--border);border-radius:13px;background:#fff}
+.adm-item .grow{flex:1;min-width:160px}
+.adm-item b{display:block;font-size:.92rem;line-height:1.6}
+.adm-item .sub{display:block;color:var(--muted);font-size:.78rem}
+.adm-item .ops{display:flex;align-items:center;gap:.35rem;flex-wrap:wrap}
+.adm-item .ops form{margin:0}
+.adm-badge{display:inline-flex;align-items:center;padding:.08rem .5rem;border-radius:999px;font-size:.72rem;font-weight:800}
+.adm-badge.live{background:#e3f5ec;color:#1f5e46}
+.adm-badge.draft{background:#fdf0d5;color:#8a5a00}
+.adm-badge.paid{background:#e3f5ec;color:#1f5e46}
+.adm-badge.pending{background:#fff7e6;color:#8a5a12}
+.adm-badge.review{background:#eef4ff;color:#2a4f91}
+.adm-badge.failed{background:#fdeeee;color:#8c2f2f}
+.adm-del{background:none;border:0;padding:.35rem .5rem;color:#b6493f;font:inherit;font-size:.8rem;font-weight:700;cursor:pointer;border-radius:8px}
+.adm-del:hover{background:#fdeeee}
+.adm-banner{border-radius:13px;padding:.65rem .9rem;background:#e3f5ec;border:1px solid #b9e3cf;color:#1f5e46;font-size:.86rem;font-weight:700;margin:0 0 .9rem;overflow-wrap:anywhere}
+.adm-banner.warn{background:#fff7e6;border-color:#f0dcae;color:#8a5a12}
+.fe{border:1px dashed #cfe2d8;border-radius:12px;padding:.6rem .7rem;margin:.5rem 0 .9rem;background:#fbfefc}
+.fe-head{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;margin:0 0 .5rem}
+.fe-head b{font-size:.84rem}
+.fe-head .cnt{margin-inline-start:auto;font-size:.75rem;color:var(--muted)}
+.fe-row{display:grid;grid-template-columns:1fr 1fr 110px auto auto;gap:.35rem;align-items:center;margin:.35rem 0}
+.fe-row input,.fe-row select{width:100%;padding:.4rem .45rem;border:1px solid #cfe2d8;border-radius:8px;font:inherit;font-size:.82rem;background:#fff}
+.fe-row .req{display:inline-flex;align-items:center;gap:.25rem;font-size:.75rem;white-space:nowrap}
+.fe-row .rm{border:0;background:none;color:#b6493f;font-size:1.05rem;cursor:pointer;padding:.1rem .3rem}
+.fe-add{display:grid;grid-template-columns:1fr 1fr 110px auto auto;gap:.35rem;align-items:end;margin-top:.6rem;padding-top:.55rem;border-top:1px solid var(--border)}
+.fe-add label{font-size:.72rem;margin:0 0 .1rem;display:block}
+.fe-add input,.fe-add select{width:100%;padding:.42rem .45rem;border:1px solid #cfe2d8;border-radius:8px;font:inherit;font-size:.82rem;background:#fff}
+.fe-presets{display:flex;flex-wrap:wrap;gap:.3rem;margin-top:.5rem}
+.fe-presets button{border:1px solid #cfe2d8;background:#fff;color:var(--link);font:inherit;font-size:.76rem;font-weight:700;padding:.28rem .6rem;border-radius:999px;cursor:pointer}
+.adm-off{opacity:.5;pointer-events:none}
+.adm-note{font-size:.8rem;color:var(--muted);margin:.35rem 0 0;overflow-wrap:anywhere}
+.adm-help{line-height:1.9;font-size:.88rem}
+.adm-help code{background:#eef6f1;padding:.05rem .3rem;border-radius:5px;font-size:.85em;overflow-wrap:anywhere;word-break:break-word}
+@media (max-width:860px){
+  .adm-body{grid-template-columns:minmax(0,1fr)}
+  .adm-tabs{position:static;flex-direction:row;overflow-x:auto;scrollbar-width:thin;padding:.35rem}
+  .adm-tabs a{flex:0 0 auto;white-space:nowrap;padding:.45rem .7rem}
+  .adm-tabs .n{display:none}
+}
+@media (max-width:640px){
+  .adm-form .row2{grid-template-columns:1fr}
+  .fe-row,.fe-add{grid-template-columns:1fr 1fr;gap:.4rem}
+  .fe-row .rm,.fe-add button{justify-self:start}
+  .adm-item{align-items:flex-start}
+}
+`;
+function admT(lang, fa, en) { return lang === "fa" ? fa : en; }
+function admUrl(tab, lang) {
+  return "/admin?tab=" + encodeURIComponent(tab) + (lang === "en" ? "&lang=en" : "");
+}
+function admInput(name, label, value, attrs) {
+  return '<label for="af-' + escHtml(name) + '">' + escHtml(label) + '</label><input id="af-' + escHtml(name) + '" name="' + escHtml(name) + '" type="text"' + (attrs || "") + ' value="' + escHtml(value || "") + '">';
+}
+function admArea(name, label, value) {
+  return '<label for="af-' + escHtml(name) + '">' + escHtml(label) + '</label><textarea id="af-' + escHtml(name) + '" name="' + escHtml(name) + '">' + escHtml(value || "") + "</textarea>";
+}
+function admStatusBadge(status, lang) {
+  const st = NOAPAY_STATUS[status] || NOAPAY_STATUS.pending;
+  return '<span class="adm-badge ' + st.cls + '">' + escHtml(admT(lang, st.fa, st.en)) + "</span>";
+}
+function shopFieldsEditor(fields, lang) {
+  const data = (fields || []).map((f) => ({ key: f.key, label: { fa: f.label.fa, en: f.label.en }, type: f.type, required: !!f.required }));
+  const presetBtns = Object.keys(SHOP_FIELD_PRESETS).map((k) => {
+    const p = SHOP_FIELD_PRESETS[k];
+    return '<button type="button" class="fe-preset" data-key="' + escHtml(k) + '" data-fa="' + escHtml(p.fa) + '" data-en="' + escHtml(p.en) + '" data-type="' + escHtml(p.type) + '">+ ' + escHtml(admT(lang, p.fa, p.en)) + "</button>";
+  }).join("");
+  return '<div class="fe" data-fields="' + escHtml(JSON.stringify(data)) + '">' +
+    '<div class="fe-head"><b>' + escHtml(admT(lang, "فیلدهای فرم خرید", "Checkout form fields")) + '</b><span class="cnt" aria-live="polite"></span></div>' +
+    '<div class="fe-list"></div>' +
+    '<div class="fe-add">' +
+    '<div><label>' + escHtml(admT(lang, "برچسب فارسی", "Persian label")) + '</label><input class="fe-fa" type="text" maxlength="60"></div>' +
+    '<div><label>' + escHtml(admT(lang, "برچسب انگلیسی", "English label")) + '</label><input class="fe-en" type="text" maxlength="60"></div>' +
+    '<div><label>' + escHtml(admT(lang, "نوع", "Type")) + '</label><select class="fe-type"><option value="text">text</option><option value="tel">tel</option><option value="email">email</option><option value="url">url</option><option value="number">number</option><option value="textarea">textarea</option></select></div>' +
+    '<label class="req"><input type="checkbox" class="fe-required"> ' + escHtml(admT(lang, "اجباری", "Required")) + "</label>" +
+    '<button type="button" class="fe-add-btn adm-btn ghost">' + escHtml(admT(lang, "افزودن", "Add")) + "</button>" +
+    "</div>" +
+    '<div class="fe-presets">' + presetBtns + "</div>" +
+    '<input type="hidden" name="fields" value="">' +
+    '<p class="adm-note">' + escHtml(admT(lang, "حداکثر ۸ فیلد. فیلدهای اجباری با * در فرم خرید نمایش داده می‌شوند.", "At most 8 fields. Required fields show a * in the checkout form.")) + "</p></div>";
+}
+function adminProductForm(p, lang, isNew) {
+  const L = (fa, en) => admT(lang, fa, en);
+  const f = (name, label, value, attrs) => admInput(name, label, value, attrs);
+  const mode = p ? p.mode : "invoice";
+  return '<form method="post" action="/api/content" class="adm-form mode-form">' +
+    '<input type="hidden" name="action" value="product.save">' +
+    '<input type="hidden" name="tab" value="products">' +
+    '<input type="hidden" name="lang" value="' + escHtml(lang) + '">' +
+    (p ? '<input type="hidden" name="id" value="' + escHtml(p.id) + '">' : "") +
+    '<div class="row2">' + f("pNameFa", L("نام محصول (فارسی)", "Product name (Persian)"), p ? p.name.fa : "", " required") + f("pNameEn", L("نام محصول (انگلیسی)", "Product name (English)"), p ? p.name.en : "") + "</div>" +
+    admArea("pDescFa", L("توضیح (فارسی)", "Description (Persian)"), p ? p.desc.fa : "") +
+    admArea("pDescEn", L("توضیح (انگلیسی)", "Description (English)"), p ? p.desc.en : "") +
+    '<div class="row2">' + f("pPrice", L("قیمت (تومان)", "Price (Toman)"), p ? String(p.price || "") : "", ' type="number" min="0" step="1000" required') + '<div><label for="af-pActive" style="margin-top:.55rem">' + escHtml(L("وضعیت انتشار", "Visibility")) + '</label><div class="checks"><label><input id="af-pActive" type="checkbox" name="active" value="yes"' + (!p || p.active ? " checked" : "") + "> " + escHtml(L("فعال و قابل خرید", "Live and buyable")) + "</label></div></div></div>" +
+    '<fieldset><legend>' + escHtml(L("شیوهٔ تحویل و پرداخت", "Delivery and payment")) + "</legend>" +
+    '<div class="checks">' +
+    '<label><input type="radio" name="mode" value="invoice"' + (mode === "invoice" ? " checked" : "") + "> " + escHtml(L("ساخت فاکتور (پرداخت در همین سایت)", "Create an invoice (pay on this site)")) + "</label>" +
+    '<label><input type="radio" name="mode" value="redirect"' + (mode === "redirect" ? " checked" : "") + "> " + escHtml(L("هدایت به صفحهٔ پرداخت محصول", "Redirect to the product payment page")) + "</label>" +
+    "</div>" +
+    f("pUrl", L("آدرس صفحهٔ محصول (فقط برای حالت دوم، https://…)", "Product page URL (second mode only, https://…)"), p ? p.url : "", ' type="url" placeholder="https://"') +
+    '<p class="adm-note">' + escHtml(L("در حالت «هدایت»، فیلدهای فرم خرید غیرفعال می‌شوند و دکمهٔ خرید به همین آدرس می‌رود.", "In redirect mode the checkout fields are disabled and the buy button opens that URL.")) + "</p></fieldset>" +
+    '<fieldset class="fields-wrap"><legend>' + escHtml(L("اطلاعاتی که هنگام خرید پرسیده می‌شود", "Details asked at checkout")) + "</legend>" +
+    shopFieldsEditor(p ? p.fields : [], lang) + "</fieldset>" +
+    '<p style="margin-top:.8rem"><button type="submit">' + escHtml(isNew ? L("ساخت محصول", "Create product") : L("ذخیرهٔ تغییرات", "Save changes")) + "</button></p></form>";
+}
 async function handleAdminContent(request, env) {
   if (!getEnv(env, "STATS_PASSWORD")) {
     return new Response("Add a STATS_PASSWORD secret (10 characters or more) first.", { status: 503, headers: { "content-type": "text/plain; charset=utf-8" } });
   }
   const guard = basicAuthOr401(request, env, "Content Admin");
   if (guard) return guard;
+  const url = new URL(request.url);
+  const lang = url.searchParams.get("lang") === "en" ? "en" : "fa";
+  const L = (fa, en) => admT(lang, fa, en);
+  const tab = ["overview", "products", "custom", "projects", "posts", "payments", "guestbook", "backup", "help"].indexOf(url.searchParams.get("tab")) !== -1 ? url.searchParams.get("tab") : "overview";
   const c = await getContent(env);
-  const msg = new URL(request.url).searchParams.get("saved") || "";
-  const indexnowParam = new URL(request.url).searchParams.get("indexnow") || "";
+  const shop = await getShop(env);
+  const cfg = await noapayConfig(env);
+  const msg = url.searchParams.get("saved") || "";
+  const indexnowParam = url.searchParams.get("indexnow") || "";
   let indexnowMsg = "";
   if (indexnowParam) {
     try {
       const arr = JSON.parse(indexnowParam);
       indexnowMsg = "IndexNow: " + arr.map(function (r) {
-        if (r.disabled) return "disabled";
-        return r.endpoint.replace(/^https?:\/\//, "").replace(/\/$/, "") + " → " + (r.status || "err") + (r.ok ? " OK" : " FAIL");
+        if (r.disabled) return L("غیرفعال", "disabled");
+        return r.endpoint.replace(/^https?:\/\//, "").replace(/\/$/, "") + " → " + (r.status || L("خطا", "err")) + (r.ok ? " OK" : " FAIL");
       }).join(" | ");
     } catch (e) { indexnowMsg = "IndexNow: " + indexnowParam; }
   }
-  const url = new URL(request.url);
-  const input = "width:100%;padding:.55rem .6rem;border:1px solid #cfe2d8;border-radius:8px;font:inherit;background:#fff;box-sizing:border-box";
-  const form = (action, fields) => '<form method="post" action="/api/content"><input type="hidden" name="action" value="' + action + '">' + fields + '<p><button type="submit">Save</button></p></form>';
-  const field = (name, labelText, type, extra) => '<label for="' + name + '">' + labelText + '</label><input id="' + name + '" name="' + name + '" type="' + (type || "text") + '" style="' + input + '"' + (extra || "") + ">";
-  const area = (name, labelText, value) => '<label for="' + name + '">' + labelText + '</label><textarea id="' + name + '" name="' + name + '" style="' + input + ';min-height:9rem">' + escHtml(value || "") + "</textarea>";
-  const val = (v) => ' value="' + escHtml(v || "") + '"';
-  const statusSel = (name, cur) => '<label for="' + name + '">Status</label><select id="' + name + '" name="' + name + '" style="' + input + '"><option value="published"' + (cur === "draft" ? "" : " selected") + '>Published</option><option value="draft"' + (cur === "draft" ? " selected" : "") + '>Draft</option></select>';
-  const chip = (st) => st === "draft" ? '<span class="st draft">Draft</span>' : '<span class="st live">Published</span>';
-  const editLink = (id) => '<a class="edit" href="#' + escHtml(id) + '">Edit</a>';
-  const delBtn = (action, name, value, label) => '<form method="post" action="/api/content" style="display:inline"><input type="hidden" name="action" value="' + action + '"><input type="hidden" name="' + name + '" value="' + escHtml(value) + '"><button type="submit" class="del">' + label + "</button></form>";
-  const cell = 'padding:6px 8px;border-bottom:1px solid #dbe9e2';
-  const projectRows = c.projects.length ? c.projects.map((p) =>
-    '<tr><td style="' + cell + '">' + escHtml(tr(p.title, "en") || tr(p.title, "fa")) + '</td><td style="' + cell + '">' + escHtml(p.year || "") +
-    '</td><td style="' + cell + '">' + chip(p.status) + '</td><td style="' + cell + '">' + editLink("edit-" + p.id) + delBtn("project.del", "id", p.id, "Delete") + "</td></tr>").join("") : '<tr><td colspan="4" style="padding:8px">Nothing yet.</td></tr>';
-  const postRows = c.posts.length ? c.posts.map((p) =>
-    '<tr><td style="' + cell + '">' + escHtml(tr(p.title, "en") || tr(p.title, "fa")) + '</td><td style="' + cell + '">' + escHtml(p.date) +
-    '</td><td style="' + cell + '">' + chip(p.status) + '</td><td style="' + cell + '">' +
-    (p.status === "draft" ? '<a class="preview" href="/blog/' + escHtml(p.slug) + '" target="_blank" rel="noopener noreferrer">Preview</a> ' : '') +
-    editLink("edit-" + p.slug) + delBtn("post.del", "slug", p.slug, "Delete") + "</td></tr>").join("") : '<tr><td colspan="4" style="padding:8px">Nothing yet.</td></tr>';
-  const projectEdits = c.projects.length ? c.projects.map((p) =>
-    '<details id="edit-' + escHtml(p.id) + '"><summary>' + escHtml(tr(p.title, "en") || tr(p.title, "fa")) + " — " + (p.status === "draft" ? "draft" : "published") + "</summary>" +
-    form("project.edit",
-      '<input type="hidden" name="id" value="' + escHtml(p.id) + '">' +
-      field("pTitleEn", "Title (English)", "text", " required" + val(p.title.en)) +
-      field("pTitleFa", "Title (Persian)", "text", val(p.title.fa)) +
-      area("pDescEn", "Description (English)", p.desc.en) +
-      area("pDescFa", "Description (Persian)", p.desc.fa) +
-      field("pUrl", "Link (https://…)", "url", val(p.url)) +
-      field("pTags", "Tags, comma separated (Go, Linux)", "text", val(p.tags.join(", "))) +
-      field("pYear", "Year (2026)", "number", ' min="2000" max="2100"' + val(p.year)) +
-      statusSel("pStatus", p.status)) + "</details>").join("") : '<p class="muted">Nothing to edit yet.</p>';
-  const postEdits = c.posts.length ? c.posts.map((p) =>
-    '<details id="edit-' + escHtml(p.slug) + '"><summary>' + escHtml(tr(p.title, "en") || tr(p.title, "fa")) + " — " + p.slug + " — " + (p.status === "draft" ? "draft" : "published") + "</summary>" +
-    form("post.edit",
-      '<input type="hidden" name="slug" value="' + escHtml(p.slug) + '">' +
-      field("sTitleEn", "Title (English)", "text", " required" + val(p.title.en)) +
-      field("sTitleFa", "Title (Persian)", "text", val(p.title.fa)) +
-      area("sDescEn", "Summary (English, one or two sentences)", p.desc.en) +
-      area("sDescFa", "Summary (Persian)", p.desc.fa) +
-      field("sDate", "Date (YYYY-MM-DD)", "date", val(p.date)) +
-      area("sBodyEn", "Body (English). ## heading, - list, **bold**, `code`, [text](https://link)", p.body.en) +
-      area("sBodyFa", "Body (Persian). Same markup.", p.body.fa) +
-      statusSel("sStatus", p.status)) + "</details>").join("") : '<p class="muted">Nothing to edit yet.</p>';
-  const curCfg = await noapayConfig(env);
-  // Only ids/titles go into the page: enough for the restore preview to count
-  // new vs updated items without shipping the whole content entry twice.
-  const curLite = {
-    projects: c.projects.map((p) => ({ id: p.id, title: tr(p.title, "en") || tr(p.title, "fa") })),
-    posts: c.posts.map((p) => ({ slug: p.slug, title: tr(p.title, "en") || tr(p.title, "fa") }))
-  };
-  const html = "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">" +
-    '<meta name="robots" content="noindex,nofollow"><title>Content · ' + escHtml(SITE.name) + "</title><style>" + PROSE_CSS +
-    ".wrap{max-width:900px}label{display:block;font-size:.9rem;color:var(--muted);margin:.7rem 0 .25rem}fieldset{border:1px solid var(--border);border-radius:18px;padding:1rem 1.1rem;margin:1.4rem 0;background:rgba(255,255,255,.5)}legend{font-weight:700;padding:0 .4rem}input,textarea,select{max-width:100%}" +
-    "button.del{background:#b6493f;padding:.3rem .7rem;font-size:.85rem}button.del:hover{background:#9d3d35}" +
-    "a.edit{display:inline-block;margin-inline-end:.8rem;font-size:.85rem;font-weight:600;color:#2b7357;text-decoration:none;border-bottom:1px solid rgba(43,115,87,.35)}a.edit:hover{border-bottom-color:#2b7357}a.preview{display:inline-block;margin-inline-end:.8rem;font-size:.85rem;font-weight:600;color:#1f5e46;text-decoration:none;border-bottom:1px solid rgba(31,94,70,.35)}a.preview:hover{border-bottom-color:#1f5e46}details:target{border-color:#79c5a4;box-shadow:0 0 0 3px rgba(79,191,146,.18)}" +
-    "details{border:1px solid #dbe9e2;border-radius:14px;padding:.6rem .9rem;margin:.6rem 0;background:#fff}summary{cursor:pointer;font-weight:600;font-size:.92rem}" +
-    ".st{display:inline-block;padding:.1rem .5rem;border-radius:999px;font-size:.78rem;font-weight:600}.st.draft{background:#fdf0d5;color:#8a5a00}.st.live{background:#e3f5ec;color:#1f5e46}" +
-    "table{width:100%;border-collapse:collapse;font-size:.9rem;margin:.5rem 0 1rem}td{padding:.5rem .3rem}</style></head><body><div class=\"wrap\">" +
-    '<header class="top"><a class="brand" href="/"><img src="/logo.png" alt="" width="40" height="40" />' + escHtml(SITE.name) + '</a><div class="lang"><a href="/projects">Projects</a><a href="/blog">Blog</a><a href="/admin/guestbook">Guestbook</a><a href="/stats">Stats</a><a href="/admin/content.json" download>Backup JSON</a></div></header>' +
-    '<main class="card">' +
-    "<h1>Projects and posts</h1>" +
-    '<p class="muted">Changes go live within a minute on the page, the markdown twin (/projects.md, /blog.md) and the RSS feed. Drafts stay out of all of those. <a href="/admin/content.json" download>Download a JSON backup</a> of the whole content entry. Changed public URLs are submitted to Bing and Yandex through IndexNow after each save. Nothing here is indexed: /admin/ is blocked in robots.txt.</p>' +
-    (msg ? "<p><strong>" + escHtml(msg) + "</strong></p>" : "") +
-    (indexnowMsg ? "<p class=\"muted\" style=\"font-size:.85rem\"><strong>" + escHtml(indexnowMsg) + "</strong></p>" : "") +
-    "<h2>Projects</h2><table><thead><tr><th align=\"left\">Title</th><th align=\"left\">Year</th><th align=\"left\">Status</th><th></th></tr></thead><tbody>" + projectRows + "</tbody></table>" +
-    "<fieldset><legend>Add a project</legend>" + form("project.add",
-      field("pTitleEn", "Title (English)", "text", " required") +
-      field("pTitleFa", "Title (Persian)") +
-      area("pDescEn", "Description (English)") +
-      area("pDescFa", "Description (Persian)") +
-      field("pUrl", "Link (https://…)", "url") +
-      field("pTags", "Tags, comma separated (Go, Linux)") +
-      field("pYear", "Year (2026)", "number", ' min="2000" max="2100"') +
-      statusSel("pStatus", "published")) + "</fieldset>" +
-    "<h3>Edit a project</h3>" + projectEdits +
-    "<h2>Posts</h2><table><thead><tr><th align=\"left\">Title</th><th align=\"left\">Date</th><th align=\"left\">Status</th><th></th></tr></thead><tbody>" + postRows + "</tbody></table>" +
-    "<fieldset><legend>Write a post</legend>" + form("post.add",
-      field("sTitleEn", "Title (English)", "text", " required") +
-      field("sTitleFa", "Title (Persian)") +
-      field("sSlug", "Slug (letters, numbers, dashes; empty = from the English title)") +
-      area("sDescEn", "Summary (English, one or two sentences)") +
-      area("sDescFa", "Summary (Persian)") +
-      field("sDate", "Date (YYYY-MM-DD, empty = today)", "date") +
-      area("sBodyEn", "Body (English). ## heading, - list, **bold**, `code`, [text](https://link)") +
-      area("sBodyFa", "Body (Persian). Same markup.") +
-      statusSel("sStatus", "published")) + "</fieldset>" +
-    "<h3>Edit a post</h3>" + postEdits +
-    "<fieldset><legend>NoaPay (Shop 2) settings</legend>" +
-    '<form method="post" action="/api/content"><input type="hidden" name="action" value="noapay.save">' +
-    field("npApiKey", "API key (empty = keep the saved one)", "password", ' autocomplete="new-password" placeholder="' + escHtml(curCfg.apiKey ? "Saved — type a new key to replace it" : "Not set") + '"') +
-    field("npWebhookSecret", "Webhook secret (empty = keep the saved one)", "password", ' autocomplete="new-password" placeholder="' + escHtml(curCfg.webhookSecret ? "Saved — type a new secret to replace it" : "Not set") + '"') +
-    field("npPaymentLink", "Manual payment link for Shop 2 (optional, https://…)", "url", ' placeholder="https://…" value="' + escHtml(curCfg.paymentLink || "") + '"') +
-    '<p class="muted" style="font-size:.85rem">Webhook URL: https://arshia.rrast.ir/noapay/webhook — Return host: arshia.rrast.ir. The saved key and secret are never printed back; leave a box empty to keep it.</p>' +
-    '<p><button type="submit">Save NoaPay</button></p></form></fieldset>' +
-    "<fieldset><legend>Restore from a JSON backup</legend>" +
-    '<form method="post" action="/api/content" enctype="multipart/form-data" id="restoreForm">' +
-    '<input type="hidden" name="action" value="content.restore">' +
-    '<label for="backup">Backup file (JSON)</label><input id="backup" name="backup" type="file" accept="application/json,.json" style="' + input + '" required>' +
-    '<label for="mode">Mode</label><select id="mode" name="mode" style="' + input + '"><option value="replace">Replace all</option><option value="merge">Merge by id/slug</option></select>' +
-    '<p class="muted" id="restorePreview" aria-live="polite" style="font-size:.9rem;margin:.8rem 0 0">Choose a backup file to see how many projects and posts it will change.</p>' +
-    '<label style="display:flex;align-items:center;gap:.4rem;margin:.6rem 0"><input type="checkbox" name="confirm" value="yes" required> I understand this will overwrite content</label>' +
-    '<p><button type="submit" id="restoreBtn">Restore</button></p></form></fieldset>' +
-    "</main></div>" +
-    // The Edit link beside a row jumps to its form; a closed <details> cannot be
-    // opened by the :target selector, so open it here.
-    "<script>function openEdit(h){var el=document.getElementById(String(h||'').replace(/^#/,''));if(!el||el.tagName!=='DETAILS')return false;el.open=true;el.scrollIntoView({block:'start'});return true;}" +
-    "document.addEventListener('click',function(e){var a=e.target.closest('a.edit');if(a)openEdit(a.getAttribute('href'));});" +
-    "if(location.hash)try{openEdit(decodeURIComponent(location.hash));}catch(e){}" +
-    "var CUR=" + scriptJson(curLite) + ";" +
-    "(function(){var f=document.getElementById('backup'),m=document.getElementById('mode'),pv=document.getElementById('restorePreview'),btn=document.getElementById('restoreBtn');" +
-    "if(!f||!pv||!m||!btn)return;var parsed=null,bad='';" +
-    "function pick(d){if(!d||typeof d!=='object')return null;return d.content&&typeof d.content==='object'?d.content:d;}" +
-    "function arr(x){return Array.isArray(x)?x:[];}" +
-    "function report(){" +
-    "if(bad){pv.textContent=bad;btn.disabled=true;return;}" +
-    "if(!parsed){btn.disabled=true;return;}" +
-    "var ip=arr(parsed.projects),is=arr(parsed.posts),cp=arr(CUR.projects),cs=arr(CUR.posts);" +
-    "if(m.value==='replace'){" +
-    "var rp=cp.filter(function(p){return !ip.some(function(x){return x&&x.id===p.id;});}).length;" +
-    "var rs=cs.filter(function(p){return !is.some(function(x){return x&&x.slug===p.slug;});}).length;" +
-    "pv.textContent='Replace: '+ip.length+' project(s) will replace '+cp.length+' ('+rp+' removed), and '+is.length+' post(s) will replace '+cs.length+' ('+rs+' removed).';" +
-    "}else{" +
-    "var np=0,ep=0,ns=0,es=0;" +
-    "ip.forEach(function(x){if(!x)return;if(cp.some(function(p){return p.id===x.id;}))ep++;else np++;});" +
-    "is.forEach(function(x){if(!x)return;if(cs.some(function(p){return p.slug===x.slug;}))es++;else ns++;});" +
-    "pv.textContent='Merge: '+np+' new project(s) added, '+ep+' existing updated; '+ns+' new post(s) added, '+es+' existing updated.';" +
-    "}" +
-    "btn.disabled=false;" +
-    "}" +
-    "f.addEventListener('change',function(){" +
-    "var file=f.files&&f.files[0];parsed=null;bad='';" +
-    "if(!file){pv.textContent='Choose a backup file to see how many projects and posts it will change.';report();return;}" +
-    "var reader=new FileReader();" +
-    "reader.onload=function(){try{var d=JSON.parse(String(reader.result||''));var c=pick(d);" +
-    "if(!c||(!Array.isArray(c.projects)&&!Array.isArray(c.posts))){bad='That JSON has no projects or posts arrays — it does not look like a content backup.';parsed=null;}" +
-    "else{parsed=c;}}catch(e){bad='That file is not valid JSON.';parsed=null;}report();};" +
-    "reader.onerror=function(){bad='Could not read that file.';parsed=null;report();};" +
-    "reader.readAsText(file);" +
-    "});" +
-    "m.addEventListener('change',report);report();})();</script>" +
-    "</body></html>";
+  let gb = [];
+  try { gb = (await env.STATS_KV.get(GUESTBOOK_KEY, "json")) || []; } catch (e) { }
+  let orders = {};
+  try { orders = (await env.STATS_KV.get("noapay:orders", "json")) || {}; } catch (e) { }
+  const orderList = Object.keys(orders).map((k) => Object.assign({ key: k }, orders[k])).filter((o) => o && typeof o === "object").sort((a, b) => String(b.created || b.updated || "").localeCompare(String(a.created || a.updated || ""))).slice(0, 20);
+  let clicks = { total: {}, days: {} };
+  try { clicks = (await env.STATS_KV.get(CLICKS_KEY, "json")) || clicks; } catch (e) { }
+  const today = new Date().toISOString().slice(0, 10);
+  const todayViews = Object.keys((clicks.days && clicks.days[today]) || {}).filter((k) => k === "page" || k.indexOf("u:") === 0).reduce((n, k) => n + (clicks.days[today][k] || 0), 0);
+  const dm = DM_ON ? await darametStats() : null;
+  const goal = dm && dm.goal > 0 ? dm.goal : DONATE.goal || 0;
+  const current = dm ? dm.total : 0;
+  const pct = goal > 0 ? Math.max(0, Math.min(100, Math.round(current / goal * 1000) / 10)) : 0;
+  const tabLink = (id, label, count) => '<a href="' + admUrl(id, lang) + '"' + (id === tab ? ' aria-current="true"' : "") + ">" + escHtml(label) + (count != null ? ' <span class="n">' + count + "</span>" : "") + "</a>";
+  const tabs = '<nav class="adm-tabs" aria-label="' + escHtml(L("بخش‌های مدیریت", "Admin sections")) + '">' +
+    tabLink("overview", L("نمای کلی", "Overview")) +
+    tabLink("products", L("محصولات فروشگاه", "Shop products"), shop.products.length) +
+    tabLink("custom", L("پرداخت دلخواه", "Custom payment")) +
+    tabLink("projects", L("پروژه‌ها", "Projects"), c.projects.length) +
+    tabLink("posts", L("نوشته‌ها", "Posts"), c.posts.length) +
+    tabLink("payments", L("پرداخت‌ها", "Payments")) +
+    tabLink("guestbook", L("یادگاری‌ها", "Guestbook"), gb.length) +
+    tabLink("backup", L("پشتیبان‌گیری", "Backup")) +
+    tabLink("help", L("راهنما", "Help")) +
+    "</nav>";
+  let panel = "";
+  if (tab === "overview") {
+    panel += '<div class="adm-cards">' +
+      '<div class="adm-card"><b>' + shop.products.filter((p) => p.active).length + "</b><span>" + escHtml(L("محصول فعال", "active products")) + "</span></div>" +
+      '<div class="adm-card"><b>' + c.projects.filter((p) => p.status !== "draft").length + "</b><span>" + escHtml(L("پروژهٔ منتشرشده", "published projects")) + "</span></div>" +
+      '<div class="adm-card"><b>' + c.posts.filter((p) => p.status !== "draft").length + "</b><span>" + escHtml(L("نوشتهٔ منتشرشده", "published posts")) + "</span></div>" +
+      '<div class="adm-card"><b>' + gb.length + "</b><span>" + escHtml(L("پیام یادگاری", "guestbook messages")) + "</span></div>" +
+      '<div class="adm-card"><b>' + todayViews + "</b><span>" + escHtml(L("بازدید امروز", "views today")) + "</span></div>" +
+      "</div>";
+    panel += '<div class="adm-box"><h2>' + escHtml(L("حمایت از دارمت", "Daramet support")) + "</h2>" +
+      '<p class="hint">' + escHtml(L("این عدد کاملاً خودکار از دارمت خوانده می‌شود؛ هیچ ورودی دستی ندارد و به این پنل وابسته نیست.", "This number is read from Daramet automatically. It has no manual entry and does not depend on this panel.")) + "</p>" +
+      (dm ? '<p style="margin:0 0 .4rem"><b>' + escHtml(dm.title || DONATE_TITLE) + "</b></p>" +
+        '<div style="height:10px;border-radius:999px;background:#e3efe8;overflow:hidden"><span style="display:block;height:100%;width:' + pct + '%;background:linear-gradient(90deg,#4fbf92,#a5e6c8)"></span></div>' +
+        '<p class="adm-note" dir="ltr" style="text-align:start">' + pct + "% · " + escHtml(shopPriceLabel(current)) + " / " + escHtml(shopPriceLabel(goal)) + " " + escHtml(L("تومان", "Toman")) + " · " + escHtml(String(dm.count || 0)) + " " + escHtml(L("حمایت", "donations")) + "</p>" +
+        '<p class="adm-note"><a href="' + escHtml(dm.link || "https://daramet.com/AsliCode") + '" target="_blank" rel="noopener">daramet.com</a></p>'
+        : '<p class="adm-note" style="color:#8a5a12">' + escHtml(L("دارمت الان پاسخ نداد؛ آخرین مقدار ذخیره‌شده روی سایت نمایش داده می‌شود.", "Daramet did not answer; the last saved value is shown on the site.")) + "</p>") +
+      "</div>";
+    panel += '<div class="adm-box"><h2>' + escHtml(L("میان‌برهای سایت", "Site shortcuts")) + "</h2><p class=\"adm-note\">" +
+      ['/', '/shop', '/projects', '/blog', '/pricing', '/entities', '/stats'].map((u) => '<a href="' + u + '" target="_blank" rel="noopener" style="margin-inline-end:.8rem;font-weight:700;color:var(--link)">' + u + "</a>").join("") + "</p></div>";
+    panel += '<div class="adm-box"><h2>' + escHtml(L("آخرین سفارش‌ها", "Latest orders")) + "</h2>" + (orderList.length ? '<div class="adm-list">' + orderList.slice(0, 5).map((o) => '<div class="adm-item"><div class="grow"><b>' + escHtml(o.product_name || o.desc || o.kind || o.key) + '</b><span class="sub">' + escHtml(shopPriceLabel(o.total_toman || o.amount || 0)) + " " + escHtml(L("تومان", "Toman")) + " · " + escHtml(String(o.created || o.updated || "").slice(0, 16).replace("T", " ")) + '</span></div><div class="ops">' + admStatusBadge(o.status, lang) + "</div></div>").join("") + "</div>" : '<p class="adm-note">' + escHtml(L("هنوز سفارشی ثبت نشده است.", "No order yet.")) + "</p>") + "</div>";
+  } else if (tab === "products") {
+    panel += '<div class="adm-box"><div style="display:flex;align-items:center;justify-content:space-between;gap:.6rem;flex-wrap:wrap"><div><h2 style="margin:0">' + escHtml(L("محصولات فروشگاه", "Shop products")) + '</h2><p class="hint" style="margin:.2rem 0 0">' + escHtml(L("هر محصول را اینجا بسازید؛ در صفحهٔ /shop با قیمت تومان نمایش داده می‌شود.", "Create each product here; it appears on /shop priced in Toman.")) + "</p></div></div></div>";
+    if (shop.products.length) {
+      panel += '<div class="adm-list">' + shop.products.map((p) => {
+        const name = tr(p.name, lang) || tr(p.name, "en") || tr(p.name, "fa");
+        return '<div class="adm-item"><div class="grow"><b dir="auto">' + escHtml(name) + '</b><span class="sub">' + escHtml(shopPriceLabel(p.price)) + " " + escHtml(L("تومان", "Toman")) + " · " + escHtml(p.mode === "redirect" ? L("هدایت به فروشگاه", "redirect") : L("فاکتور", "invoice")) + " · " + escHtml(String(p.fields.length)) + " " + escHtml(L("فیلد", "fields")) + '</span></div><div class="ops">' +
+          '<span class="adm-badge ' + (p.active ? "live" : "draft") + '">' + escHtml(p.active ? L("فعال", "live") : L("غیرفعال", "hidden")) + "</span>" +
+          '<a class="adm-btn ghost" href="#edit-' + escHtml(p.id) + '">' + escHtml(L("ویرایش", "Edit")) + "</a>" +
+          '<form method="post" action="/api/content"><input type="hidden" name="action" value="product.toggle"><input type="hidden" name="id" value="' + escHtml(p.id) + '"><input type="hidden" name="tab" value="products"><input type="hidden" name="lang" value="' + escHtml(lang) + '"><button type="submit" class="adm-del">' + escHtml(p.active ? L("پنهان کن", "Hide") : L("نمایش بده", "Show")) + "</button></form>" +
+          '<form method="post" action="/api/content" onsubmit="return confirm(\'' + escHtml(L("این محصول حذف شود؟", "Delete this product?")) + '\')"><input type="hidden" name="action" value="product.del"><input type="hidden" name="id" value="' + escHtml(p.id) + '"><input type="hidden" name="tab" value="products"><input type="hidden" name="lang" value="' + escHtml(lang) + '"><button type="submit" class="adm-del">' + escHtml(L("حذف", "Delete")) + "</button></form>" +
+          "</div></div>";
+      }).join("") + "</div>";
+    } else {
+      panel += '<p class="adm-note">' + escHtml(L("هنوز محصولی ساخته نشده است. فرم زیر را پر کنید.", "No product yet. Fill the form below.")) + "</p>";
+    }
+    panel += '<details class="adm-box" id="new-product"><summary>' + escHtml(L("ساخت محصول جدید", "Create a new product")) + "</summary>" + adminProductForm(null, lang, true) + "</details>";
+    if (shop.products.length) {
+      panel += '<h3 style="margin:1.4rem 0 .5rem">' + escHtml(L("ویرایش محصولات", "Edit products")) + "</h3>";
+      panel += shop.products.map((p) => '<details class="adm-box" id="edit-' + escHtml(p.id) + '"><summary>' + escHtml(tr(p.name, lang) || tr(p.name, "en") || p.id) + " — " + escHtml(shopPriceLabel(p.price)) + " " + escHtml(L("تومان", "Toman")) + "</summary>" + adminProductForm(p, lang, false) + "</details>").join("");
+    }
+  } else if (tab === "custom") {
+    const cu = shop.custom;
+    panel += '<div class="adm-box"><h2>' + escHtml(L("پرداخت مبلغ دلخواه", "Custom amount payment")) + '</h2><p class="hint">' + escHtml(L("وقتی فعال باشد، دکمه‌ای در گوشهٔ صفحهٔ فروشگاه باز می‌شود و هر مبلغی را با فاکتور می‌پذیرد. فیلدهای انتخابی همین‌جا در همان فرم نمایش داده می‌شوند.", "When enabled, a corner button on the shop page opens a form that accepts any amount by invoice. The fields chosen here appear in that form.")) + "</p>" +
+      '<form method="post" action="/api/content" class="adm-form mode-form"><input type="hidden" name="action" value="custom.save"><input type="hidden" name="tab" value="custom"><input type="hidden" name="lang" value="' + escHtml(lang) + '">' +
+      '<div class="checks"><label><input type="checkbox" name="cEnabled" value="yes"' + (cu.enabled ? " checked" : "") + "> " + escHtml(L("فعال باشد", "Enabled")) + "</label></div>" +
+      '<div class="row2">' + admInput("cMin", L("حداقل مبلغ (تومان)", "Minimum amount (Toman)"), String(cu.min || 1000), ' type="number" min="1000" step="1000" required') + admInput("cTitleFa", L("عنوان فارسی دکمه", "Persian button title"), cu.title.fa) + "</div>" +
+      admInput("cTitleEn", L("عنوان انگلیسی دکمه", "English button title"), cu.title.en) +
+      admArea("cDescFa", L("توضیح فارسی (اختیاری)", "Persian description (optional)"), cu.desc.fa) +
+      admArea("cDescEn", L("توضیح انگلیسی (اختیاری)", "English description (optional)"), cu.desc.en) +
+      "<fieldset><legend>" + escHtml(L("فیلدهای این فرم", "Fields in this form")) + "</legend>" + shopFieldsEditor(cu.fields, lang) + "</fieldset>" +
+      '<p style="margin-top:.8rem"><button type="submit">' + escHtml(L("ذخیرهٔ پرداخت دلخواه", "Save custom payment")) + "</button></p></form></div>";
+  } else if (tab === "projects") {
+    const cell = 'style="padding:.4rem .3rem;vertical-align:top"';
+    panel += '<div class="adm-box"><h2>' + escHtml(L("پروژه‌ها", "Projects")) + "</h2>";
+    panel += c.projects.length ? '<div class="adm-list">' + c.projects.map((p) => '<div class="adm-item"><div class="grow"><b dir="auto">' + escHtml(tr(p.title, lang) || tr(p.title, "en")) + '</b><span class="sub">' + escHtml(p.year || "") + " · " + escHtml(p.status === "draft" ? L("پیش‌نویس", "draft") : L("منتشرشده", "published")) + '</span></div><div class="ops"><a class="adm-btn ghost" href="#edit-' + escHtml(p.id) + '">' + escHtml(L("ویرایش", "Edit")) + "</a>" +
+      '<form method="post" action="/api/content" onsubmit="return confirm(\'' + escHtml(L("این پروژه حذف شود؟", "Delete this project?")) + '\')"><input type="hidden" name="action" value="project.del"><input type="hidden" name="id" value="' + escHtml(p.id) + '"><input type="hidden" name="tab" value="projects"><input type="hidden" name="lang" value="' + escHtml(lang) + '"><button type="submit" class="adm-del">' + escHtml(L("حذف", "Delete")) + "</button></form></div></div>").join("") + "</div>" : '<p class="adm-note">' + escHtml(L("هنوز پروژه‌ای ثبت نشده است.", "No project yet.")) + "</p>";
+    panel += "</div>";
+    panel += '<details class="adm-box"><summary>' + escHtml(L("افزودن پروژه", "Add a project")) + '</summary><form method="post" action="/api/content" class="adm-form"><input type="hidden" name="action" value="project.add"><input type="hidden" name="tab" value="projects"><input type="hidden" name="lang" value="' + escHtml(lang) + '">' +
+      admInput("pTitleEn", L("عنوان انگلیسی", "Title (English)"), "", " required") + admInput("pTitleFa", L("عنوان فارسی", "Title (Persian)"), "") +
+      admArea("pDescEn", L("توضیح انگلیسی", "Description (English)"), "") + admArea("pDescFa", L("توضیح فارسی", "Description (Persian)"), "") +
+      admInput("pUrl", L("لینک (https://…)", "Link (https://…)"), "", ' type="url"') + admInput("pTags", L("تگ‌ها با ویرگول", "Tags, comma separated"), "") +
+      admInput("pYear", L("سال", "Year"), "", ' type="number" min="2000" max="2100"') +
+      '<label for="af-pStatus">' + escHtml(L("وضعیت", "Status")) + '</label><select id="af-pStatus" name="pStatus"><option value="published">' + escHtml(L("منتشرشده", "Published")) + '</option><option value="draft">' + escHtml(L("پیش‌نویس", "Draft")) + "</option></select>" +
+      '<p style="margin-top:.7rem"><button type="submit">' + escHtml(L("ذخیرهٔ پروژه", "Save project")) + "</button></p></form></details>";
+    if (c.projects.length) {
+      panel += '<h3 style="margin:1.4rem 0 .5rem">' + escHtml(L("ویرایش پروژه‌ها", "Edit projects")) + "</h3>";
+      panel += c.projects.map((p) => '<details class="adm-box" id="edit-' + escHtml(p.id) + '"><summary>' + escHtml(tr(p.title, lang) || tr(p.title, "en")) + (p.status === "draft" ? " — " + escHtml(L("پیش‌نویس", "draft")) : "") + '</summary><form method="post" action="/api/content" class="adm-form"><input type="hidden" name="action" value="project.edit"><input type="hidden" name="id" value="' + escHtml(p.id) + '"><input type="hidden" name="tab" value="projects"><input type="hidden" name="lang" value="' + escHtml(lang) + '">' +
+        admInput("pTitleEn", L("عنوان انگلیسی", "Title (English)"), p.title.en, " required") + admInput("pTitleFa", L("عنوان فارسی", "Title (Persian)"), p.title.fa) +
+        admArea("pDescEn", L("توضیح انگلیسی", "Description (English)"), p.desc.en) + admArea("pDescFa", L("توضیح فارسی", "Description (Persian)"), p.desc.fa) +
+        admInput("pUrl", L("لینک (https://…)", "Link (https://…)"), p.url, ' type="url"') + admInput("pTags", L("تگ‌ها با ویرگول", "Tags, comma separated"), p.tags.join(", ")) +
+        admInput("pYear", L("سال", "Year"), p.year, ' type="number" min="2000" max="2100"') +
+        '<label for="af-pStatus-' + escHtml(p.id) + '">' + escHtml(L("وضعیت", "Status")) + '</label><select id="af-pStatus-' + escHtml(p.id) + '" name="pStatus"><option value="published"' + (p.status === "draft" ? "" : " selected") + ">" + escHtml(L("منتشرشده", "Published")) + '</option><option value="draft"' + (p.status === "draft" ? " selected" : "") + ">" + escHtml(L("پیش‌نویس", "Draft")) + "</option></select>" +
+        '<p style="margin-top:.7rem"><button type="submit">' + escHtml(L("ذخیره", "Save")) + "</button></p></form></details>").join("");
+    }
+  } else if (tab === "posts") {
+    panel += '<div class="adm-box"><h2>' + escHtml(L("نوشته‌ها", "Posts")) + "</h2>";
+    panel += c.posts.length ? '<div class="adm-list">' + c.posts.map((p) => '<div class="adm-item"><div class="grow"><b dir="auto">' + escHtml(tr(p.title, lang) || tr(p.title, "en")) + '</b><span class="sub">' + escHtml(p.date || "") + " · " + escHtml(p.status === "draft" ? L("پیش‌نویس", "draft") : L("منتشرشده", "published")) + '</span></div><div class="ops">' +
+      (p.status === "draft" ? '<a class="adm-btn ghost" href="/blog/' + escHtml(p.slug) + '" target="_blank" rel="noopener">' + escHtml(L("پیش‌نمایش", "Preview")) + "</a>" : '<a class="adm-btn ghost" href="/blog/' + escHtml(p.slug) + '" target="_blank" rel="noopener">' + escHtml(L("دیدن", "View")) + "</a>") +
+      '<a class="adm-btn ghost" href="#edit-' + escHtml(p.slug) + '">' + escHtml(L("ویرایش", "Edit")) + "</a>" +
+      '<form method="post" action="/api/content" onsubmit="return confirm(\'' + escHtml(L("این نوشته حذف شود؟", "Delete this post?")) + '\')"><input type="hidden" name="action" value="post.del"><input type="hidden" name="slug" value="' + escHtml(p.slug) + '"><input type="hidden" name="tab" value="posts"><input type="hidden" name="lang" value="' + escHtml(lang) + '"><button type="submit" class="adm-del">' + escHtml(L("حذف", "Delete")) + "</button></form></div></div>").join("") + "</div>" : '<p class="adm-note">' + escHtml(L("هنوز نوشته‌ای ثبت نشده است.", "No post yet.")) + "</p>";
+    panel += "</div>";
+    panel += '<details class="adm-box"><summary>' + escHtml(L("نوشتن نوشتهٔ تازه", "Write a post")) + '</summary><form method="post" action="/api/content" class="adm-form"><input type="hidden" name="action" value="post.add"><input type="hidden" name="tab" value="posts"><input type="hidden" name="lang" value="' + escHtml(lang) + '">' +
+      admInput("sTitleEn", L("عنوان انگلیسی", "Title (English)"), "", " required") + admInput("sTitleFa", L("عنوان فارسی", "Title (Persian)"), "") +
+      admInput("sSlug", L("نشانی (خالی = از عنوان)", "Slug (empty = from the title)"), "") +
+      admArea("sDescEn", L("خلاصهٔ انگلیسی", "Summary (English)"), "") + admArea("sDescFa", L("خلاصهٔ فارسی", "Summary (Persian)"), "") +
+      admInput("sDate", L("تاریخ (YYYY-MM-DD)", "Date (YYYY-MM-DD)"), "", ' type="date"') +
+      admArea("sBodyEn", L("متن انگلیسی (## عنوان، - فهرست، **ضخیم**)", "Body (English). ## heading, - list, **bold**"), "") +
+      admArea("sBodyFa", L("متن فارسی", "Body (Persian)"), "") +
+      '<label for="af-sStatus">' + escHtml(L("وضعیت", "Status")) + '</label><select id="af-sStatus" name="sStatus"><option value="published">' + escHtml(L("منتشرشده", "Published")) + '</option><option value="draft">' + escHtml(L("پیش‌نویس", "Draft")) + "</option></select>" +
+      '<p style="margin-top:.7rem"><button type="submit">' + escHtml(L("ذخیرهٔ نوشته", "Save post")) + "</button></p></form></details>";
+    if (c.posts.length) {
+      panel += '<h3 style="margin:1.4rem 0 .5rem">' + escHtml(L("ویرایش نوشته‌ها", "Edit posts")) + "</h3>";
+      panel += c.posts.map((p) => '<details class="adm-box" id="edit-' + escHtml(p.slug) + '"><summary>' + escHtml(tr(p.title, lang) || tr(p.title, "en")) + " — " + escHtml(p.slug) + '</summary><form method="post" action="/api/content" class="adm-form"><input type="hidden" name="action" value="post.edit"><input type="hidden" name="slug" value="' + escHtml(p.slug) + '"><input type="hidden" name="tab" value="posts"><input type="hidden" name="lang" value="' + escHtml(lang) + '">' +
+        admInput("sTitleEn", L("عنوان انگلیسی", "Title (English)"), p.title.en, " required") + admInput("sTitleFa", L("عنوان فارسی", "Title (Persian)"), p.title.fa) +
+        admArea("sDescEn", L("خلاصهٔ انگلیسی", "Summary (English)"), p.desc.en) + admArea("sDescFa", L("خلاصهٔ فارسی", "Summary (Persian)"), p.desc.fa) +
+        admInput("sDate", L("تاریخ", "Date"), p.date, ' type="date"') +
+        admArea("sBodyEn", L("متن انگلیسی", "Body (English)"), p.body.en) + admArea("sBodyFa", L("متن فارسی", "Body (Persian)"), p.body.fa) +
+        '<label for="af-sStatus-' + escHtml(p.slug) + '">' + escHtml(L("وضعیت", "Status")) + '</label><select id="af-sStatus-' + escHtml(p.slug) + '" name="sStatus"><option value="published"' + (p.status === "draft" ? "" : " selected") + ">" + escHtml(L("منتشرشده", "Published")) + '</option><option value="draft"' + (p.status === "draft" ? " selected" : "") + ">" + escHtml(L("پیش‌نویس", "Draft")) + "</option></select>" +
+        '<p style="margin-top:.7rem"><button type="submit">' + escHtml(L("ذخیره", "Save")) + "</button></p></form></details>").join("");
+    }
+  } else if (tab === "payments") {
+    panel += '<div class="adm-box"><h2>' + escHtml(L("درگاه پرداخت NoaPay", "NoaPay payment gateway")) + '</h2><p class="hint">' + escHtml(L("کلید فقط سمت سرور نگه داشته می‌شود و هیچ‌وقت در صفحه چاپ نمی‌شود. خالی گذاشتن کادر یعنی مقدار قبلی حفظ شود.", "The key stays server-side and is never printed in the page. Leave a box empty to keep the saved value.")) + "</p>" +
+      '<form method="post" action="/api/content" class="adm-form"><input type="hidden" name="action" value="noapay.save"><input type="hidden" name="tab" value="payments"><input type="hidden" name="lang" value="' + escHtml(lang) + '">' +
+      admInput("npApiKey", L("کلید API", "API key"), "", ' type="password" autocomplete="new-password" placeholder="' + escHtml(cfg.apiKey ? L("ذخیره شده — برای تغییر مقدار تازه بگذارید", "Saved — type a new one to replace") : L("تنظیم نشده", "Not set")) + '"') +
+      admInput("npWebhookSecret", L("کلید امضای وب‌هوک", "Webhook signing secret"), "", ' type="password" autocomplete="new-password" placeholder="' + escHtml(cfg.webhookSecret ? L("ذخیره شده — برای تغییر مقدار تازه بگذارید", "Saved — type a new one to replace") : L("تنظیم نشده", "Not set")) + '"') +
+      '<p class="adm-note">' + escHtml(L("آدرس وب‌هوک:", "Webhook URL:")) + ' <code dir="ltr">' + escHtml((SEO_SITE || "https://" + "arshia.rrast.ir") + "/noapay/webhook") + "</code></p>" +
+      '<p style="margin-top:.7rem"><button type="submit">' + escHtml(L("ذخیرهٔ تنظیمات پرداخت", "Save payment settings")) + "</button></p></form></div>";
+    panel += '<div class="adm-box"><h2>' + escHtml(L("سفارش‌ها", "Orders")) + "</h2>" + (orderList.length ? '<div class="adm-list">' + orderList.map((o) => '<div class="adm-item"><div class="grow"><b dir="auto">' + escHtml(o.product_name || o.desc || o.key) + '</b><span class="sub">' + escHtml(o.kind === "shop" ? L("فروشگاه", "shop") : L("پرداخت دلخواه", "custom")) + " · " + escHtml(shopPriceLabel(o.total_toman || o.amount || 0)) + " " + escHtml(L("تومان", "Toman")) + " · " + escHtml(String(o.created || "").slice(0, 16).replace("T", " ")) + '</span></div><div class="ops">' + admStatusBadge(o.status, lang) + (o.invoice_token ? ' <a class="adm-btn ghost" href="https://noapay.org/invoice/' + escHtml(o.invoice_token) + '" target="_blank" rel="noopener">' + escHtml(L("فاکتور", "Invoice")) + "</a>" : "") + "</div></div>").join("") + "</div>" : '<p class="adm-note">' + escHtml(L("هنوز سفارشی ثبت نشده است.", "No order yet.")) + "</p>") + "</div>";
+  } else if (tab === "guestbook") {
+    panel += '<div class="adm-box"><h2>' + escHtml(L("یادگاری‌ها", "Guestbook")) + "</h2>" + (gb.length ? '<div class="adm-list">' + gb.map((m) => '<div class="adm-item"><div class="grow"><b dir="auto">' + escHtml(m.name || L("ناشناس", "Anonymous")) + '</b><span class="sub" dir="auto" style="white-space:pre-wrap">' + escHtml(m.text || "") + " · " + escHtml(String(m.date || "").slice(0, 16).replace("T", " ")) + '</span></div><div class="ops"><form method="post" action="/api/content" onsubmit="return confirm(\'' + escHtml(L("این پیام حذف شود؟", "Delete this message?")) + '\')"><input type="hidden" name="action" value="guestbook.del"><input type="hidden" name="id" value="' + escHtml(m.id) + '"><input type="hidden" name="tab" value="guestbook"><input type="hidden" name="lang" value="' + escHtml(lang) + '"><button type="submit" class="adm-del">' + escHtml(L("حذف", "Delete")) + "</button></form></div></div>").join("") + "</div>" : '<p class="adm-note">' + escHtml(L("هنوز پیامی ثبت نشده است.", "No message yet.")) + "</p>") + "</div>";
+  } else if (tab === "backup") {
+    panel += '<div class="adm-box"><h2>' + escHtml(L("پشتیبان‌گیری", "Backup")) + '</h2><p class="hint">' + escHtml(L("یک فایل JSON از پروژه‌ها، نوشته‌ها و محصولات فروشگاه بگیرید. این فایل شامل کلیدهای پرداخت نیست.", "Download one JSON file with projects, posts and shop products. It does not include payment keys.")) + "</p>" +
+      '<p><a class="adm-btn" href="/admin/content.json" download>' + escHtml(L("دریافت فایل پشتیبان", "Download backup file")) + "</a></p></div>";
+    panel += '<div class="adm-box"><h2>' + escHtml(L("بازگردانی از پشتیبان", "Restore from a backup")) + '</h2><p class="hint">' + escHtml(L("فایل را انتخاب کنید؛ پیش از ثبت، تعداد تغییرها نشان داده می‌شود.", "Choose the file; the number of changes is shown before you confirm.")) + "</p>" +
+      '<form method="post" action="/api/content" enctype="multipart/form-data" id="restoreForm" class="adm-form" data-l-projects="' + escHtml(L("پروژه‌ها: ", "Projects: ")) + '" data-l-posts="' + escHtml(L("نوشته‌ها: ", "posts: ")) + '" data-l-products="' + escHtml(L("محصولات: ", "products: ")) + '" data-l-bad="' + escHtml(L("این فایل شبیه پشتیبان محتوا نیست.", "That file does not look like a content backup.")) + '" data-l-json="' + escHtml(L("فایل JSON معتبر نیست.", "That file is not valid JSON.")) + '" data-l-read="' + escHtml(L("فایل خوانده نشد.", "Could not read the file.")) + '"><input type="hidden" name="action" value="content.restore"><input type="hidden" name="tab" value="backup"><input type="hidden" name="lang" value="' + escHtml(lang) + '">' +
+      '<label for="af-backup">' + escHtml(L("فایل JSON", "JSON file")) + '</label><input id="af-backup" name="backup" type="file" accept="application/json,.json" required>' +
+      '<label for="af-mode">' + escHtml(L("حالت", "Mode")) + '</label><select id="af-mode" name="mode"><option value="replace">' + escHtml(L("جایگزینی کامل", "Replace all")) + '</option><option value="merge">' + escHtml(L("ادغام بر اساس شناسه", "Merge by id")) + "</option></select>" +
+      '<p class="adm-note" id="restorePreview" aria-live="polite">' + escHtml(L("فایل را انتخاب کنید تا تعداد تغییرها دیده شود.", "Choose a file to see how many items will change.")) + "</p>" +
+      '<div class="checks"><label><input type="checkbox" name="confirm" value="yes" required> ' + escHtml(L("می‌دانم که محتوای فعلی بازنویسی می‌شود", "I understand this overwrites current content")) + "</label></div>" +
+      '<p><button type="submit" id="restoreBtn" disabled>' + escHtml(L("بازگردانی", "Restore")) + "</button></p></form></div>";
+  } else if (tab === "help") {
+    panel += '<div class="adm-box adm-help"><h2>' + escHtml(L("راهنمای پنل", "Panel guide")) + "</h2><ul>" +
+      "<li>" + escHtml(L("محصولات: نام، قیمت تومان و فیلدهای فرم خرید را اینجا بسازید. دو حالت تحویل: ساخت فاکتور یا هدایت به صفحهٔ پرداخت محصول.", "Products: set the name, Toman price and checkout fields. Two delivery modes: create an invoice here, or redirect to the product's payment page.")) + "</li>" +
+      "<li>" + escHtml(L("پرداخت دلخواه: دکمهٔ گوشهٔ صفحهٔ فروشگاه فقط وقتی فعال باشد نمایش داده می‌شود و با کلیک باز می‌شود.", "Custom payment: the corner button on /shop appears only when enabled and opens on click.")) + "</li>" +
+      "<li>" + escHtml(L("حمایت: عدد پیشرفت کاملاً خودکار از دارمت خوانده می‌شود و ورودی دستی ندارد.", "Support: the progress number is read from Daramet automatically and has no manual input.")) + "</li>" +
+      "<li>" + escHtml(L("پس از هر ذخیرهٔ پروژه یا نوشته، نتیجهٔ ارسال IndexNow به Bing و Yandex بالای همین صفحه نشان داده می‌شود.", "After each project or post save, the IndexNow result for Bing and Yandex is shown at the top of this page.")) + "</li>" +
+      "<li>" + escHtml(L("آدرس وب‌هوک NoaPay:", "NoaPay webhook URL:")) + ' <code dir="ltr">' + escHtml((SEO_SITE || "https://arshia.rrast.ir") + "/noapay/webhook") + "</code></li>" +
+      "<li>" + escHtml(L("این پنل با رمز STATS_PASSWORD محافظت می‌شود و در robots.txt بسته است.", "This panel is protected by STATS_PASSWORD and blocked in robots.txt.")) + "</li></ul></div>";
+  }
+  const html = "<!DOCTYPE html><html lang=\"" + escHtml(lang) + "\" dir=\"" + (lang === "fa" ? "rtl" : "ltr") + "\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">" +
+    '<meta name="robots" content="noindex,nofollow"><title>' + escHtml(L("پنل مدیریت", "Admin panel")) + " · " + escHtml(SITE.name) + "</title><style>" + PROSE_CSS + ADMIN_CSS + "</style></head><body class=\"adm\">" +
+    '<header class="adm-top"><a class="adm-brand" href="/"><img src="/logo.png" alt="" width="34" height="34">' + escHtml(SITE.name) + " <small>" + escHtml(L("پنل مدیریت", "Admin")) + "</small></a>" +
+    '<nav class="adm-links"><a href="/" target="_blank" rel="noopener">' + escHtml(L("مشاهدهٔ سایت", "View site")) + '</a><a href="/stats" target="_blank" rel="noopener">' + escHtml(L("آمار کامل", "Full stats")) + "</a>" +
+    '<span class="lang"><a href="' + admUrl(tab, "fa") + '"' + (lang === "fa" ? ' aria-current="true"' : "") + ' lang="fa" hreflang="fa-IR">فارسی</a><a href="' + admUrl(tab, "en") + '"' + (lang === "en" ? ' aria-current="true"' : "") + ' lang="en" hreflang="en">English</a></span></nav></header>' +
+    '<main class="adm-wrap"><div class="adm-head"><h1>' + escHtml(L("پنل مدیریت", "Admin panel")) + "</h1><p>" + escHtml(L("همهٔ کارهای سایت در یک جا: فروشگاه، پروژه‌ها، نوشته‌ها، پرداخت‌ها، یادگاری‌ها و پشتیبان.", "Everything in one place: shop, projects, posts, payments, guestbook and backups.")) + "</p></div>" +
+    (msg ? '<div class="adm-banner">' + escHtml(msg) + "</div>" : "") +
+    (indexnowMsg ? '<div class="adm-banner warn">' + escHtml(indexnowMsg) + "</div>" : "") +
+    '<div class="adm-body">' + tabs + '<section class="adm-panel" aria-label="' + escHtml(L("محتوای بخش", "Section content")) + '">' + panel + "</section></div></main>" +
+    "<script>(function(){" +
+    "function feInit(root){var data=[];try{data=JSON.parse(root.getAttribute('data-fields')||'[]')||[];}catch(e){data=[];}" +
+    "var list=root.querySelector('.fe-list'),hidden=root.querySelector('input[name=fields]'),cnt=root.querySelector('.cnt');" +
+    "function put(){hidden.value=JSON.stringify(data);cnt.textContent=data.length+' / 8';}" +
+    "function rowFor(f,i){var d=document.createElement('div');d.className='fe-row';" +
+    "var fa=document.createElement('input');fa.type='text';fa.value=f.label.fa||'';fa.placeholder='نام فارسی';fa.setAttribute('aria-label','label fa');fa.maxLength=60;" +
+    "var en=document.createElement('input');en.type='text';en.value=f.label.en||'';en.placeholder='English label';en.setAttribute('aria-label','label en');en.maxLength=60;" +
+    "var ty=document.createElement('select');['text','tel','email','url','number','textarea'].forEach(function(t){var o=document.createElement('option');o.value=t;o.textContent=t;if(t===f.type)o.selected=true;ty.appendChild(o);});" +
+    "var rq=document.createElement('label');rq.className='req';var cb=document.createElement('input');cb.type='checkbox';cb.checked=!!f.required;rq.appendChild(cb);rq.appendChild(document.createTextNode(' اجباری'));" +
+    "var rm=document.createElement('button');rm.type='button';rm.className='rm';rm.setAttribute('aria-label','remove');rm.textContent='×';" +
+    "fa.addEventListener('input',function(){data[i].label.fa=fa.value;put();});en.addEventListener('input',function(){data[i].label.en=en.value;put();});" +
+    "ty.addEventListener('change',function(){data[i].type=ty.value;put();});cb.addEventListener('change',function(){data[i].required=cb.checked;put();});" +
+    "rm.addEventListener('click',function(){data.splice(i,1);render();});" +
+    "d.appendChild(fa);d.appendChild(en);d.appendChild(ty);d.appendChild(rq);d.appendChild(rm);return d;}" +
+    "function render(){list.innerHTML='';data.forEach(function(f,i){list.appendChild(rowFor(f,i));});put();}" +
+    "function add(f){if(data.length>=8)return;data.push({key:f.key||('cf-'+(Date.now().toString(36)+Math.floor(Math.random()*999))),label:{fa:f.fa||'',en:f.en||''},type:f.type||'text',required:!!f.required});render();}" +
+    "root.querySelectorAll('.fe-preset').forEach(function(b){b.addEventListener('click',function(){add({key:b.getAttribute('data-key'),fa:b.getAttribute('data-fa'),en:b.getAttribute('data-en'),type:b.getAttribute('data-type'),required:false});});});" +
+    "var addBtn=root.querySelector('.fe-add-btn');if(addBtn)addBtn.addEventListener('click',function(){var fa=root.querySelector('.fe-fa'),en=root.querySelector('.fe-en'),ty=root.querySelector('.fe-type'),rq=root.querySelector('.fe-required');if(!fa.value.trim()&&!en.value.trim()){fa.focus();return;}add({fa:fa.value,en:en.value,type:ty.value,required:rq.checked});fa.value='';en.value='';rq.checked=false;fa.focus();});" +
+    "render();}" +
+    "document.querySelectorAll('.fe').forEach(feInit);" +
+    "document.querySelectorAll('.mode-form').forEach(function(f){var wrap=f.querySelector('.fields-wrap'),url=f.querySelector('input[name=pUrl]');function sync(){var m=f.querySelector('input[name=mode]:checked');var red=!!(m&&m.value==='redirect');if(wrap){wrap.classList.toggle('adm-off',red);wrap.querySelectorAll('input,select,textarea,button').forEach(function(el){if(el!==wrap.querySelector('input[name=fields]'))el.disabled=red;});}if(url){url.required=red;}}f.querySelectorAll('input[name=mode]').forEach(function(r){r.addEventListener('change',sync);});sync();});" +
+    "var rf=document.getElementById('restoreForm');if(rf){var fi=document.getElementById('af-backup'),pv=document.getElementById('restorePreview'),btn=document.getElementById('restoreBtn'),parsed=null,bad='';var LBL={p:rf.getAttribute('data-l-projects'),s:rf.getAttribute('data-l-posts'),x:rf.getAttribute('data-l-products'),bad:rf.getAttribute('data-l-bad'),json:rf.getAttribute('data-l-json'),read:rf.getAttribute('data-l-read')};" +
+    "function rep(){if(bad){pv.textContent=bad;btn.disabled=true;return;}if(!parsed){btn.disabled=true;return;}var c=parsed.content&&typeof parsed.content==='object'?parsed.content:parsed;var ip=Array.isArray(c.projects)?c.projects.length:0,is=Array.isArray(c.posts)?c.posts.length:0,sp=parsed.shop&&Array.isArray(parsed.shop.products)?parsed.shop.products.length:0;pv.textContent=LBL.p+ip+', '+LBL.s+is+', '+LBL.x+sp;btn.disabled=false;}" +
+    "fi.addEventListener('change',function(){var f=fi.files&&fi.files[0];parsed=null;bad='';if(!f){rep();return;}var r=new FileReader();r.onload=function(){try{var d=JSON.parse(String(r.result||''));var c=d&&d.content&&typeof d.content==='object'?d.content:d;if(!c||(!Array.isArray(c.projects)&&!Array.isArray(c.posts))){bad="+JSON.stringify(L("این فایل شبیه پشتیبان محتوا نیست.", "That file does not look like a content backup."))+";}else{parsed=d;} }catch(e){bad="+JSON.stringify(L("فایل JSON معتبر نیست.", "That file is not valid JSON."))+";}rep();};r.onerror=function(){bad="+JSON.stringify(L("فایل خوانده نشد.", "Could not read the file."))+";rep();};r.readAsText(f);});rep();}" +
+    "})();</script></body></html>";
   return new Response(html, { headers: { "content-type": "text/html; charset=UTF-8", "cache-control": "no-store", "x-robots-tag": "noindex, nofollow" } });
 }
+
 async function handleContentPost(request, env, ctx) {
   if (crossSite(request)) return new Response("Forbidden", { status: 403 });
   const guard = basicAuthOr401(request, env, "Content Admin");
@@ -4958,15 +5463,27 @@ async function handleContentPost(request, env, ctx) {
   const pass = getEnv(env, "STATS_PASSWORD");
   if (!pass || !basicAuthOk(request, pass)) return new Response("Unauthorized", { status: 401 });
   const current = normContent(await env.STATS_KV.get(CONTENT_KEY, "json"));
+  let shop = await getShop(env);
+  let shopChanged = false;
   const action = get("action");
+  const lang = get("lang") === "en" ? "en" : "fa";
+  const allowedTab = ["overview", "products", "custom", "projects", "posts", "payments", "guestbook", "backup", "help"];
+  const tabOfAction = (a) => {
+    const p = String(a || "").split(".")[0];
+    return { product: "products", project: "projects", post: "posts", custom: "custom", noapay: "payments", guestbook: "guestbook", content: "backup" }[p] || "overview";
+  };
+  const tab = allowedTab.indexOf(get("tab")) !== -1 ? get("tab") : tabOfAction(action);
+  const dest = (extra) => "/admin?tab=" + tab + (lang === "en" ? "&lang=en" : "") + extra;
+  const fail = (text) => redirectTo(request, dest("&saved=" + encodeURIComponent(text)));
   let msg = "";
   // Collected for IndexNow below: which listing changed and, for a post, its slug.
   let touchedSlug = "";
   let touchedDraft = false;
+  let shopUrls = false;
   try {
     if (action === "project.add") {
       const titleEn = get("pTitleEn") || get("pTitleFa");
-      if (!titleEn) return redirectTo(request, "/admin/content?saved=" + encodeURIComponent("A project needs a title."));
+      if (!titleEn) return fail("A project needs a title.");
       current.projects.push({
         id: "prj-" + Date.now().toString(36),
         title: { en: get("pTitleEn"), fa: get("pTitleFa") },
@@ -4980,9 +5497,9 @@ async function handleContentPost(request, env, ctx) {
       msg = "Project added.";
     } else if (action === "project.edit") {
       const p = current.projects.filter((x) => x.id === get("id"))[0];
-      if (!p) return redirectTo(request, "/admin/content?saved=" + encodeURIComponent("That project no longer exists."));
+      if (!p) return fail("That project no longer exists.");
       p.title = { en: get("pTitleEn"), fa: get("pTitleFa") };
-      if (!p.title.en && !p.title.fa) return redirectTo(request, "/admin/content?saved=" + encodeURIComponent("A project needs a title."));
+      if (!p.title.en && !p.title.fa) return fail("A project needs a title.");
       p.desc = { en: get("pDescEn"), fa: get("pDescFa") };
       p.url = get("pUrl");
       p.tags = get("pTags").split(",").map((t) => t.trim()).filter(Boolean);
@@ -4994,12 +5511,12 @@ async function handleContentPost(request, env, ctx) {
       msg = "Project removed.";
     } else if (action === "post.add") {
       const titleEn = get("sTitleEn") || get("sTitleFa");
-      if (!titleEn) return redirectTo(request, "/admin/content?saved=" + encodeURIComponent("A post needs a title."));
+      if (!titleEn) return fail("A post needs a title.");
       const slug = contentSlug(get("sSlug") || get("sTitleEn") || get("sTitleFa"));
-      if (!slug) return redirectTo(request, "/admin/content?saved=" + encodeURIComponent("Could not build a slug; use letters, numbers and dashes."));
-      if (current.posts.some((p) => p.slug === slug)) return redirectTo(request, "/admin/content?saved=" + encodeURIComponent("A post with the slug \"" + slug + "\" already exists."));
+      if (!slug) return fail("Could not build a slug; use letters, numbers and dashes.");
+      if (current.posts.some((p) => p.slug === slug)) return fail("A post with the slug \"" + slug + "\" already exists.");
       const body = get("sBodyEn") || get("sBodyFa");
-      if (!body) return redirectTo(request, "/admin/content?saved=" + encodeURIComponent("A post needs a body."));
+      if (!body) return fail("A post needs a body.");
       touchedSlug = slug;
       touchedDraft = get("sStatus") === "draft";
       current.posts.push({
@@ -5013,13 +5530,13 @@ async function handleContentPost(request, env, ctx) {
       msg = (get("sStatus") === "draft" ? "Draft saved at " : "Post published at ") + "/blog/" + slug + ".";
     } else if (action === "post.edit") {
       const p = current.posts.filter((x) => x.slug === get("slug"))[0];
-      if (!p) return redirectTo(request, "/admin/content?saved=" + encodeURIComponent("That post no longer exists."));
+      if (!p) return fail("That post no longer exists.");
       touchedSlug = p.slug;
       p.title = { en: get("sTitleEn"), fa: get("sTitleFa") };
-      if (!p.title.en && !p.title.fa) return redirectTo(request, "/admin/content?saved=" + encodeURIComponent("A post needs a title."));
+      if (!p.title.en && !p.title.fa) return fail("A post needs a title.");
       p.desc = { en: get("sDescEn"), fa: get("sDescFa") };
       const bodyEn = get("sBodyEn"), bodyFa = get("sBodyFa");
-      if (!bodyEn && !bodyFa) return redirectTo(request, "/admin/content?saved=" + encodeURIComponent("A post needs a body."));
+      if (!bodyEn && !bodyFa) return fail("A post needs a body.");
       p.body = { en: bodyEn, fa: bodyFa };
       if (/^\d{4}-\d{2}-\d{2}$/.test(get("sDate"))) p.date = get("sDate");
       p.status = get("sStatus") === "draft" ? "draft" : "published";
@@ -5028,33 +5545,110 @@ async function handleContentPost(request, env, ctx) {
       touchedSlug = get("slug");
       current.posts = current.posts.filter((p) => p.slug !== touchedSlug);
       msg = "Post removed.";
+    } else if (action === "product.save") {
+      const id = /^[a-z0-9-]{1,40}$/.test(get("id")) ? get("id") : "";
+      const prev = id ? shop.products.filter((p) => p.id === id)[0] : null;
+      const nameFa = get("pNameFa").slice(0, 120);
+      const nameEn = get("pNameEn").slice(0, 120);
+      if (!nameFa && !nameEn) return fail("A product needs a name.");
+      const price = shopInt(get("pPrice"), 0, 1e12);
+      const mode = get("mode") === "redirect" ? "redirect" : "invoice";
+      const url = get("pUrl");
+      if (mode === "redirect" && !/^https:\/\/[^\s]+$/i.test(url)) return fail("Redirect mode needs an https:// product page URL.");
+      if (mode === "invoice" && price > 0 && price < 1000) return fail("An invoice price must be at least 1,000 Toman.");
+      let fields = [];
+      try {
+        fields = shopFields(JSON.parse(get("fields") || "[]"));
+      } catch (e) {
+        fields = [];
+      }
+      const rec = {
+        id: prev ? prev.id : "prd-" + Date.now().toString(36),
+        name: { fa: nameFa, en: nameEn },
+        desc: { fa: get("pDescFa").slice(0, 1200), en: get("pDescEn").slice(0, 1200) },
+        price,
+        mode,
+        url: mode === "redirect" ? url : "",
+        fields,
+        active: get("active") === "yes",
+        created: prev && prev.created ? prev.created : new Date().toISOString().slice(0, 10)
+      };
+      if (prev) Object.assign(prev, rec);
+      else shop.products.push(rec);
+      shopChanged = true;
+      shopUrls = true;
+      msg = prev ? "Product updated." : "Product created.";
+    } else if (action === "product.toggle") {
+      const p = shop.products.filter((x) => x.id === get("id"))[0];
+      if (!p) return fail("That product no longer exists.");
+      p.active = !p.active;
+      shopChanged = true;
+      shopUrls = true;
+      msg = p.active ? "Product is live." : "Product hidden.";
+    } else if (action === "product.del") {
+      shop.products = shop.products.filter((p) => p.id !== get("id"));
+      shopChanged = true;
+      shopUrls = true;
+      msg = "Product removed.";
+    } else if (action === "custom.save") {
+      let fields = [];
+      try {
+        fields = shopFields(JSON.parse(get("fields") || "[]"));
+      } catch (e) {
+        fields = [];
+      }
+      const min = shopInt(get("cMin"), 1000, 1e9);
+      shop.custom = {
+        enabled: get("cEnabled") === "yes",
+        min: min < 1000 ? 1000 : min,
+        title: { fa: get("cTitleFa").slice(0, 80), en: get("cTitleEn").slice(0, 80) },
+        desc: { fa: get("cDescFa").slice(0, 400), en: get("cDescEn").slice(0, 400) },
+        fields
+      };
+      shopChanged = true;
+      shopUrls = true;
+      msg = "Custom payment settings saved.";
+    } else if (action === "guestbook.del") {
+      const id = get("id");
+      if (!id) return fail("Missing message id.");
+      let msgs = [];
+      try {
+        msgs = (await env.STATS_KV.get(GUESTBOOK_KEY, "json")) || [];
+      } catch (e) {
+        msgs = [];
+      }
+      const before = msgs.length;
+      msgs = msgs.filter((m) => m.id !== id);
+      if (msgs.length === before) return fail("That message no longer exists.");
+      await env.STATS_KV.put(GUESTBOOK_KEY, JSON.stringify(msgs));
+      memoStore.delete("gb");
+      msg = "Guestbook message removed.";
     } else if (action === "noapay.save") {
       const cfg = await noapayConfig(env);
       const newKey = get("npApiKey");
       const newSecret = get("npWebhookSecret");
-      const newLink = get("npPaymentLink");
       // An empty box means "keep what is already saved": the panel never echoes
       // the stored key or secret back into the page.
       if (newKey) cfg.apiKey = newKey;
       if (newSecret) cfg.webhookSecret = newSecret;
-      if (newLink && !/^https:\/\//i.test(newLink)) return redirectTo(request, "/admin/content?saved=" + encodeURIComponent("The payment link must start with https://"));
-      cfg.paymentLink = newLink;
       await saveNoaPayConfig(env, cfg);
       msg = "NoaPay config saved.";
     } else if (action === "content.restore" || action === "content.import") {
-      // Restore/merge the whole content:v1 entry from an uploaded JSON backup.
+      // Restore/merge the whole content:v1 entry and the shop catalogue from an
+      // uploaded JSON backup. Payment keys are never part of a backup.
       const file = form.get("backup");
-      if (!file || typeof file.text !== "function") return redirectTo(request, "/admin/content?saved=" + encodeURIComponent("Choose a JSON backup file first."));
-      const confirm = get("confirm") === "yes";
-      if (!confirm) return redirectTo(request, "/admin/content?saved=" + encodeURIComponent("Tick the confirmation box before restoring."));
+      if (!file || typeof file.text !== "function") return fail("Choose a JSON backup file first.");
+      if (get("confirm") !== "yes") return fail("Tick the confirmation box before restoring.");
       let parsed;
-      try { parsed = JSON.parse(await file.text()); }
-      catch (e) { return redirectTo(request, "/admin/content?saved=" + encodeURIComponent("The file is not valid JSON.")); }
-      // /admin/content.json downloads { exportedAt, source, content } — the actual
-      // entry lives under `content`. Older/hand-made files may be the entry itself.
+      try {
+        parsed = JSON.parse(await file.text());
+      } catch (e) {
+        return fail("The file is not valid JSON.");
+      }
+      // /admin/content.json downloads { exportedAt, source, content, shop }.
       const entry = parsed && parsed.content && typeof parsed.content === "object" ? parsed.content : parsed;
-      if (!entry || (typeof entry !== "object") || (!Array.isArray(entry.projects) && !Array.isArray(entry.posts))) {
-        return redirectTo(request, "/admin/content?saved=" + encodeURIComponent("That JSON has no projects or posts arrays — it does not look like a content backup."));
+      if (!entry || typeof entry !== "object" || (!Array.isArray(entry.projects) && !Array.isArray(entry.posts))) {
+        return fail("That JSON has no projects or posts arrays — it does not look like a content backup.");
       }
       const incoming = normContent(entry);
       const mode = get("mode") === "merge" ? "merge" : "replace";
@@ -5073,7 +5667,10 @@ async function handleContentPost(request, env, ctx) {
             const before = JSON.stringify(byId.get(p.id));
             Object.assign(byId.get(p.id), p);
             if (JSON.stringify(byId.get(p.id)) !== before) projectsChanged++;
-          } else { current.projects.push(p); projectsChanged++; }
+          } else {
+            current.projects.push(p);
+            projectsChanged++;
+          }
         }
         const bySlug = new Map(current.posts.map((p) => [p.slug, p]));
         for (const p of incoming.posts) {
@@ -5081,14 +5678,34 @@ async function handleContentPost(request, env, ctx) {
             const before = JSON.stringify(bySlug.get(p.slug));
             Object.assign(bySlug.get(p.slug), p);
             if (JSON.stringify(bySlug.get(p.slug)) !== before) postsChanged++;
-          } else { current.posts.push(p); postsChanged++; }
+          } else {
+            current.posts.push(p);
+            postsChanged++;
+          }
         }
       }
-      msg = "Restored (" + mode + "): " + projectsChanged + " project(s)" + (mode === "replace" ? " (" + projectsRemoved + " removed)" : "") + ", " + postsChanged + " post(s)" + (mode === "replace" ? " (" + postsRemoved + " removed)" : "") + " changed.";
+      let shopMsg = "";
+      if (parsed && parsed.shop && typeof parsed.shop === "object") {
+        const incomingShop = normShop(parsed.shop);
+        if (mode === "replace") {
+          shop = incomingShop;
+        } else {
+          const byProduct = new Map(shop.products.map((p) => [p.id, p]));
+          for (const p of incomingShop.products) {
+            if (byProduct.has(p.id)) Object.assign(byProduct.get(p.id), p);
+            else shop.products.push(p);
+          }
+          if (incomingShop.custom && typeof incomingShop.custom === "object") shop.custom = incomingShop.custom;
+        }
+        shopChanged = true;
+        shopMsg = ", " + incomingShop.products.length + " shop product(s)";
+      }
+      msg = "Restored (" + mode + "): " + projectsChanged + " project(s)" + (mode === "replace" ? " (" + projectsRemoved + " removed)" : "") + ", " + postsChanged + " post(s)" + (mode === "replace" ? " (" + postsRemoved + " removed)" : "") + shopMsg + " changed.";
       touchedSlug = "";
     } else {
-      msg = "Unknown action.";
+      return fail("Unknown action.");
     }
+    if (shopChanged) await saveShop(env, shop);
     await saveContent(env, current);
     let urls = [];
     if (action === "content.restore" || action === "content.import") {
@@ -5096,17 +5713,19 @@ async function handleContentPost(request, env, ctx) {
     } else {
       urls = indexNowPaths(action, touchedSlug, touchedDraft);
     }
+    if (shopUrls) urls.push("/shop");
     // Dedupe.
-    const seen = new Set(); urls = urls.filter((u) => (seen.has(u) ? false : (seen.add(u), true)));
+    const seen = new Set();
+    urls = urls.filter((u) => (seen.has(u) ? false : (seen.add(u), true)));
     let inResult = [];
     if (urls.length) inResult = await submitIndexNow(env, urls);
     const inParam = inResult.length ? "&indexnow=" + encodeURIComponent(JSON.stringify(inResult)) : "";
-    return redirectTo(request, "/admin/content?saved=" + encodeURIComponent(msg) + inParam);
+    return redirectTo(request, dest("&saved=" + encodeURIComponent(msg) + inParam));
   } catch (e) {
-    return redirectTo(request, "/admin/content?saved=" + encodeURIComponent("Could not save: " + String(e && e.message || e)));
+    return fail("Could not save: " + String((e && e.message) || e));
   }
-  return redirectTo(request, "/admin/content?saved=" + encodeURIComponent(msg));
 }
+
 function redirectTo(request, path) {
   return new Response(null, { status: 303, headers: { location: new URL(path, request.url).toString(), "cache-control": "no-store" } });
 }
@@ -5172,7 +5791,7 @@ function handleDevelopers(url) {
     "<p>" + (fa ? "و پرسش طبیعی از محتوای سایت:" : "And a natural-language question over the site content:") + "</p>",
     devPre("curl -s " + base + "/ask \\\n  -H 'content-type: application/json' \\\n  -d '{\"query\":{\"text\":\"who is Arshia Mohebi?\"},\"prefer\":{\"streaming\":false,\"mode\":\"list\"},\"meta\":{\"version\":\"0.55\"}}'"),
     "<h2>" + (fa ? "احراز هویت" : "Authentication") + "</h2>",
-    "<p>" + (fa ? "برای مسیرهای عمومی هیچ احراز هویتی لازم نیست؛ هیچ توکن یا کوکی‌ای هم صادر نمی‌شود. مسیرهای مدیریتی (<code>/admin/*</code>) با HTTP Basic و رمز <code>STATS_PASSWORD</code> محافظت می‌شوند و برای ایجنت‌ها باز نیستند. ساخت فاکتور فروشگاه ۲ فقط از خود صفحه و با کلیدهای NoaPay روی سرور انجام می‌شود؛ API عمومی برای پرداخت وجود ندارد." : "Public routes need no authentication and issue no token or cookie. Admin routes (<code>/admin/*</code>) use HTTP Basic with the <code>STATS_PASSWORD</code> secret and are not open to agents. Shop 2 invoices are created only from the page, with the NoaPay keys kept server-side; there is no public payment API.") + "</p>",
+    "<p>" + (fa ? "برای مسیرهای عمومی هیچ احراز هویتی لازم نیست؛ هیچ توکن یا کوکی‌ای هم صادر نمی‌شود. مسیرهای مدیریتی (<code>/admin/*</code>) با HTTP Basic و رمز <code>STATS_PASSWORD</code> محافظت می‌شوند و برای ایجنت‌ها باز نیستند. ساخت فاکتور فروشگاه فقط از خود صفحه و با کلیدهای NoaPay روی سرور انجام می‌شود؛ API عمومی برای پرداخت وجود ندارد." : "Public routes need no authentication and issue no token or cookie. Admin routes (<code>/admin/*</code>) use HTTP Basic with the <code>STATS_PASSWORD</code> secret and are not open to agents. Shop invoices are created only from the page, with the NoaPay keys kept server-side; there is no public payment API.") + "</p>",
     "<h2>" + (fa ? "ابزارهای MCP" : "MCP tools") + "</h2>",
     "<p>" + (fa ? "سرور MCP این سایت در <code>/mcp</code> قرار دارد و فقط واقعیت‌های منتشرشده را می‌خواند:" : "This site's MCP server lives at <code>/mcp</code> and only reads published facts:") + "</p>",
     "<table><thead><tr><th scope=\"col\">" + (fa ? "ابزار" : "Tool") + "</th><th scope=\"col\">" + (fa ? "توضیح" : "Description") + "</th></tr></thead><tbody>" + tools + "</tbody></table>",
@@ -5226,7 +5845,7 @@ function handleDevMarkdown(url) {
     "", "## " + (fa ? "نسخه‌بندی و کنارگذاری" : "Versioning and deprecation"), "",
     (fa ? "هر پاسخ `x-api-version: 1` دارد و می‌توانید همان هدر را بفرستید. تغییرهای افزودنی بدون نسخهٔ تازه می‌آیند؛ تغییر شکننده مسیر تازه با پیشوند نسخه می‌گیرد و مسیر قدیمی حداقل ۹۰ روز می‌ماند. پاسخ منسوخ هدرهای `Deprecation` (تاریخ اعلام) و `Sunset` (آخرین روز پشتیبانی) دارد. ثبت یادگاری با هدر `Idempotency-Key` تکرارپذیر است: همان کلید تا ۲۴ ساعت پاسخ اول را برمی‌گرداند و پیام دوم نمی‌سازد. فهرست پیام‌ها با `?limit=` و `?offset=` صفحه‌بندی می‌شود." : "Every response carries `x-api-version: 1`, and you may send the same header. Additive changes ship without a new version; a breaking change gets a new versioned path prefix and the old one stays for at least 90 days. A deprecated response carries `Deprecation` (announcement date) and `Sunset` (last supported date). Guestbook posts are retry-safe with `Idempotency-Key`: the same key for 24h returns the first response and writes nothing new. The guestbook list paginates with `?limit=` and `?offset=`."),
     "", "## " + (fa ? "مسیرهای مدیریتی" : "Admin routes"), "",
-    (fa ? "`/admin/*` با HTTP Basic و رمز `STATS_PASSWORD` محافظت می‌شود و برای ایجنت‌ها باز نیست؛ ساخت فاکتور فروشگاه ۲ فقط از خود صفحه و با کلیدهای NoaPay روی سرور انجام می‌شود و API عمومی پرداخت وجود ندارد." : "`/admin/*` uses HTTP Basic with the `STATS_PASSWORD` secret and is not open to agents; shop 2 invoices are created only from the page, with NoaPay keys kept server-side, and there is no public payment API."),
+    (fa ? "`/admin/*` با HTTP Basic و رمز `STATS_PASSWORD` محافظت می‌شود و برای ایجنت‌ها باز نیست؛ ساخت فاکتور فروشگاه فقط از خود صفحه و با کلیدهای NoaPay روی سرور انجام می‌شود و API عمومی پرداخت وجود ندارد." : "`/admin/*` uses HTTP Basic with the `STATS_PASSWORD` secret and is not open to agents; shop invoices are created only from the page, with NoaPay keys kept server-side, and there is no public payment API."),
     "", "## " + (fa ? "فایل‌های ماشینی" : "Machine-readable files"), "",
     "- " + base + "/openapi.json",
     "- " + base + "/.well-known/api-catalog",
@@ -5435,7 +6054,7 @@ function handleApiCatalog(url) {
 }
 var AGENT_SKILLS = [
   { name: "aslicode-site-guide", path: "/skills/aslicode-site-guide.md", text: SKILL_SITE_GUIDE, description: "Read-only facts about Arshia Mohebi (AsliCode): who he is, official links, contact channels and where the machine-readable files live. Use the MCP tools at /mcp or /index.md." },
-  { name: "aslicode-shop2-invoice", path: "/skills/aslicode-shop2-invoice.md", text: SKILL_SHOP2, description: "How shop 2 on arshia.rrast.ir works: manual payment link, custom amount, NoaPay invoice creation from the page only, and what an agent may safely do. No public payment API." }
+  { name: "aslicode-shop", path: "/skills/aslicode-shop.md", text: SKILL_SHOP, description: "How the shop on arshia.rrast.ir works: products from the admin panel, invoice or redirect checkout, custom amount, and what an agent may safely do. No public payment API." }
 ];
 // The digest is taken from the same committed text the asset serves, so it can
 // never drift from the published file.
@@ -5513,8 +6132,8 @@ async function askEntries(env, base, lang) {
   const staticPages = [
     ["/projects", lang === "fa" ? "پروژه‌های عرشیا محبی" : "Projects by Arshia Mohebi", lang === "fa" ? "پروژه‌های عمومی، کد و لینک مخزن‌ها" : "Public projects, code and repository links"],
     ["/blog", lang === "fa" ? "نوشته‌های فنی" : "Technical writing", lang === "fa" ? "یادداشت‌های فنی دربارهٔ Go، لینوکس و وب" : "Technical notes about Go, Linux and the web"],
-    ["/shop", lang === "fa" ? "فروشگاه ۱" : "Shop 1", lang === "fa" ? "محصولات و سفارش" : "Products and ordering"],
-    ["/shop2", lang === "fa" ? "فروشگاه ۲" : "Shop 2", lang === "fa" ? "پرداخت دلخواه و ساخت فاکتور با NoaPay" : "Custom payment and NoaPay invoices"],
+    ["/shop", lang === "fa" ? "فروشگاه" : "Shop", lang === "fa" ? "محصولات با قیمت تومان، خرید با فاکتور یا صفحهٔ پرداخت محصول، و پرداخت مبلغ دلخواه" : "Products priced in Toman, invoice or redirect checkout, and custom-amount payment"],
+    ["/entities", lang === "fa" ? "موجودیت‌ها و نام‌های جایگزین" : "Entities and alternate names", lang === "fa" ? "AsliCode، عرشیا محبی، گمج، ارگنشین، روراست و شکل‌های نوشتاری" : "AsliCode, Arshia Mohebi, Gamaj, Argneshin, RooRast and their spellings"],
     ["/developers", lang === "fa" ? "درگاه توسعه‌دهنده" : "Developer portal", lang === "fa" ? "MCP، OpenAPI، /ask و سندباکس" : "MCP, OpenAPI, /ask and the sandbox"]
   ];
   for (const p of staticPages) out.push({ type: "WebPage", url: base + p[0], name: p[1], description: p[2], body: p[2] });
@@ -5613,7 +6232,7 @@ function mdHome(base, lang) {
   if (LINKS.github) out.push("- [GitHub](" + LINKS.github + ")");
   for (const l of EXTRA_LINKS) out.push("- [" + (tr(l.label, lang) || l.id) + "](" + base + "/go/" + l.id + ")");
   out.push("", "## Pages", "");
-  out.push("- [Home](" + base + "/)", "- [About](" + base + "/about)", "- [Projects](" + base + "/projects)", "- [Blog](" + base + "/blog)", "- [Shop 1](" + base + "/shop)", "- [Shop 2](" + base + "/shop2)", "- [Developers](" + base + "/developers)", "- [Contact](" + base + "/contact)", "- [Privacy](" + base + "/privacy)");
+  out.push("- [Home](" + base + "/)", "- [About](" + base + "/about)", "- [Projects](" + base + "/projects)", "- [Blog](" + base + "/blog)", "- [Shop](" + base + "/shop)", "- [Entities](" + base + "/entities)", "- [Developers](" + base + "/developers)", "- [Contact](" + base + "/contact)", "- [Privacy](" + base + "/privacy)");
   out.push("", "## For agents", "");
   out.push("- MCP: POST " + base + "/mcp (JSON-RPC 2.0; get_profile, list_links, get_link, get_contact, get_sections)");
   out.push("- OpenAPI 3.1: " + base + "/openapi.json");

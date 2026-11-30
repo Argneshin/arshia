@@ -40,11 +40,12 @@ curl -s https://arshia.rrast.ir/mcp \
 - `https://arshia.rrast.ir/index.md` — the whole site as one markdown file.
 - `https://arshia.rrast.ir/llms.txt` — file map for agents.
 - `https://arshia.rrast.ir/sitemap.xml` — every indexable URL.
+- `https://arshia.rrast.ir/pricing` (or `/pricing.md`) — what is free, what is paid and how payment works.
 - `https://arshia.rrast.ir/openapi.json` — OpenAPI 3.1 for the public HTTP endpoints.
 
 ## Rules
 
-- Quote only what these documents publish; do not invent an email address, phone number or price.
+- Quote only what these documents publish; do not invent an email address, phone number or price. Read the price from `/pricing` or the product page.
 - The repository is private, so do not claim its contents are public.
-- For anything transactional, point the person at `https://arshia.rrast.ir/shop2` instead of
+- For anything transactional, point the person at `https://arshia.rrast.ir/shop` instead of
   attempting a payment call.

@@ -61,7 +61,10 @@ main{
   .tile.social{ min-height: 0; gap: .5rem; padding: 1rem .7rem .9rem; }
   .tile.social .icon-wrap{ width: 44px; height: 44px; border-radius: 14px; }
   .tile.social .icon-wrap svg{ width: 21px; height: 21px; }
+  .tile.social .chip{ gap: 4px; padding: 5px 7px 5px 6px; font-size: .7rem; }
+  .tile.social .chip .cp{ width: 10px; height: 10px; }
 }
+.chip .num{ min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ── Language switch ── */
 .lang{
@@ -1746,8 +1749,17 @@ html[data-lang="fa"] .about-en, html[data-lang="en"] .about-fa{ display: none; }
    tap from the top of the page, in the same pill as the footer actions. The
    social tiles use order:-1 to sit above the cards, so this row takes the same
    order and follows them in the grid. ── */
-.pages{ grid-column: 1 / -1; order: -1; display: flex; gap: .6rem; justify-content: center; flex-wrap: wrap; }
-.pages .act{ min-height: 42px; padding: .6rem 1.1rem; text-decoration: none; }
+.pages{ grid-column: 1 / -1; order: -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }
+.pages .act{ min-height: 44px; padding: .6rem 1rem; text-decoration: none; justify-content: center; position: relative; }
+.pages .act .ext{ position: absolute; inset-inline-end: .7rem; width: 13px; height: 13px; opacity: .55; }
+.pages .price-teaser{ grid-column: 1 / -1; display: flex; align-items: center; gap: .5rem; min-height: 44px; padding: .45rem .8rem; border: 1px dashed rgba(31,94,70,.22); border-radius: 14px; background: rgba(255,255,255,.55); color: var(--ink-soft); font-size: .82rem; font-weight: 700; text-decoration: none; transition: background .2s var(--ease), border-color .2s var(--ease); }
+.pages .price-teaser:hover{ background: #fff; border-color: rgba(31,94,70,.34); }
+.price-teaser .pt-main{ display: inline-flex; align-items: center; gap: .35rem; color: var(--link); white-space: nowrap; }
+.price-teaser .pt-main svg{ width: 16px; height: 16px; flex: none; }
+.price-teaser small{ margin-inline-start: auto; overflow: hidden; color: var(--muted); font-size: .74rem; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.price-teaser .pt-arrow{ width: 14px; height: 14px; flex: none; opacity: .55; }
+html[dir="rtl"] .price-teaser .pt-arrow{ transform: scaleX(-1); }
+.pages .act span{ overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ── Phone widths: any control that is its own tap target reaches 40px, the
    same rule the doc pages use. Inline links inside a sentence stay inline. ── */
@@ -1762,7 +1774,10 @@ html[data-lang="fa"] .about-en, html[data-lang="en"] .about-fa{ display: none; }
   .gb-close{ min-height: 42px; }
   .sn-pad button{ min-height: 46px; }
   .pages{ gap: .5rem; }
-  .pages .act{ flex: 1 1 0; justify-content: center; padding: .6rem .5rem; }
+  .pages .act{ padding: .55rem .4rem; font-size: .86rem; }
+  .pages .act .ext{ inset-inline-end: .45rem; width: 11px; height: 11px; }
+  .price-teaser small{ display: none; }
+  .pages .act svg:first-child{ width: 15px; height: 15px; }
   .term-dot{ position: relative; }
   .term-dot::after{ content:""; position:absolute; inset:-14px; }
   .lang{ padding: 4px; }

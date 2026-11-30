@@ -6,6 +6,8 @@
 //  - Never put passwords, tokens or API keys here: this file is public.
 //    Those go in Cloudflare as secrets (see README).
 // ────────────────────────────────────────────────────────────────
+import { NAME_SPELLINGS, ALL_KEYWORDS } from "./src/lexicon.js";
+
 export default {
   // ── Who you are ──
   name: "AsliCode", //      big title, browser tab, share preview
@@ -40,13 +42,13 @@ export default {
     },
     // Every spelling people use for you. Goes into schema.org alternateName,
     // the keyword list, and the visible "about" text below.
-    names: ["عرشیا", "محبی", "راست", "نشین", "عرشیا محبی", "عرشیا راست", "محبی راست", "اصلی", "اصلی کد", "ارگنشین", "ارگ نشین", "ارگ", "Arshia", "Mohebi", "Rast", "Neshin", "Roo", "Arshia Mohebi", "Arshia Rast", "Mohebi Rast", "Asli", "Code", "AsliCode", "Asli Code", "Argneshin", "Arg Neshin", "Arg", "روراست", "RooRast", "RRast", "Roo Rast", "پلتفرم روراست", "RooRast platform"],
-    keywords: ["عرشیا محبی", "عرشیا", "محبی", "راست", "نشین", "عرشیا راست", "محبی راست", "اصلی کد", "اصلی", "کد", "ارگنشین", "ارگ نشین", "ارگ", "لینکدونی", "برنامه‌نویس ایرانی", "لینوکس", "کلادفلر", "تیم ارگنشین", "تیم Argneshin", "گو", "اوبونتو", "Go", "Golang", "Ubuntu", "Argneshin team", "Arg Neshin", "AsliCode", "Arshia Mohebi", "Arshia", "Mohebi", "Rast", "Roo", "Neshin", "Arshia Rast", "Asli", "Code", "Argneshin", "Arg", "link in bio", "developer", "روراست", "RooRast", "RRast", "Roo Rast", "پلتفرم روراست", "RooRast platform", "RooRast.ir", "RRast.ir"],
+    names: NAME_SPELLINGS,
+    keywords: ALL_KEYWORDS.slice(0, 320),
     sameAs: ["https://github.com/Argneshin", "https://t.me/AsliCode", "https://instagram.com/BatVoid"],
     // Public source repo of this site. Linked from /about, /llms.txt and the agent
     // instructions so coding agents can find AGENTS.md and the plugin manifest.
     repo: "https://github.com/Argneshin/arshia",
-    knowsAbout: ["Go", "Linux", "Ubuntu", "Cloudflare Workers", "HTML", "CSS", "JavaScript", "Web development", "Command line tools", "Link in bio pages"],
+    knowsAbout: ["Go", "Golang", "PHP", "JavaScript", "HTML", "CSS", "Bash", "Linux", "Ubuntu", "Debian", "Nginx", "SSH", "VPS", "VPN", "VLESS", "Xray", "WireGuard", "Telegram bots", "Telegram Bot API", "Cloudflare Workers", "Cloudflare", "DNS", "Docker", "Git", "GitHub", "MySQL", "PostgreSQL", "Redis", "Database design", "API design", "Web security", "Server security", "Performance optimization", "DevOps", "Web development", "WordPress", "Website design", "SEO", "GEO", "Answer engine optimization", "Reseller panels"],
 // The paragraph on the page (also used by /llms.txt). Keep it factual:
     // answer engines quote these lines, so no claims you cannot back up.
     about: {
@@ -58,9 +60,9 @@ export default {
     location: { city: { fa: "تهران", en: "Tehran" }, country: "IR" },
     since: 2021, // year programming started: Telegram bots, one-page sites, WordPress, then Go
     // Date the pages were last changed by hand: shown on /about and in schema dateModified.
-    updated: "2026-11-29",
+    updated: "2026-11-30",
     // IndexNow key: it is public by design (the file /<key>.txt must be readable by
-    // the engines). After each publish from /admin/content the changed URLs are
+    // the engines). After each publish from /admin the changed URLs are
     // sent straight to Bing and Yandex, so a new page is queued for indexing in
     // minutes without signing in to any dashboard. Any 8–128 letters, digits or
     // dashes work; this one is random. Set it to "" to turn submissions off.
@@ -101,6 +103,34 @@ export default {
         a: {
           fa: "پروژه‌های عمومی در صفحهٔ /projects این سایت و در سازمان گیت‌هاب Argneshin منتشر می‌شوند. هر چه آنجا نیست، یا خصوصی است یا هنوز منتشر نشده.",
           en: "Public work is published on this site's /projects page and on the Argneshin GitHub organisation. Anything not there is either private or not published yet."
+        }
+      },
+      {
+        q: { fa: "AsliCode یعنی چه و چه کسی است؟", en: "What is AsliCode and who is it?" },
+        a: {
+          fa: "AsliCode نام کاری عرشیا محبی است؛ برنامه‌نویس Go در تیم Argneshin. شکل‌های نوشتاری اصلی کد، اسلی کد، آسلی کد و Asli Code هم به همین هویت اشاره دارند.",
+          en: "AsliCode is the working name of Arshia Mohebi, a Go developer in the Argneshin team. Spellings like Asli Code, اصلی کد and اسلی کد refer to the same identity."
+        }
+      },
+      {
+        q: { fa: "گمج (Gamaj) چیست؟", en: "What is Gamaj?" },
+        a: {
+          fa: "گمج یکی از نام‌های آنلاین مرتبط با AsliCode است و با شکل‌های نوشتاری گاماج، گاماژ، گمچ و گمژ هم جست‌وجو می‌شود.",
+          en: "Gamaj (گمج) is one of the online names associated with AsliCode, also written as Gamaaj, گاماج, گاماژ and گمچ."
+        }
+      },
+      {
+        q: { fa: "Argneshin و روراست چه هستند؟", en: "What are Argneshin and RooRast?" },
+        a: {
+          fa: "Argneshin تیمی است که عرشیا محبی در آن کار می‌کند و کد عمومی پروژه‌ها در سازمان گیت‌هاب آن منتشر می‌شود. روراست (RooRast / RRast) پلتفرمی است که همین سایت یکی از سرویس‌های آن است.",
+          en: "Argneshin is the team Arshia Mohebi works in, with public code in its GitHub organisation. RooRast (روراست, also RRast) is a platform, and this site is one of its services."
+        }
+      },
+      {
+        q: { fa: "چه خدماتی ارائه می‌دهد؟", en: "What services are offered?" },
+        a: {
+          fa: "توسعه بک‌اند با Go، طراحی و پیاده‌سازی API، ربات تلگرام، پنل مدیریت VPN و نمایندگی، راه‌اندازی و نگهداری سرور Ubuntu، سرویس روی Cloudflare Workers و طراحی سایت. برای شرایط در تلگرام پیام بدهید.",
+          en: "Go backend development, API design and implementation, Telegram bots, VPN and reseller panels, Ubuntu server setup and maintenance, Cloudflare Workers services and website design. Ask on Telegram for scope."
         }
       },
       {
