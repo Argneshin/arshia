@@ -3617,8 +3617,8 @@ button:hover{background:var(--link-dark)}
 .status.paid{background:#e3f5ec;color:#1f5e46;border-color:#b9e3cf}
 .status.failed{background:#fdeeee;color:#8c2f2f;border-color:#f3c9c9}
 @media (max-width:560px){.glance th[scope="row"],.glance td{display:block;width:auto;padding:0;border:0}.glance tr{display:block;padding:.65rem 0;border-bottom:1px solid var(--border)}.glance tr:last-child{border-bottom:0}.glance th[scope="row"]{white-space:normal;font-size:.8rem}.glance td{padding-top:.15rem}}
-@media (max-width:520px){body{padding:.7rem .7rem 2.2rem}.card{border-radius:20px}.lang{padding:0}.lang a{display:inline-flex;align-items:center;min-height:40px;padding:.3rem .85rem}nav.pills a,footer.bot a{display:inline-flex;align-items:center;min-height:40px;font-size:.85rem;padding:.3rem .8rem}}
-.shop-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:.9rem;margin:0 0 1.2rem;align-items:start}
+@media (max-width:520px){body{padding:.7rem .7rem 2.2rem}.card{border-radius:20px}.lang{padding:0}.lang a{display:inline-flex;align-items:center;min-height:40px;padding:.3rem .85rem}nav.pills a,footer.bot a{display:inline-flex;align-items:center;min-height:40px;font-size:.85rem;padding:.3rem .7rem}}
+.shop-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:.9rem;margin:0 0 1.2rem;align-items:start}
 .shop-card{display:flex;flex-direction:column;gap:.5rem;padding:1rem 1.1rem;border:1px solid var(--border);border-radius:20px;background:linear-gradient(180deg,#fff,rgba(255,255,255,.78));box-shadow:var(--shadow)}
 .shop-card h2{margin:0;font-size:1.05rem;line-height:1.6}
 .shop-card-top{display:flex;align-items:flex-start;justify-content:space-between;gap:.6rem;flex-wrap:wrap}
@@ -3642,6 +3642,11 @@ button:hover{background:var(--link-dark)}
 .shop-order{padding:1rem 1.1rem;border:1px solid var(--border);border-radius:18px;background:rgba(255,255,255,.8);margin:0 0 1.2rem}
 .shop-order h2{margin:0 0 .5rem;font-size:1.05rem}
 .shop-daramet{margin:1.3rem 0 .15rem}
+.shop-help{margin:0 0 1.2rem;padding:1rem 1.1rem;border:1px dashed var(--border);border-radius:18px;background:rgba(255,255,255,.58);text-align:center}
+.shop-help h2{margin:0 0 .4rem;font-size:1rem}
+.shop-help p{margin:0 0 .7rem;color:var(--ink-soft);font-size:.9rem;line-height:1.9}
+.shop-help .np-actions{margin:0;justify-content:center}
+.act.shop-alt{background:rgba(255,255,255,.8);color:var(--link);border:1px solid var(--border);box-shadow:none}
 .shop-fab{position:fixed;inset-inline-end:max(.9rem,env(safe-area-inset-right));bottom:max(.9rem,env(safe-area-inset-bottom));z-index:40;display:inline-flex;align-items:center;gap:.4rem;padding:.62rem .95rem;border:0;border-radius:999px;background:var(--link);color:#fff;font:inherit;font-size:.86rem;font-weight:800;box-shadow:0 14px 30px rgba(31,94,70,.3);cursor:pointer;max-width:calc(100vw - 1.8rem)}
 .shop-fab svg{width:18px;height:18px;flex:none}
 .shop-fab span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -4230,9 +4235,6 @@ async function handleProjectsPage(request, url, env) {
   });
 }
 // ── Shop helpers shared by the page, the markdown twin and the admin panel ──
-function shopText(lang, fa, en) {
-  return lang === "fa" ? fa : en;
-}
 // Achievements live in localStorage so a purchase on /shop still counts when
 // the visitor comes back to the home page. No account, no webhook, no server write.
 function achInline() {
@@ -4324,13 +4326,21 @@ function normShop(raw) {
   };
   return { products, custom };
 }
-async function getShop(env) {
-  if (!env || !env.STATS_KV) return SHOP_EMPTY;
+// Distinguish "no catalogue has been published" from "the catalogue could not
+// be read": both used to return an empty shop and look identical on the page.
+// The Daramet shop is a separate store, so neither state says anything about
+// whether daramet.com is up; /api/donate-stats reads a different endpoint.
+async function readShop(env) {
+  if (!env || !env.STATS_KV) return { shop: SHOP_EMPTY, status: "unavailable" };
   try {
-    return await memo("shop", 10e3, async () => normShop(await env.STATS_KV.get(SHOP_KEY, "json")));
+    const raw = await memo("shop", 10e3, async () => await env.STATS_KV.get(SHOP_KEY, "json"));
+    return { shop: normShop(raw), status: raw && typeof raw === "object" ? "ok" : "empty" };
   } catch (e) {
-    return SHOP_EMPTY;
+    return { shop: SHOP_EMPTY, status: "error" };
   }
+}
+async function getShop(env) {
+  return (await readShop(env)).shop;
 }
 async function saveShop(env, data) {
   if (!env || !env.STATS_KV) throw new Error("KV not configured");
@@ -4380,7 +4390,9 @@ async function handleShopPage(request, url, env) {
   const lang = pageLang(url);
   const base = seoBase(url);
   const S = (fa, en) => shopLang(lang, fa, en);
-  const shop = await getShop(env);
+  const catalog = await readShop(env);
+  const shop = catalog.shop;
+  const catalogFailed = catalog.status === "error" || catalog.status === "unavailable";
   const products = shop.products.filter((p) => p.active);
   const cfg = await noapayConfig(env);
   const ref = ((url.searchParams.get("ref")) || "").trim();
@@ -4457,11 +4469,24 @@ async function handleShopPage(request, url, env) {
     }
     body += "</div>";
   } else {
-    body += '<p class="empty">' + escHtml(S("هنوز محصولی در این فروشگاه منتشر نشده است؛ به‌زودی.", "No product has been published in this shop yet; check back soon.")) + "</p>";
+    body += '<section class="shop-help" aria-live="polite">';
+    if (catalogFailed) {
+      body += "<h2>" + escHtml(S("فهرست محصولات این سایت بارگذاری نشد", "This site's product list could not be loaded")) + "</h2>" +
+        '<p>' + escHtml(S("مشکل از خواندن کاتالوگ همین سایت است، نه از دارمت. دارمت سرویس جدایی است و ممکن است در همین لحظه در دسترس باشد.", "The problem is reading this site's catalogue, not Daramet. Daramet is a separate service and may be reachable right now.")) + "</p>";
+    } else {
+      body += "<h2>" + escHtml(S("هنوز محصولی در فروشگاه این سایت منتشر نشده", "No product has been published on this site's shop yet")) + "</h2>" +
+        '<p>' + escHtml(S("این پیام فقط دربارهٔ محصولات همین سایت است. فروشگاه دارمت جداست و محصولاتش همان‌جا نمایش داده می‌شوند؛ خالی بودن این صفحه به معنی در دسترس نبودن دارمت نیست.", "This message is only about products on this site. The Daramet shop is separate and its products are shown there; an empty page here does not mean Daramet is unavailable.")) + "</p>";
+    }
+    body += '<p class="np-actions"><a class="act" href="https://daramet.com/AsliCode/products" target="_blank" rel="noopener">' +
+      escHtml(S("دیدن محصولات در دارمت (سایت جدا)", "View products on Daramet (separate site)")) + "</a>" +
+      '<a class="act shop-alt" href="' + escHtml(pricingUrl) + '">' + escHtml(S("قیمت‌ها در این سایت", "Prices on this site")) + "</a></p>" +
+      "</section>";
   }
-  body += '<p class="shop-daramet"><a class="act" href="https://daramet.com/AsliCode/products" target="_blank" rel="noopener">' +
-    escHtml(S("فروشگاه دارمت ←", "Daramet shop →")) + "</a></p>";
-  body += '<p class="muted small">' + escHtml(S("پرداخت و پشتیبانی سفارش‌های دارمت در خود دارمت انجام می‌شود.", "Daramet orders and their support are handled on Daramet.")) + "</p>";
+  if (products.length) {
+    body += '<p class="shop-daramet"><a class="act" href="https://daramet.com/AsliCode/products" target="_blank" rel="noopener">' +
+      escHtml(S("محصولات بیشتر در فروشگاه دارمت (سایت جدا) ←", "More products on the Daramet shop (separate site) →")) + "</a></p>" +
+      '<p class="muted small">' + escHtml(S("پرداخت و پشتیبانی سفارش‌های دارمت در خود دارمت انجام می‌شود.", "Daramet orders and their support are handled on Daramet.")) + "</p>";
+  }
   body += achUnlockInline("shop1-open");
   if (shop.custom.enabled) {
     const cTitle = tr(shop.custom.title, lang) || S("پرداخت مبلغ دلخواه", "Pay any amount");
@@ -4514,11 +4539,17 @@ async function handleShopMarkdown(url, env) {
   const lang = pageLang(url);
   const base = seoBase(url);
   const S = (fa, en) => shopLang(lang, fa, en);
-  const shop = await getShop(env);
+  const catalog = await readShop(env);
+  const shop = catalog.shop;
   const products = shop.products.filter((p) => p.active);
+  const catalogFailed = catalog.status === "error" || catalog.status === "unavailable";
   const out = ["# " + S("فروشگاه", "Shop") + " — " + tr(SEO.fullName, lang), ""];
   out.push(S("محصولات با قیمت به تومان. پرداخت با فاکتور امن یا صفحهٔ فروشگاه محصول.", "Products are priced in Toman. Pay with a secure invoice or on the product's own store page."), "");
-  if (!products.length) out.push(S("هنوز محصولی منتشر نشده است.", "No product has been published yet."), "");
+  if (!products.length) {
+    out.push(catalogFailed
+      ? S("فهرست محصولات این سایت بارگذاری نشد؛ این به معنی در دسترس نبودن دارمت نیست.", "This site's product list could not be loaded; this does not mean Daramet is unavailable.")
+      : S("هنوز محصولی در فروشگاه این سایت منتشر نشده است؛ فروشگاه دارمت جداست.", "No product has been published on this site's shop yet; the Daramet shop is separate."), "");
+  }
   for (const p of products) {
     out.push("## " + (tr(p.name, lang) || tr(p.name, "en")));
     if (tr(p.desc, lang)) out.push("", tr(p.desc, lang));
@@ -5159,6 +5190,8 @@ body.adm{padding:0;background:#eef6f1}
 .fe-presets button{border:1px solid #cfe2d8;background:#fff;color:var(--link);font:inherit;font-size:.76rem;font-weight:700;padding:.28rem .6rem;border-radius:999px;cursor:pointer}
 .adm-off{opacity:.5;pointer-events:none}
 .adm-note{font-size:.8rem;color:var(--muted);margin:.35rem 0 0;overflow-wrap:anywhere}
+.adm-shortcuts{display:flex;flex-wrap:wrap;gap:.35rem .85rem;overflow-wrap:normal}
+.adm-shortcuts a{white-space:nowrap;direction:ltr;unicode-bidi:isolate}
 .adm-help{line-height:1.9;font-size:.88rem}
 .adm-help code{background:#eef6f1;padding:.05rem .3rem;border-radius:5px;font-size:.85em;overflow-wrap:anywhere;word-break:break-word}
 @media (max-width:860px){
@@ -5168,6 +5201,7 @@ body.adm{padding:0;background:#eef6f1}
   .adm-tabs .n{display:none}
 }
 @media (max-width:640px){
+  .adm-tabs{flex-wrap:wrap;overflow:visible}
   .adm-form .row2{grid-template-columns:1fr}
   .fe-row,.fe-add{grid-template-columns:1fr 1fr;gap:.4rem}
   .fe-row .rm,.fe-add button{justify-self:start}
@@ -5299,8 +5333,8 @@ async function handleAdminContent(request, env) {
         '<p class="adm-note"><a href="' + escHtml(dm.link || "https://daramet.com/AsliCode") + '" target="_blank" rel="noopener">daramet.com</a></p>'
         : '<p class="adm-note" style="color:#8a5a12">' + escHtml(L("دارمت الان پاسخ نداد؛ آخرین مقدار ذخیره‌شده روی سایت نمایش داده می‌شود.", "Daramet did not answer; the last saved value is shown on the site.")) + "</p>") +
       "</div>";
-    panel += '<div class="adm-box"><h2>' + escHtml(L("میان‌برهای سایت", "Site shortcuts")) + "</h2><p class=\"adm-note\">" +
-      ['/', '/shop', '/projects', '/blog', '/pricing', '/entities', '/stats'].map((u) => '<a href="' + u + '" target="_blank" rel="noopener" style="margin-inline-end:.8rem;font-weight:700;color:var(--link)">' + u + "</a>").join("") + "</p></div>";
+    panel += '<div class="adm-box"><h2>' + escHtml(L("میان‌برهای سایت", "Site shortcuts")) + "</h2><p class=\"adm-note adm-shortcuts\">" +
+      ['/', '/shop', '/projects', '/blog', '/pricing', '/entities', '/stats'].map((u) => '<a href="' + u + '" target="_blank" rel="noopener" style="font-weight:700;color:var(--link)">' + u + "</a>").join("") + "</p></div>";
     panel += '<div class="adm-box"><h2>' + escHtml(L("آخرین سفارش‌ها", "Latest orders")) + "</h2>" + (orderList.length ? '<div class="adm-list">' + orderList.slice(0, 5).map((o) => '<div class="adm-item"><div class="grow"><b>' + escHtml(o.product_name || o.desc || o.kind || o.key) + '</b><span class="sub">' + escHtml(shopPriceLabel(o.total_toman || o.amount || 0)) + " " + escHtml(L("تومان", "Toman")) + " · " + escHtml(String(o.created || o.updated || "").slice(0, 16).replace("T", " ")) + '</span></div><div class="ops">' + admStatusBadge(o.status, lang) + "</div></div>").join("") + "</div>" : '<p class="adm-note">' + escHtml(L("هنوز سفارشی ثبت نشده است.", "No order yet.")) + "</p>") + "</div>";
   } else if (tab === "products") {
     panel += '<div class="adm-box"><div style="display:flex;align-items:center;justify-content:space-between;gap:.6rem;flex-wrap:wrap"><div><h2 style="margin:0">' + escHtml(L("محصولات فروشگاه", "Shop products")) + '</h2><p class="hint" style="margin:.2rem 0 0">' + escHtml(L("هر محصول را اینجا بسازید؛ در صفحهٔ /shop با قیمت تومان نمایش داده می‌شود.", "Create each product here; it appears on /shop priced in Toman.")) + "</p></div></div></div>";

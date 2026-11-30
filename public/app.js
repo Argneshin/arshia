@@ -69,7 +69,7 @@
   var I18N = {
     fa: {
       telegram: 'تلگرام', youtube: 'یوتوب', instagram: 'اینستاگرام', github: 'گیتهاب',
-      navProjects: 'پروژه‌ها', navBlog: 'نوشته‌ها', navShop1: 'فروشگاه', navShop2: 'فروشگاه دارمت', navPricing: 'قیمت‌ها و پرداخت', pricingTeaserNote: 'بدون اشتراک، بدون هزینهٔ پنهان', darametShopAria: 'فروشگاه دارمت (در دارمت باز می‌شود)', skipToContent: 'رفتن به محتوا',
+      navProjects: 'پروژه‌ها', navBlog: 'نوشته‌ها', navShop: 'فروشگاه', navDarametShop: 'فروشگاه دارمت', navPricing: 'قیمت‌ها و پرداخت', pricingTeaserNote: 'بدون اشتراک، بدون هزینهٔ پنهان', darametShopAria: 'فروشگاه دارمت (در دارمت باز می‌شود)', skipToContent: 'رفتن به محتوا',
       latest: 'آخرین ویدیو', latestMany: 'آخرین ویدیوها',
       fromChannel: 'از کانال', featured: 'پروژه‌ی منتخب', updated: 'آپدیت', starsU: 'ستاره', forksU: 'فورک',
       qr: 'کد QR', terminal: 'ترمینال', copyLink: 'کپی لینک', save: 'ذخیره', close: 'بستن', copied: 'کپی شد',
@@ -90,7 +90,7 @@
     },
     en: {
       telegram: 'Telegram', youtube: 'YouTube', instagram: 'Instagram', github: 'GitHub',
-      navProjects: 'Projects', navBlog: 'Blog', navShop1: 'Shop', navShop2: 'Daramet shop', navPricing: 'Pricing & payment', pricingTeaserNote: 'No subscription, no hidden fees', darametShopAria: 'Daramet shop (opens on Daramet)', skipToContent: 'Skip to content',
+      navProjects: 'Projects', navBlog: 'Blog', navShop: 'Shop', navDarametShop: 'Daramet shop', navPricing: 'Pricing & payment', pricingTeaserNote: 'No subscription, no hidden fees', darametShopAria: 'Daramet shop (opens on Daramet)', skipToContent: 'Skip to content',
       latest: 'Latest video', latestMany: 'Latest videos',
       fromChannel: 'From the channel', featured: 'Featured project', updated: 'Updated', starsU: 'stars', forksU: 'forks',
       qr: 'QR code', terminal: 'Terminal', copyLink: 'Copy link', save: 'Save', close: 'Close', copied: 'Copied',
@@ -930,7 +930,9 @@
     // Section links keep the chosen language on the page they open
     var paths = document.querySelectorAll('[data-path]');
     for (var pt = 0; pt < paths.length; pt++){
-      paths[pt].setAttribute('href', lang === 'en' ? paths[pt].getAttribute('data-path') + '?lang=en' : paths[pt].getAttribute('data-path'));
+      var path = paths[pt].getAttribute('data-path');
+      if (!path) continue;
+      paths[pt].setAttribute('href', lang === 'en' ? path + '?lang=en' : path);
     }
 
     renderTagline();
@@ -1115,7 +1117,13 @@
     g.textContent = '';
     var dot = document.createElement('span'), gt = document.createElement('span');
     dot.className = 'gdot'; gt.className = 'gt';
-    gt.textContent = txt[0] + (txt[1] ? ' · ' + txt[1] : '');
+    gt.textContent = txt[0];
+    if (txt[1]){
+      var sub = document.createElement('span');
+      sub.className = 'gtime';
+      sub.textContent = txt[1];
+      gt.appendChild(sub);
+    }
     g.title = txt[2];
     g.appendChild(dot); g.appendChild(gt);
     g.hidden = false;
