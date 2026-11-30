@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="public/logo.png" width="96" alt="AsliCode" />
+<img src="public/favicons/logo.webp" width="96" alt="AsliCode" />
 
 # AsliCode
 
