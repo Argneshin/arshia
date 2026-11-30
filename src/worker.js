@@ -214,9 +214,21 @@ var worker_default = {
       if (/\.md$/i.test(rest)) {
         const slug = rest.slice(0, -3);
         if (/^[a-z0-9\u0600-\u06FF-]{1,60}$/i.test(slug)) {
-          const posts = publishedOnly((await getContent(env)).posts);
-          const post = posts.filter((p) => p.slug === slug)[0];
-          if (post) return postMarkdown(post, seoBase(url), pageLang(url));
+          const post = (await getContent(env)).posts.filter((p) => p && p.slug === slug)[0];
+          if (post) {
+            if (post.status === "draft") {
+              const guard = basicAuthOr401(request, env, "Content Admin");
+              if (guard) return guard;
+            }
+            const resp = postMarkdown(post, seoBase(url), pageLang(url));
+            if (post.status === "draft") {
+              const h = new Headers(resp.headers);
+              h.set("cache-control", "no-store");
+              h.set("x-robots-tag", "noindex, nofollow");
+              return new Response(resp.body, { status: resp.status, headers: h });
+            }
+            return resp;
+          }
         }
         return notFoundResponse(path, request);
       }
@@ -3986,7 +3998,7 @@ function docShell(o) {
   const lede = o.desc && o.showDesc !== false ? '<p class="lede">' + escHtml(o.desc) + "</p>\n" : "";
   return "<!DOCTYPE html>\n<html lang=\"" + escHtml(lang) + "\" dir=\"" + dir + "\">\n<head>\n<meta charset=\"UTF-8\" />\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\" />\n" +
     "<title>" + escHtml(o.title) + "</title>\n<meta name=\"description\" content=\"" + escHtml(o.desc) + "\" />\n" +
-    '<meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large" />\n' +
+    '<meta name="robots" content="' + escHtml(o.robots || "index, follow, max-snippet:-1, max-image-preview:large") + '" />\n' +
     '<meta name="author" content="' + escHtml(tr(SEO.fullName, lang) || SITE.name) + '" />\n' +
     (SEO_KEYWORDS.length ? '<meta name="keywords" content="' + escHtml(SEO_KEYWORDS.slice(0, 20).join(", ")) + '" />\n' : "") +
     '<meta name="theme-color" content="#f4faf6" />\n<meta name="color-scheme" content="light" />\n' +
@@ -4128,9 +4140,23 @@ async function handleBlogPost(request, url, env, slug) {
   const lang = pageLang(url);
   const base = seoBase(url);
   const c = await getContent(env);
-  const post = publishedOnly(c.posts).filter((p) => p.slug === slug)[0];
+  const post = (c.posts || []).filter((p) => p && p.slug === slug)[0];
   if (!post) return notFoundResponse("/blog/" + slug, request);
-  if (request && wantsMarkdown(request)) return postMarkdown(post, base, lang);
+  const isDraft = post.status === "draft";
+  if (isDraft) {
+    const guard = basicAuthOr401(request, env, "Content Admin");
+    if (guard) return guard;
+  }
+  if (request && wantsMarkdown(request)) {
+    const resp = postMarkdown(post, base, lang);
+    if (isDraft) {
+      const h = new Headers(resp.headers);
+      h.set("cache-control", "no-store");
+      h.set("x-robots-tag", "noindex, nofollow");
+      return new Response(resp.body, { status: resp.status, headers: h });
+    }
+    return resp;
+  }
   const u = postUrl(base, slug, lang);
   const text = tr(post.body, lang) || tr(post.body, "en");
   const body = '<article class="post">' +
@@ -4157,8 +4183,11 @@ async function handleBlogPost(request, url, env, slug) {
     },
     breadcrumb([{ name: SITE.name, url: base + "/" }, { name: tr(T.blogTitle, lang), url: pageUrlFor(base, "blog", lang) }, { name: tr(post.title, lang) || tr(post.title, "en"), url: u }])
   ];
-  return new Response(docShell({ base, lang, current: "blog", article: true, published: post.date, title: (tr(post.title, lang) || tr(post.title, "en")) + " — " + SITE.name, desc: tr(post.desc, lang) || tr(post.desc, "en"), url: u, urlFor: (l) => postUrl(base, slug, l), md: "/blog/" + slug + ".md", body, graph, showDesc: false }), {
-    headers: { "content-type": "text/html; charset=UTF-8", "cache-control": "public, max-age=300", vary: "Accept" }
+  const _draftHeaders = isDraft
+    ? { "content-type": "text/html; charset=UTF-8", "cache-control": "no-store", "x-robots-tag": "noindex, nofollow", vary: "Accept" }
+    : { "content-type": "text/html; charset=UTF-8", "cache-control": "public, max-age=300", vary: "Accept" };
+  return new Response(docShell({ base, lang, current: "blog", article: true, published: post.date, title: (tr(post.title, lang) || tr(post.title, "en")) + " — " + SITE.name, desc: tr(post.desc, lang) || tr(post.desc, "en"), url: u, urlFor: (l) => postUrl(base, slug, l), md: "/blog/" + slug + ".md", body, graph, showDesc: false, robots: isDraft ? "noindex, nofollow" : undefined }), {
+    headers: _draftHeaders
   });
 }
 function contentMarkdown(kind, base, lang, c) {
@@ -4298,16 +4327,19 @@ async function handleAdminContent(request, env) {
   const val = (v) => ' value="' + escHtml(v || "") + '"';
   const statusSel = (name, cur) => '<label for="' + name + '">Status</label><select id="' + name + '" name="' + name + '" style="' + input + '"><option value="published"' + (cur === "draft" ? "" : " selected") + '>Published</option><option value="draft"' + (cur === "draft" ? " selected" : "") + '>Draft</option></select>';
   const chip = (st) => st === "draft" ? '<span class="st draft">Draft</span>' : '<span class="st live">Published</span>';
+  const editLink = (id) => '<a class="edit" href="#' + escHtml(id) + '">Edit</a>';
   const delBtn = (action, name, value, label) => '<form method="post" action="/api/content" style="display:inline"><input type="hidden" name="action" value="' + action + '"><input type="hidden" name="' + name + '" value="' + escHtml(value) + '"><button type="submit" class="del">' + label + "</button></form>";
   const cell = 'padding:6px 8px;border-bottom:1px solid #dbe9e2';
   const projectRows = c.projects.length ? c.projects.map((p) =>
     '<tr><td style="' + cell + '">' + escHtml(tr(p.title, "en") || tr(p.title, "fa")) + '</td><td style="' + cell + '">' + escHtml(p.year || "") +
-    '</td><td style="' + cell + '">' + chip(p.status) + '</td><td style="' + cell + '">' + delBtn("project.del", "id", p.id, "Delete") + "</td></tr>").join("") : '<tr><td colspan="4" style="padding:8px">Nothing yet.</td></tr>';
+    '</td><td style="' + cell + '">' + chip(p.status) + '</td><td style="' + cell + '">' + editLink("edit-" + p.id) + delBtn("project.del", "id", p.id, "Delete") + "</td></tr>").join("") : '<tr><td colspan="4" style="padding:8px">Nothing yet.</td></tr>';
   const postRows = c.posts.length ? c.posts.map((p) =>
     '<tr><td style="' + cell + '">' + escHtml(tr(p.title, "en") || tr(p.title, "fa")) + '</td><td style="' + cell + '">' + escHtml(p.date) +
-    '</td><td style="' + cell + '">' + chip(p.status) + '</td><td style="' + cell + '">' + delBtn("post.del", "slug", p.slug, "Delete") + "</td></tr>").join("") : '<tr><td colspan="4" style="padding:8px">Nothing yet.</td></tr>';
+    '</td><td style="' + cell + '">' + chip(p.status) + '</td><td style="' + cell + '">' +
+    (p.status === "draft" ? '<a class="preview" href="/blog/' + escHtml(p.slug) + '" target="_blank" rel="noopener noreferrer">Preview</a> ' : '') +
+    editLink("edit-" + p.slug) + delBtn("post.del", "slug", p.slug, "Delete") + "</td></tr>").join("") : '<tr><td colspan="4" style="padding:8px">Nothing yet.</td></tr>';
   const projectEdits = c.projects.length ? c.projects.map((p) =>
-    "<details><summary>" + escHtml(tr(p.title, "en") || tr(p.title, "fa")) + " — " + (p.status === "draft" ? "draft" : "published") + "</summary>" +
+    '<details id="edit-' + escHtml(p.id) + '"><summary>' + escHtml(tr(p.title, "en") || tr(p.title, "fa")) + " — " + (p.status === "draft" ? "draft" : "published") + "</summary>" +
     form("project.edit",
       '<input type="hidden" name="id" value="' + escHtml(p.id) + '">' +
       field("pTitleEn", "Title (English)", "text", " required" + val(p.title.en)) +
@@ -4319,7 +4351,7 @@ async function handleAdminContent(request, env) {
       field("pYear", "Year (2026)", "number", ' min="2000" max="2100"' + val(p.year)) +
       statusSel("pStatus", p.status)) + "</details>").join("") : '<p class="muted">Nothing to edit yet.</p>';
   const postEdits = c.posts.length ? c.posts.map((p) =>
-    "<details><summary>" + escHtml(tr(p.title, "en") || tr(p.title, "fa")) + " — " + p.slug + " — " + (p.status === "draft" ? "draft" : "published") + "</summary>" +
+    '<details id="edit-' + escHtml(p.slug) + '"><summary>' + escHtml(tr(p.title, "en") || tr(p.title, "fa")) + " — " + p.slug + " — " + (p.status === "draft" ? "draft" : "published") + "</summary>" +
     form("post.edit",
       '<input type="hidden" name="slug" value="' + escHtml(p.slug) + '">' +
       field("sTitleEn", "Title (English)", "text", " required" + val(p.title.en)) +
@@ -4334,6 +4366,7 @@ async function handleAdminContent(request, env) {
     '<meta name="robots" content="noindex,nofollow"><title>Content · ' + escHtml(SITE.name) + "</title><style>" + PROSE_CSS +
     ".wrap{max-width:900px}label{display:block;font-size:.9rem;color:var(--muted);margin:.7rem 0 .25rem}fieldset{border:1px solid var(--border);border-radius:18px;padding:1rem 1.1rem;margin:1.4rem 0;background:rgba(255,255,255,.5)}legend{font-weight:700;padding:0 .4rem}input,textarea,select{max-width:100%}" +
     "button.del{background:#b6493f;padding:.3rem .7rem;font-size:.85rem}button.del:hover{background:#9d3d35}" +
+    "a.edit{display:inline-block;margin-inline-end:.8rem;font-size:.85rem;font-weight:600;color:#2b7357;text-decoration:none;border-bottom:1px solid rgba(43,115,87,.35)}a.edit:hover{border-bottom-color:#2b7357}a.preview{display:inline-block;margin-inline-end:.8rem;font-size:.85rem;font-weight:600;color:#1f5e46;text-decoration:none;border-bottom:1px solid rgba(31,94,70,.35)}a.preview:hover{border-bottom-color:#1f5e46}details:target{border-color:#79c5a4;box-shadow:0 0 0 3px rgba(79,191,146,.18)}" +
     "details{border:1px solid #dbe9e2;border-radius:14px;padding:.6rem .9rem;margin:.6rem 0;background:#fff}summary{cursor:pointer;font-weight:600;font-size:.92rem}" +
     ".st{display:inline-block;padding:.1rem .5rem;border-radius:999px;font-size:.78rem;font-weight:600}.st.draft{background:#fdf0d5;color:#8a5a00}.st.live{background:#e3f5ec;color:#1f5e46}" +
     "table{width:100%;border-collapse:collapse;font-size:.9rem;margin:.5rem 0 1rem}td{padding:.5rem .3rem}</style></head><body><div class=\"wrap\">" +
@@ -4365,7 +4398,13 @@ async function handleAdminContent(request, env) {
       area("sBodyFa", "Body (Persian). Same markup.") +
       statusSel("sStatus", "published")) + "</fieldset>" +
     "<h3>Edit a post</h3>" + postEdits +
-    "</main></div></body></html>";
+    "</main></div>" +
+    // The Edit link beside a row jumps to its form; a closed <details> cannot be
+    // opened by the :target selector, so open it here.
+    "<script>function openEdit(h){var el=document.getElementById(String(h||'').replace(/^#/,''));if(!el||el.tagName!=='DETAILS')return false;el.open=true;el.scrollIntoView({block:'start'});return true;}" +
+    "document.addEventListener('click',function(e){var a=e.target.closest('a.edit');if(a)openEdit(a.getAttribute('href'));});" +
+    "if(location.hash)try{openEdit(decodeURIComponent(location.hash));}catch(e){}</script>" +
+    "</body></html>";
   return new Response(html, { headers: { "content-type": "text/html; charset=UTF-8", "cache-control": "no-store", "x-robots-tag": "noindex, nofollow" } });
 }
 async function handleContentPost(request, env, ctx) {
