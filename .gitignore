@@ -6,5 +6,5 @@ node_modules/
 .claude/
 
 
-# local working folder (screenshots, audit)
+# local working folder (audit outputs)
 artifacts/
