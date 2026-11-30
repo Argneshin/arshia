@@ -2892,9 +2892,13 @@ async function handleGetGuestbook(env, url) {
   const total = msgs.length;
   const q = url ? url.searchParams : null;
   const rawLimit = q ? parseInt(q.get("limit"), 10) : NaN;
+  // Cursor pagination is offered beside offset: the cursor is opaque to the
+  // client, so the storage order can change without breaking a paging loop.
+  const cursor = q ? (q.get("cursor") || "") : "";
+  const cursorOffset = /^g1:(\d+)$/.test(cursor) ? parseInt(cursor.slice(3), 10) : NaN;
   const rawOffset = q ? parseInt(q.get("offset"), 10) : NaN;
   const limit = isNaN(rawLimit) ? total : Math.min(100, Math.max(1, rawLimit));
-  const offset = isNaN(rawOffset) ? 0 : Math.max(0, rawOffset);
+  const offset = !isNaN(cursorOffset) ? cursorOffset : isNaN(rawOffset) ? 0 : Math.max(0, rawOffset);
   const page = msgs.slice(offset, offset + limit);
   const headers = {
     "content-type": "application/json",
@@ -2904,9 +2908,10 @@ async function handleGetGuestbook(env, url) {
   };
   const links = [];
   const base = url ? url.origin + url.pathname : "";
-  if (base && offset + limit < total) links.push('<' + base + '?limit=' + limit + '&offset=' + (offset + limit) + '>; rel="next"');
-  if (base && offset > 0) links.push('<' + base + '?limit=' + limit + '&offset=' + Math.max(0, offset - limit) + '>; rel="prev"');
+  if (base && offset + limit < total) links.push('<' + base + '?limit=' + limit + '&cursor=g1:' + (offset + limit) + '>; rel="next"');
+  if (base && offset > 0) links.push('<' + base + '?limit=' + limit + '&cursor=g1:' + Math.max(0, offset - limit) + '>; rel="prev"');
   if (links.length) headers.link = links.join(", ");
+  if (offset + limit < total) headers["x-next-cursor"] = "g1:" + (offset + limit);
   return new Response(JSON.stringify(page), { headers });
 }
 async function handlePostGuestbook(request, env, ctx) {
@@ -5340,13 +5345,14 @@ function openapiDoc(base) {
       "/api/guestbook": {
         get: op("guestbook_list", {
           tags: ["content"],
-          description: "Messages, newest first. Offset pagination: pass `limit` (1-100) and `offset`; the body stays a plain array, the total is in `x-total-count`, and `Link` carries rel=next/prev.",
+          description: "Messages, newest first. Cursor pagination: pass `limit` (1-100) and the opaque `cursor` from `x-next-cursor` (or `Link` rel=next). The body stays a plain array, the total is in `x-total-count`, and offset paging with `offset` still works.",
           parameters: [
             { name: "limit", in: "query", required: false, description: "Page size, 1-100. Defaults to the whole list.", schema: { type: "integer", minimum: 1, maximum: 100, default: 20 } },
-            { name: "offset", in: "query", required: false, description: "Items to skip.", schema: { type: "integer", minimum: 0, default: 0 } },
+            { name: "cursor", in: "query", required: false, description: "Opaque cursor from `x-next-cursor` of the previous page.", schema: { type: "string", example: "g1:20" } },
+            { name: "offset", in: "query", required: false, description: "Items to skip (alternative to cursor).", schema: { type: "integer", minimum: 0, default: 0 } },
             { $ref: "#/components/parameters/ApiVersion" }
           ],
-          responses: { 200: { description: "Messages", headers: { "x-total-count": { description: "Total messages before pagination", schema: { type: "integer" } }, Link: { description: "RFC 8288 rel=next / rel=prev", schema: { type: "string" } } }, content: { "application/json": { schema: { type: "array", items: { $ref: "#/components/schemas/GuestbookMessage" } } } } } }
+          responses: { 200: { description: "Messages", headers: { "x-total-count": { description: "Total messages before pagination", schema: { type: "integer" } }, "x-next-cursor": { description: "Cursor for the next page; absent on the last page", schema: { type: "string" } }, Link: { description: "RFC 8288 rel=next / rel=prev", schema: { type: "string" } } }, content: { "application/json": { schema: { type: "array", items: { $ref: "#/components/schemas/GuestbookMessage" } } } } } }
         }),
         post: op("guestbook_create", {
           tags: ["content"],
