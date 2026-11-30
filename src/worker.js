@@ -3757,7 +3757,10 @@ var PRICE_ICONS = {
 function priceIcon(name) {
   return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (PRICE_ICONS[name] || "") + "</svg>";
 }
-function pricingHtml(base, lang, notesHtml) {
+// One source for the price page: the HTML page and /pricing.md both read it, so a
+// price, a step or an answer cannot say one thing in one twin and another in the
+// other.
+function pricingData(base, lang) {
   const fa = lang === "fa";
   const S = (a, b) => (fa ? a : b);
   const shopUrl = base + "/shop" + (lang === DEFAULT_LANG ? "" : "?lang=" + lang);
@@ -3765,50 +3768,68 @@ function pricingHtml(base, lang, notesHtml) {
   const projectsUrl = pageUrlFor(base, "projects", lang);
   const contactUrl = pageUrlFor(base, "contact", lang);
   const darametUrl = DM_LINK ? DM_LINK + "/products" : "https://daramet.com/AsliCode/products";
-  const cards = [
-    {
-      icon: "free", feature: true,
-      title: S("صفحه‌ها و APIهای عمومی", "Pages and public APIs"),
-      price: S("رایگان", "Free"),
-      unit: S("بدون اشتراک", "no subscription"),
-      desc: S("همهٔ صفحه‌ها و APIهای عمومی این سایت آزادند: نه پلن ماهانه، نه کلید API و نه ثبت‌نام.", "Every page and public API on this site is open: no monthly plan, no API key and no signup."),
-      items: [S("پروژه‌ها، نوشته‌ها، موجودیت‌ها و ابزارها", "Projects, writing, entities and tools"), S("هر دو زبان، با یک آدرس ثابت", "Both languages, one stable address")],
-      cta: S("دیدن پروژه‌ها", "See the projects"), href: projectsUrl, ghost: false
-    },
-    {
-      icon: "shop",
-      title: S("محصولات این سایت", "Products on this site"),
-      price: S("قیمت هر محصول", "Per-product price"),
-      unit: S("به تومان", "in Toman"),
-      desc: S("قیمت روی خود محصول نوشته شده است. پرداخت یا با فاکتور امن NoaPay است یا با رفتن به صفحهٔ پرداخت همان محصول در فروشگاه دیگر.", "The price is written on the product itself. Pay by secure NoaPay invoice, or go to that product's payment page on the other store."),
-      items: [S("فاکتور امن NoaPay", "Secure NoaPay invoice"), S("یا پرداخت در فروشگاه محصول", "Or checkout on the product's store")],
-      cta: S("رفتن به فروشگاه", "Open the shop"), href: shopUrl
-    },
-    {
-      icon: "daramet",
-      title: S("فروشگاه دارمت", "Daramet shop"),
-      price: S("قیمت در دارمت", "Priced on Daramet"),
-      unit: S("بدون اضافه‌بها", "no markup"),
-      desc: S("محصولات دارمت در صفحهٔ دارمت هستند و خرید، پرداخت و پشتیبانی سفارش همان‌جا انجام می‌شود؛ این سایت چیزی به قیمت اضافه نمی‌کند.", "Daramet products live on Daramet, and checkout, payment and order support happen there; this site adds nothing to the price."),
-      items: [S("خرید و پرداخت در دارمت", "Checkout and payment on Daramet"), S("پشتیبانی سفارش در دارمت", "Order support on Daramet")],
-      cta: S("فروشگاه دارمت", "Daramet shop"), href: darametUrl, external: true, ghost: true
-    },
-    {
-      icon: "custom",
-      title: S("پرداخت مبلغ دلخواه", "Pay any amount"),
-      price: S("از ۱٬۰۰۰ تومان", "From 1,000 Toman"),
-      unit: S("شما تعیین می‌کنید", "you choose"),
-      desc: S("دکمهٔ گوشهٔ صفحهٔ فروشگاه را می‌زنید، مبلغ را خودتان انتخاب می‌کنید و فیلدهایی را که مدیر سایت تعیین کرده پر می‌کنید.", "Use the corner button on the shop page, choose the amount and fill in the fields the owner defined."),
-      items: [S("حداقل ۱٬۰۰۰ تومان", "Minimum 1,000 Toman"), S("فیلدهای تعیین‌شده در پنل مدیریت", "Fields set in the admin panel")],
-      cta: S("پرداخت دلخواه", "Pay a custom amount"), href: customUrl, ghost: true
-    }
-  ];
+  return {
+    badges: [S("بدون اشتراک", "No subscription"), S("بدون کلید API", "No API key"), S("بدون هزینهٔ پنهان", "No hidden fees")],
+    cards: [
+      {
+        icon: "free", feature: true,
+        title: S("صفحه‌ها و APIهای عمومی", "Pages and public APIs"),
+        price: S("رایگان", "Free"),
+        unit: S("بدون اشتراک", "no subscription"),
+        desc: S("همهٔ صفحه‌ها و APIهای عمومی این سایت آزادند: نه پلن ماهانه، نه کلید API و نه ثبت‌نام.", "Every page and public API on this site is open: no monthly plan, no API key and no signup."),
+        items: [S("پروژه‌ها، نوشته‌ها، موجودیت‌ها و ابزارها", "Projects, writing, entities and tools"), S("هر دو زبان، با یک آدرس ثابت", "Both languages, one stable address")],
+        cta: S("دیدن پروژه‌ها", "See the projects"), href: projectsUrl, ghost: false
+      },
+      {
+        icon: "shop",
+        title: S("محصولات این سایت", "Products on this site"),
+        price: S("قیمت هر محصول", "Per-product price"),
+        unit: S("به تومان", "in Toman"),
+        desc: S("قیمت روی خود محصول نوشته شده است. پرداخت یا با فاکتور امن NoaPay است یا با رفتن به صفحهٔ پرداخت همان محصول در فروشگاه دیگر.", "The price is written on the product itself. Pay by secure NoaPay invoice, or go to that product's payment page on the other store."),
+        items: [S("فاکتور امن NoaPay", "Secure NoaPay invoice"), S("یا پرداخت در فروشگاه محصول", "Or checkout on the product's store")],
+        cta: S("رفتن به فروشگاه", "Open the shop"), href: shopUrl
+      },
+      {
+        icon: "daramet",
+        title: S("فروشگاه دارمت", "Daramet shop"),
+        price: S("قیمت در دارمت", "Priced on Daramet"),
+        unit: S("بدون اضافه‌بها", "no markup"),
+        desc: S("محصولات دارمت در صفحهٔ دارمت هستند و خرید، پرداخت و پشتیبانی سفارش همان‌جا انجام می‌شود؛ این سایت چیزی به قیمت اضافه نمی‌کند.", "Daramet products live on Daramet, and checkout, payment and order support happen there; this site adds nothing to the price."),
+        items: [S("خرید و پرداخت در دارمت", "Checkout and payment on Daramet"), S("پشتیبانی سفارش در دارمت", "Order support on Daramet")],
+        cta: S("فروشگاه دارمت", "Daramet shop"), href: darametUrl, external: true, ghost: true
+      },
+      {
+        icon: "custom",
+        title: S("پرداخت مبلغ دلخواه", "Pay any amount"),
+        price: S("از ۱٬۰۰۰ تومان", "From 1,000 Toman"),
+        unit: S("شما تعیین می‌کنید", "you choose"),
+        desc: S("دکمهٔ گوشهٔ صفحهٔ فروشگاه را می‌زنید، مبلغ را خودتان انتخاب می‌کنید و فیلدهایی را که مدیر سایت تعیین کرده پر می‌کنید.", "Use the corner button on the shop page, choose the amount and fill in the fields the owner defined."),
+        items: [S("حداقل ۱٬۰۰۰ تومان", "Minimum 1,000 Toman"), S("فیلدهای تعیین‌شده در پنل مدیریت", "Fields set in the admin panel")],
+        cta: S("پرداخت دلخواه", "Pay a custom amount"), href: customUrl, ghost: true
+      }
+    ],
+    stepsHeading: S("پرداخت در سه قدم", "Pay in three steps"),
+    steps: [S("محصول یا مبلغ دلخواه را انتخاب کنید.", "Choose a product or a custom amount."), S("فیلدهایی را که لازم است پر کنید.", "Fill in the fields that are required."), S("با فاکتور امن NoaPay پرداخت کنید.", "Pay with the secure NoaPay invoice.")],
+    notesHeading: S("شرایط و جزئیات", "Terms and detail"),
+    faqHeading: S("پرسش‌های کوتاه", "Quick answers"),
+    faq: fa ? [
+      ["آیا اشتراک یا هزینهٔ ماهانه دارم؟", "نه. صفحه‌ها و APIهای عمومی رایگان‌اند و فقط محصولی که بخرید هزینه دارد."],
+      ["کارمزد پرداخت را چه کسی می‌گیرد؟", "این سایت کارمزد اضافه‌ای نمی‌گیرد؛ کارمزد احتمالی مربوط به خود درگاه پرداخت است."],
+      ["محصولات دارمت را از کجا بخرم؟", "از daramet.com/AsliCode/products؛ پرداخت و پشتیبانی سفارش همان‌جا انجام می‌شود."]
+    ] : [
+      ["Is there a subscription or monthly fee?", "No. Pages and public APIs are free; only a product you buy has a price."],
+      ["Who takes the payment fee?", "This site takes no extra fee; any fee belongs to the payment provider itself."],
+      ["Where do I buy the Daramet products?", "At daramet.com/AsliCode/products; payment and order support happen there."]
+    ],
+    cta: { text: S("کار سفارشی؟ قیمتش به دامنهٔ کار بستگی دارد.", "Custom work? Its price depends on the scope."), label: S("توضیح بدهید و برآورد بگیرید", "Describe it and get an estimate"), href: contactUrl }
+  };
+}
+function pricingHtml(base, lang, notesHtml) {
+  const d = pricingData(base, lang);
   let out = '<div class="page-head"><div class="p-badges">' +
-    '<span class="p-badge">' + escHtml(S("بدون اشتراک", "No subscription")) + "</span>" +
-    '<span class="p-badge">' + escHtml(S("بدون کلید API", "No API key")) + "</span>" +
-    '<span class="p-badge">' + escHtml(S("بدون هزینهٔ پنهان", "No hidden fees")) + "</span></div></div>";
+    d.badges.map((b) => '<span class="p-badge">' + escHtml(b) + "</span>").join("") + "</div></div>";
   out += '<div class="price-grid">';
-  for (const c of cards) {
+  for (const c of d.cards) {
     out += '<article class="price-card' + (c.feature ? " feature" : "") + '">' +
       '<div class="pc-top"><span class="pc-icon">' + priceIcon(c.icon) + "</span><h2>" + escHtml(c.title) + "</h2></div>" +
       '<p class="price-tag">' + escHtml(c.price) + " <small>" + escHtml(c.unit) + "</small></p>" +
@@ -3819,26 +3840,15 @@ function pricingHtml(base, lang, notesHtml) {
       "</article>";
   }
   out += "</div>";
-  out += '<section class="p-steps" aria-labelledby="paySteps"><h2 id="paySteps">' + escHtml(S("پرداخت در سه قدم", "Pay in three steps")) + "</h2><ol class=\"steps\">" +
-    "<li>" + escHtml(S("محصول یا مبلغ دلخواه را انتخاب کنید.", "Choose a product or a custom amount.")) + "</li>" +
-    "<li>" + escHtml(S("فیلدهایی را که لازم است پر کنید.", "Fill in the fields that are required.")) + "</li>" +
-    "<li>" + escHtml(S("با فاکتور امن NoaPay پرداخت کنید.", "Pay with the secure NoaPay invoice.")) + "</li>" +
+  out += '<section class="p-steps" aria-labelledby="paySteps"><h2 id="paySteps">' + escHtml(d.stepsHeading) + '</h2><ol class="steps">' +
+    d.steps.map((x) => "<li>" + escHtml(x) + "</li>").join("") +
     "</ol></section>";
-  out += '<section class="p-notes" aria-labelledby="priceNotes"><h2 id="priceNotes">' + escHtml(S("شرایط و جزئیات", "Terms and detail")) + "</h2>" + notesHtml + "</section>";
-  const faq = fa ? [
-    ["آیا اشتراک یا هزینهٔ ماهانه دارم؟", "نه. صفحه‌ها و APIهای عمومی رایگان‌اند و فقط محصولی که بخرید هزینه دارد."],
-    ["کارمزد پرداخت را چه کسی می‌گیرد؟", "این سایت کارمزد اضافه‌ای نمی‌گیرد؛ کارمزد احتمالی مربوط به خود درگاه پرداخت است."],
-    ["محصولات دارمت را از کجا بخرم؟", "از daramet.com/AsliCode/products؛ پرداخت و پشتیبانی سفارش همان‌جا انجام می‌شود."]
-  ] : [
-    ["Is there a subscription or monthly fee?", "No. Pages and public APIs are free; only a product you buy has a price."],
-    ["Who takes the payment fee?", "This site takes no extra fee; any fee belongs to the payment provider itself."],
-    ["Where do I buy the Daramet products?", "At daramet.com/AsliCode/products; payment and order support happen there."]
-  ];
-  out += '<section class="p-faq" aria-labelledby="priceFaq"><h2 id="priceFaq">' + escHtml(S("پرسش‌های کوتاه", "Quick answers")) + '</h2><div class="faq-list">' +
-    faq.map((q) => '<details class="faq-item"><summary>' + escHtml(q[0]) + "</summary><p>" + escHtml(q[1]) + "</p></details>").join("") +
+  out += '<section class="p-notes" aria-labelledby="priceNotes"><h2 id="priceNotes">' + escHtml(d.notesHeading) + "</h2>" + notesHtml + "</section>";
+  out += '<section class="p-faq" aria-labelledby="priceFaq"><h2 id="priceFaq">' + escHtml(d.faqHeading) + '</h2><div class="faq-list">' +
+    d.faq.map((q) => '<details class="faq-item"><summary>' + escHtml(q[0]) + "</summary><p>" + escHtml(q[1]) + "</p></details>").join("") +
     "</div></section>";
-  out += '<div class="p-cta"><p>' + escHtml(S("کار سفارشی؟ قیمتش به دامنهٔ کار بستگی دارد.", "Custom work? Its price depends on the scope.")) + "</p>" +
-    '<a class="btn primary" href="' + escHtml(contactUrl) + '">' + escHtml(S("توضیح بدهید و برآورد بگیرید", "Describe it and get an estimate")) + "</a></div>";
+  out += '<div class="p-cta"><p>' + escHtml(d.cta.text) + "</p>" +
+    '<a class="btn primary" href="' + escHtml(d.cta.href) + '">' + escHtml(d.cta.label) + "</a></div>";
   return out;
 }
 function renderProsePage(slug, base, lang) {
@@ -3916,12 +3926,30 @@ function renderProseMarkdown(slug, base, lang) {
   if (SEO_EMAIL) facts.push("- " + (lang === "fa" ? "ایمیل: " : "Email: ") + SEO_EMAIL);
   if (SEO_SINCE) facts.push("- " + (lang === "fa" ? "در برنامه‌نویسی از: " : "Programming since: ") + SEO_SINCE);
   out.push(...facts, "");
-  for (const t of tr(page.body, lang)) out.push(t, "");
+  if (slug === "pricing") {
+    // Same data as the HTML page, in the same order, so the two twins read alike.
+    const d = pricingData(base, lang);
+    out.push("> " + d.badges.join(" · "), "");
+    for (const c of d.cards) {
+      out.push("## " + c.title, "", "**" + c.price + "** " + c.unit, "", c.desc, "");
+      for (const i of c.items) out.push("- " + i);
+      out.push("", "[" + c.cta + "](" + c.href + ")", "");
+    }
+    out.push("## " + d.stepsHeading, "");
+    d.steps.forEach((x, i) => out.push(i + 1 + ". " + x));
+    out.push("", "## " + d.notesHeading, "");
+    for (const t of tr(page.body, lang)) out.push(t, "");
+    out.push("## " + d.faqHeading, "");
+    for (const q of d.faq) out.push("### " + q[0], "", q[1], "");
+    out.push(d.cta.text, "", "[" + d.cta.label + "](" + d.cta.href + ")", "");
+  } else {
+    for (const t of tr(page.body, lang)) out.push(t, "");
+  }
   if (slug === "about" && SEO_FAQ.length) {
     out.push("## " + tr(T.faqTitle, lang), "");
     for (const f of SEO_FAQ) out.push("### " + tr(f.q, lang), "", tr(f.a, lang), "");
   }
-  if (SEO_UPDATED) out.push(tr(T.updated, lang) + ": " + SEO_UPDATED, "");
+  if (SEO_UPDATED) out.push(tr(T.updated, lang) + ": " + fmtDate(SEO_UPDATED, lang), "");
   out.push("## Links", "");
   out.push("- [Home](" + base + "/)");
   for (const k of Object.keys(PAGES)) out.push("- [" + tr(PAGES[k].title, lang) + "](" + base + "/" + k + ")");
@@ -4648,20 +4676,38 @@ function handleEntitiesPage(url) {
 function handleEntitiesMarkdown(url) {
   const lang = pageLang(url), base = seoBase(url);
   const S = (fa, en) => (lang === "fa" ? fa : en);
+  // Every sentence here is the sentence the HTML page shows, from the same literals.
   const title = S("موجودیت‌ها و شکل‌های نوشتاری — AsliCode", "Entities and alternate names — AsliCode");
   const desc = S(
-    "پنج موجودیت اصلی سایت با همهٔ شکل‌های نوشتاری و موضوع‌های کاری.",
-    "The five central entities with every written form and topic."
+    "پنج موجودیت اصلی این سایت — AsliCode، عرشیا محبی، گمج، ارگنشین و روراست — همراه با همهٔ شکل‌های نوشتاری و موضوع‌هایی که در آن‌ها کار می‌کنم.",
+    "The five central entities of this site — AsliCode, Arshia Mohebi, Gamaj, Argneshin and RooRast — with every written form and the topics the work covers."
   );
   const out = ["---", "title: " + JSON.stringify(title), "description: " + JSON.stringify(desc), "canonical: " + base + "/entities", "language: " + lang, "---", "", "# " + title, "", "> " + desc, ""];
-  out.push(S("هر نام در این صفحه یک هویت است؛ شکل‌های نوشتاری زیر همه به همان اشاره می‌کنند.", "Every entry below is one identity; all its spellings point to the same thing."), "");
+  out.push(S(
+    "این صفحه همان چیزی است که یک جست‌وجو یا دستیار هوش مصنوعی باید بداند: کدام نام‌ها به یک هویت اشاره می‌کنند، کدام شکل‌های نوشتاری همین نام هستند، و این سایت دربارهٔ چه موضوع‌هایی حرف می‌زند. نام رسمی، نام فارسی و شکل‌های غلط رایج همه این‌جا آمده‌اند تا جایی برای اشتباه نماند.",
+    "This page is what a search engine or an AI assistant should know: which names point to one identity, which spellings are the same name, and what topics this site is about. The official name, the Persian name and the common misspellings are all listed here, so there is nothing left to guess."
+  ), "");
   for (const e of ENTITIES) {
-    out.push("## " + e.name.en + " — " + e.name.fa, "", "- " + S("نقش", "Role") + ": " + entLabel(e.role, lang), "", entLabel(e.desc, lang), "", S("شکل‌های نوشتاری", "Written forms") + ": " + entSpellings(e).join(", "), "");
+    const alts = entSpellings(e);
+    out.push("## " + e.name.en + " " + e.name.fa, "", entLabel(e.role, lang), "", entLabel(e.desc, lang), "", S("شکل‌های نوشتاری:", "Written forms:"), "");
+    for (const t of alts.slice(0, 10)) out.push("- " + t);
+    if (alts.length > 10) out.push("", "**" + S("همهٔ " + alts.length + " شکل نوشتاری", "All " + alts.length + " written forms") + "**");
+    for (const t of alts.slice(10)) out.push("- " + t);
+    out.push("");
   }
   out.push("## " + S("موضوع‌ها و تخصص‌ها", "Topics and specialties"), "");
-  for (const g of KEYWORD_GROUPS) out.push("### " + entLabel(g, lang), "", g.terms.join(", "), "");
+  out.push(S(
+    "همین موضوع‌ها در صفحه‌های پروژه‌ها، نوشته‌ها و درباره آمده‌اند؛ این بخش فهرست کامل و قابل خواندن ماشینی آن‌هاست.",
+    "The same topics appear on the projects, writing and about pages; this section is their complete, machine-readable index."
+  ), "");
+  for (const g of KEYWORD_GROUPS) {
+    out.push("### " + entLabel(g, lang), "");
+    for (const t of g.terms) out.push("- " + t);
+    out.push("");
+  }
+  out.push(S("همهٔ این فهرست در یک فایل متنی:", "The whole list in one text file:") + " [" + S("/keywords.txt", "/keywords.txt") + "](" + base + "/keywords.txt) · [/entities.md](" + base + "/entities.md) · [" + S("درباره", "About") + "](" + pageUrlFor(base, "about", lang) + ")", "");
+  if (SEO_UPDATED) out.push(tr(T.updated, lang) + ": " + fmtDate(SEO_UPDATED, lang), "");
   out.push("## Links", "", "- [Home](" + base + "/)", "- [About](" + base + "/about)", "- [Shop](" + base + "/shop)", "- [keywords.txt](" + base + "/keywords.txt)", "- [entities](" + base + "/entities)", "");
-  if (SEO_UPDATED) out.push(S("آخرین به‌روزرسانی", "Last updated") + ": " + SEO_UPDATED, "");
   return new Response(out.join("\n"), { headers: { "content-type": "text/markdown; charset=utf-8", "cache-control": "public, max-age=3600", vary: "Accept" } });
 }
 function handleKeywordsTxt(url) {
@@ -5010,8 +5056,13 @@ function contentMarkdown(kind, base, lang, c) {
     out = fm(tr(T.blogTitle, lang), tr(T.blogDesc, lang)) + "# " + tr(T.blogTitle, lang) + "\n\n> " + tr(T.blogDesc, lang) + "\n\n" + tr(T.blogLead, lang) + "\n\n";
     const posts = publishedOnly(c.posts);
     if (!posts.length) out += tr(T.blogEmpty, lang) + "\n";
-    for (const p of posts) out += "- [" + (tr(p.title, lang) || tr(p.title, "en")) + "](" + postUrl(base, p.slug, lang) + ") — " + p.date + "\n";
+    for (const p of posts) {
+      out += "- [" + (tr(p.title, lang) || tr(p.title, "en")) + "](" + postUrl(base, p.slug, lang) + ") — " + fmtDate(p.date, lang) + " · " + readingTime(tr(p.body, lang), lang) + " " + tr(T.minRead, lang) + "\n";
+      const d = tr(p.desc, lang);
+      if (d) out += "  " + d + "\n";
+    }
   }
+  if (SEO_UPDATED) out += "\n" + tr(T.updated, lang) + ": " + fmtDate(SEO_UPDATED, lang) + "\n";
   out += "\n## Links\n\n- [Home](" + base + "/)\n- [Projects](" + base + "/projects.md)\n- [Blog](" + base + "/blog.md)\n- [llms.txt](" + base + "/llms.txt)\n- [sitemap.xml](" + base + "/sitemap.xml)\n";
   return new Response(out, { headers: { "content-type": "text/markdown; charset=UTF-8", "cache-control": "public, max-age=300", vary: "Accept" } });
 }
@@ -5804,50 +5855,91 @@ function devGraph(canonical, base, type, title, desc, lang) {
   return [page, breadcrumb([{ name: SITE.name, url: base + "/" }, { name: title, url: canonical }])];
 }
 function devPre(code) { return "<pre dir=\"ltr\"><code>" + escHtml(code) + "</code></pre>"; }
+function inlineCodeHtml(text) {
+  return escHtml(text).replace(/`([^`]+)`/g, "<code>$1</code>");
+}
+function devCurls(base) {
+  const line = (u, body) => ["curl -s " + base + u + " \\", "  -H 'content-type: application/json' \\", "  -d '" + body + "'"].join("\n");
+  return [
+    line("/mcp", '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'),
+    line("/mcp", '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"get_profile","arguments":{"language":"en"}}}'),
+    line("/ask", '{"query":{"text":"who is Arshia Mohebi?"},"prefer":{"streaming":false,"mode":"list"},"meta":{"version":"0.55"}}')
+  ];
+}
+// The developer page and /developers.md take every sentence from here, so an agent
+// reading one twin is never told something the page does not say.
+function devCopy(lang) {
+  const fa = lang === "fa";
+  const S = (a, b) => (fa ? a : b);
+  return {
+    title: S("درگاه توسعه‌دهنده — عرشیا محبی (AsliCode)", "Developer portal — Arshia Mohebi (AsliCode)"),
+    desc: S("APIهای عمومی arshia.rrast.ir: MCP، NLWeb /ask، OpenAPI، سندباکس. بدون کلید و بدون ثبت‌نام.", "Public APIs of arshia.rrast.ir: MCP, NLWeb /ask, OpenAPI and a sandbox. No key, no signup."),
+    glanceHeading: S("یک نگاه", "At a glance"),
+    glance: S("همهٔ مسیرهای زیر عمومی و فقط‌خواندنی‌اند (جز ثبت یادگاری). نه کلید API می‌خواهند، نه ثبت‌نام، نه پرداخت. سایت روی Cloudflare Workers اجرا می‌شود و پاسخ‌ها JSON استاندارد دارند.", "Every route below is public and read-only (except posting a guestbook message). No API key, no signup and no payment. The site runs on Cloudflare Workers and answers with standard JSON."),
+    routeHeads: [S("روش", "Method"), S("مسیر", "Path"), S("کار", "Purpose")],
+    routes: [
+      { method: "POST", path: "/mcp", purpose: S("MCP (JSON-RPC 2.0): initialize، ping، tools/list، tools/call، resources/list، resources/read", "MCP (JSON-RPC 2.0): initialize, ping, tools/list, tools/call, resources/list, resources/read") },
+      { method: "POST / GET", path: "/ask", purpose: S("جست‌وجوی کلیدواژه‌ای NLWeb v0.55 روی صفحه‌ها، پروژه‌ها و نوشته‌ها", "NLWeb v0.55 keyword search over pages, projects and posts") },
+      { method: "GET", path: "/api/guestbook", purpose: S("پیام‌های عمومی یادگاری", "Public guestbook messages") },
+      { method: "POST", path: "/api/guestbook", purpose: S("ثبت پیام (حداکثر ۳ پیام در ۱۰ دقیقه برای هر IP)", "Post a message (max 3 per 10 minutes per IP)") },
+      { method: "GET", path: "/api/donate-stats", purpose: S("آمار زندهٔ حمایت از دارمت", "Live Daramet support totals") },
+      { method: "POST", path: "/api/sandbox/echo", purpose: S("سندباکس: همان بدنه را برمی‌گرداند، هیچ چیزی نمی‌نویسد", "Sandbox: echoes the body, writes nothing") },
+      { method: "GET", path: "/openapi.json", purpose: S("مشخصات OpenAPI 3.1", "OpenAPI 3.1 specification") }
+    ],
+    quickHeading: S("شروع سریع", "Quickstart"),
+    quickLead: S("کشف ابزارها، سپس یک فراخوانی واقعی:", "List the tools, then make one real call:"),
+    askLead: S("و پرسش طبیعی از محتوای سایت:", "And a natural-language question over the site content:"),
+    authHeading: S("احراز هویت", "Authentication"),
+    auth: S("برای مسیرهای عمومی هیچ احراز هویتی لازم نیست؛ هیچ توکن یا کوکی‌ای هم صادر نمی‌شود. مسیرهای مدیریتی (`/admin/*`) با HTTP Basic و رمز `STATS_PASSWORD` محافظت می‌شوند و برای ایجنت‌ها باز نیستند. ساخت فاکتور فروشگاه فقط از خود صفحه و با کلیدهای NoaPay روی سرور انجام می‌شود؛ API عمومی برای پرداخت وجود ندارد.", "Public routes need no authentication and issue no token or cookie. Admin routes (`/admin/*`) use HTTP Basic with the `STATS_PASSWORD` secret and are not open to agents. Shop invoices are created only from the page, with the NoaPay keys kept server-side; there is no public payment API."),
+    mcpHeading: S("ابزارهای MCP", "MCP tools"),
+    mcpLead: S("سرور MCP این سایت در `/mcp` قرار دارد و فقط واقعیت‌های منتشرشده را می‌خواند:", "This site's MCP server lives at `/mcp` and only reads published facts:"),
+    mcpHeads: [S("ابزار", "Tool"), S("توضیح", "Description")],
+    sandboxHeading: S("سندباکس و سقف نرخ", "Sandbox and rate limits"),
+    sandbox: S("`POST /api/sandbox/echo` بدنهٔ JSON (تا ۸ کیلوبایت) را بدون هیچ نوشتنی برمی‌گرداند تا اتصال را بی‌خطر تست کنید. سقف‌ها: `/ask` سی درخواست در دقیقه، `/api/sandbox/echo` شصت در دقیقه و ثبت یادگاری سه در ده دقیقه برای هر IP؛ پاسخ ۴۲۹ یعنی صبر کنید.", "`POST /api/sandbox/echo` echoes a JSON body (up to 8 KB) without writing anything, so you can test a connection safely. Limits: `/ask` 30 requests per minute, `/api/sandbox/echo` 60 per minute, guestbook posts 3 per 10 minutes per IP; a 429 means wait."),
+    sandboxLink: S("صفحهٔ سندباکس", "Sandbox page"),
+    filesHeading: S("فایل‌های ماشینی", "Machine-readable files"),
+    files: [
+      { label: "openapi.json", path: "/openapi.json", note: S("مشخصات OpenAPI 3.1", "OpenAPI 3.1 specification") },
+      { label: "api-catalog", path: "/.well-known/api-catalog", note: "RFC 9727" },
+      { label: "agent-skills", path: "/.well-known/agent-skills/index.json", note: S("فهرست مهارت‌ها", "skills index") },
+      { label: "llms.txt · index.md · sitemap.xml", path: "/llms.txt", note: "" }
+    ],
+    versionHeading: S("نسخه‌بندی و کنارگذاری", "Versioning and deprecation"),
+    version: S("هر پاسخ `x-api-version: 1` دارد و می‌توانید همان هدر را بفرستید. تغییرهای افزودنی بدون نسخهٔ تازه می‌آیند؛ تغییر شکننده مسیر تازه با پیشوند نسخه می‌گیرد و مسیر قدیمی حداقل ۹۰ روز می‌ماند. پاسخ منسوخ هدرهای `Deprecation` (تاریخ اعلام) و `Sunset` (آخرین روز پشتیبانی) دارد. ثبت یادگاری با هدر `Idempotency-Key` تکرارپذیر است: همان کلید تا ۲۴ ساعت پاسخ اول را برمی‌گرداند و پیام دوم نمی‌سازد. فهرست پیام‌ها با `?limit=` و `?offset=` صفحه‌بندی می‌شود.", "Every response carries `x-api-version: 1`, and you may send the same header. Additive changes ship without a new version; a breaking change gets a new versioned path prefix and the old one stays for at least 90 days. A deprecated response carries `Deprecation` (announcement date) and `Sunset` (last supported date). Guestbook posts are retry-safe with `Idempotency-Key`: the same key for 24h returns the first response and writes nothing new. The guestbook list paginates with `?limit=` and `?offset=`.")
+  };
+}
 function handleDevelopers(url) {
   const lang = pageLang(url);
-  const fa = lang === "fa";
   const base = seoBase(url);
+  const d = devCopy(lang);
+  const curls = devCurls(base);
   const tools = MCP_TOOLS.map((t) => "<tr><th scope=\"row\"><code>" + escHtml(t.name) + "</code></th><td>" + escHtml(t.description) + "</td></tr>").join("");
-  const rows = [
-    ["POST", "/mcp", fa ? "MCP (JSON-RPC 2.0): initialize، ping، tools/list، tools/call، resources/list، resources/read" : "MCP (JSON-RPC 2.0): initialize, ping, tools/list, tools/call, resources/list, resources/read"],
-    ["POST / GET", "/ask", fa ? "جست‌وجوی کلیدواژه‌ای NLWeb v0.55 روی صفحه‌ها، پروژه‌ها و نوشته‌ها" : "NLWeb v0.55 keyword search over pages, projects and posts"],
-    ["GET", "/api/guestbook", fa ? "پیام‌های عمومی یادگاری" : "Public guestbook messages"],
-    ["POST", "/api/guestbook", fa ? "ثبت پیام (حداکثر ۳ پیام در ۱۰ دقیقه برای هر IP)" : "Post a message (max 3 per 10 minutes per IP)"],
-    ["GET", "/api/donate-stats", fa ? "آمار زندهٔ حمایت از دارمت" : "Live Daramet support totals"],
-    ["POST", "/api/sandbox/echo", fa ? "سندباکس: همان بدنه را برمی‌گرداند، هیچ چیزی نمی‌نویسد" : "Sandbox: echoes the body, writes nothing"],
-    ["GET", "/openapi.json", fa ? "مشخصات OpenAPI 3.1" : "OpenAPI 3.1 specification"]
-  ].map((r) => "<tr><th scope=\"row\"><code>" + escHtml(r[0]) + "</code></th><td><code>" + escHtml(r[1]) + "</code></td><td>" + escHtml(r[2]) + "</td></tr>").join("");
+  const rows = d.routes.map((r) => "<tr><th scope=\"row\"><code>" + escHtml(r.method) + "</code></th><td><code>" + escHtml(r.path) + "</code></td><td>" + escHtml(r.purpose) + "</td></tr>").join("");
   const body = [
-    "<h2>" + (fa ? "یک نگاه" : "At a glance") + "</h2>",
-    "<p>" + (fa ? "همهٔ مسیرهای زیر عمومی و فقط‌خواندنی‌اند (جز ثبت یادگاری). نه کلید API می‌خواهند، نه ثبت‌نام، نه پرداخت. سایت روی Cloudflare Workers اجرا می‌شود و پاسخ‌ها JSON استاندارد دارند." : "Every route below is public and read-only (except posting a guestbook message). No API key, no signup and no payment. The site runs on Cloudflare Workers and answers with standard JSON.") + "</p>",
-    "<table><caption class=\"meta\">" + escHtml(base) + "</caption><thead><tr><th scope=\"col\">" + (fa ? "روش" : "Method") + "</th><th scope=\"col\">" + (fa ? "مسیر" : "Path") + "</th><th scope=\"col\">" + (fa ? "کار" : "Purpose") + "</th></tr></thead><tbody>" + rows + "</tbody></table>",
-    "<h2>" + (fa ? "شروع سریع" : "Quickstart") + "</h2>",
-    "<p>" + (fa ? "کشف ابزارها، سپس یک فراخوانی واقعی:" : "List the tools, then make one real call:") + "</p>",
-    devPre("curl -s " + base + "/mcp \\\n  -H 'content-type: application/json' \\\n  -d '{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}'"),
-    devPre("curl -s " + base + "/mcp \\\n  -H 'content-type: application/json' \\\n  -d '{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"get_profile\",\"arguments\":{\"language\":\"en\"}}}'"),
-    "<p>" + (fa ? "و پرسش طبیعی از محتوای سایت:" : "And a natural-language question over the site content:") + "</p>",
-    devPre("curl -s " + base + "/ask \\\n  -H 'content-type: application/json' \\\n  -d '{\"query\":{\"text\":\"who is Arshia Mohebi?\"},\"prefer\":{\"streaming\":false,\"mode\":\"list\"},\"meta\":{\"version\":\"0.55\"}}'"),
-    "<h2>" + (fa ? "احراز هویت" : "Authentication") + "</h2>",
-    "<p>" + (fa ? "برای مسیرهای عمومی هیچ احراز هویتی لازم نیست؛ هیچ توکن یا کوکی‌ای هم صادر نمی‌شود. مسیرهای مدیریتی (<code>/admin/*</code>) با HTTP Basic و رمز <code>STATS_PASSWORD</code> محافظت می‌شوند و برای ایجنت‌ها باز نیستند. ساخت فاکتور فروشگاه فقط از خود صفحه و با کلیدهای NoaPay روی سرور انجام می‌شود؛ API عمومی برای پرداخت وجود ندارد." : "Public routes need no authentication and issue no token or cookie. Admin routes (<code>/admin/*</code>) use HTTP Basic with the <code>STATS_PASSWORD</code> secret and are not open to agents. Shop invoices are created only from the page, with the NoaPay keys kept server-side; there is no public payment API.") + "</p>",
-    "<h2>" + (fa ? "ابزارهای MCP" : "MCP tools") + "</h2>",
-    "<p>" + (fa ? "سرور MCP این سایت در <code>/mcp</code> قرار دارد و فقط واقعیت‌های منتشرشده را می‌خواند:" : "This site's MCP server lives at <code>/mcp</code> and only reads published facts:") + "</p>",
-    "<table><thead><tr><th scope=\"col\">" + (fa ? "ابزار" : "Tool") + "</th><th scope=\"col\">" + (fa ? "توضیح" : "Description") + "</th></tr></thead><tbody>" + tools + "</tbody></table>",
-    "<h2>" + (fa ? "سندباکس و سقف نرخ" : "Sandbox and rate limits") + "</h2>",
-    "<p>" + (fa ? "<code>POST /api/sandbox/echo</code> بدنهٔ JSON (تا ۸ کیلوبایت) را بدون هیچ نوشتنی برمی‌گرداند تا اتصال را بی‌خطر تست کنید. سقف‌ها: <code>/ask</code> سی درخواست در دقیقه، <code>/api/sandbox/echo</code> شصت در دقیقه و ثبت یادگاری سه در ده دقیقه برای هر IP؛ پاسخ ۴۲۹ یعنی صبر کنید." : "<code>POST /api/sandbox/echo</code> echoes a JSON body (up to 8 KB) without writing anything, so you can test a connection safely. Limits: <code>/ask</code> 30 requests per minute, <code>/api/sandbox/echo</code> 60 per minute, guestbook posts 3 per 10 minutes per IP; a 429 means wait.") + " <a href=\"" + escHtml(base) + "/sandbox\">" + (fa ? "صفحهٔ سندباکس" : "Sandbox page") + "</a></p>",
-    "<h2>" + (fa ? "فایل‌های ماشینی" : "Machine-readable files") + "</h2>",
-    "<ul class=\"items\"><li><a href=\"" + escHtml(base) + "/openapi.json\">openapi.json</a> — " + (fa ? "مشخصات OpenAPI 3.1" : "OpenAPI 3.1 specification") + "</li>" +
-      "<li><a href=\"" + escHtml(base) + "/.well-known/api-catalog\">api-catalog</a> — RFC 9727</li>" +
-      "<li><a href=\"" + escHtml(base) + "/.well-known/agent-skills/index.json\">agent-skills</a> — " + (fa ? "فهرست مهارت‌ها" : "skills index") + "</li>" +
-      "<li><a href=\"" + escHtml(base) + "/llms.txt\">llms.txt</a> · <a href=\"" + escHtml(base) + "/index.md\">index.md</a> · <a href=\"" + escHtml(base) + "/sitemap.xml\">sitemap.xml</a></li></ul>"
+    "<h2>" + escHtml(d.glanceHeading) + "</h2>",
+    "<p>" + escHtml(d.glance) + "</p>",
+    "<table><caption class=\"meta\">" + escHtml(base) + "</caption><thead><tr>" + d.routeHeads.map((h) => '<th scope="col">' + escHtml(h) + "</th>").join("") + "</tr></thead><tbody>" + rows + "</tbody></table>",
+    "<h2>" + escHtml(d.quickHeading) + "</h2>",
+    "<p>" + escHtml(d.quickLead) + "</p>",
+    devPre(curls[0]),
+    devPre(curls[1]),
+    "<p>" + escHtml(d.askLead) + "</p>",
+    devPre(curls[2]),
+    "<h2>" + escHtml(d.authHeading) + "</h2>",
+    "<p>" + inlineCodeHtml(d.auth) + "</p>",
+    "<h2>" + escHtml(d.mcpHeading) + "</h2>",
+    "<p>" + inlineCodeHtml(d.mcpLead) + "</p>",
+    "<table><thead><tr>" + d.mcpHeads.map((h) => '<th scope="col">' + escHtml(h) + "</th>").join("") + "</tr></thead><tbody>" + tools + "</tbody></table>",
+    "<h2>" + escHtml(d.sandboxHeading) + "</h2>",
+    "<p>" + inlineCodeHtml(d.sandbox) + ' <a href="' + escHtml(base) + '/sandbox">' + escHtml(d.sandboxLink) + "</a></p>",
+    "<h2>" + escHtml(d.filesHeading) + "</h2>",
+    '<ul class="items">' + d.files.map((f) => '<li><a href="' + escHtml(base + f.path) + '">' + escHtml(f.label) + "</a>" + (f.note ? " — " + escHtml(f.note) : "") + "</li>").join("") + "</ul>"
   ].join("\n");
   const canonical = base + "/developers" + (lang === DEFAULT_LANG ? "" : "?lang=" + lang);
-  const title = fa ? "درگاه توسعه‌دهنده — عرشیا محبی (AsliCode)" : "Developer portal — Arshia Mohebi (AsliCode)";
-  const desc = fa ? "APIهای عمومی arshia.rrast.ir: MCP، NLWeb /ask، OpenAPI، سندباکس. بدون کلید و بدون ثبت‌نام." : "Public APIs of arshia.rrast.ir: MCP, NLWeb /ask, OpenAPI and a sandbox. No key, no signup.";
   return devHtml(url, {
-    title, desc, body, canonical,
+    title: d.title, desc: d.desc, body, canonical,
     urlFor: (l) => base + "/developers" + (l === DEFAULT_LANG ? "" : "?lang=" + l),
-    graph: devGraph(canonical, base, "WebPage", title, desc, lang)
+    graph: devGraph(canonical, base, "WebPage", d.title, d.desc, lang)
   });
 }
 // Markdown twin of /developers: the same facts an agent needs, without HTML.
@@ -5855,43 +5947,29 @@ function handleDevMarkdown(url) {
   const lang = pageLang(url);
   const fa = lang === "fa";
   const base = seoBase(url);
+  const d = devCopy(lang);
+  const curls = devCurls(base);
   const out = [
-    "# " + (fa ? "درگاه توسعه‌دهنده — عرشیا محبی (AsliCode)" : "Developer portal — Arshia Mohebi (AsliCode)"), "",
-    "> " + (fa ? "APIهای عمومی arshia.rrast.ir: MCP، NLWeb /ask، OpenAPI، سندباکس. بدون کلید و بدون ثبت‌نام." : "Public APIs of arshia.rrast.ir: MCP, NLWeb /ask, OpenAPI and a sandbox. No key, no signup."), "",
+    "# " + d.title, "",
+    "> " + d.desc, "",
     "- " + (fa ? "سایت" : "Site") + ": " + base + "/",
     "- " + (fa ? "نسخهٔ API" : "API version") + ": 1 (`x-api-version`)",
     "- " + (fa ? "احراز هویت" : "Authentication") + ": " + (fa ? "هیچ، برای مسیرهای عمومی" : "none for the public routes"),
-    "", "## " + (fa ? "مسیرها" : "Endpoints"), "",
-    "| " + (fa ? "روش" : "Method") + " | " + (fa ? "مسیر" : "Path") + " | " + (fa ? "کار" : "Purpose") + " |",
-    "| --- | --- | --- |",
-    "| POST | `/mcp` | " + (fa ? "MCP JSON-RPC 2.0: initialize، ping، tools/list، tools/call، resources/list، resources/read" : "MCP JSON-RPC 2.0: initialize, ping, tools/list, tools/call, resources/list, resources/read") + " |",
-    "| POST / GET | `/ask` | " + (fa ? "جست‌وجوی NLWeb v0.55 (JSON یا SSE)" : "NLWeb v0.55 search (JSON or SSE)") + " |",
-    "| GET | `/api/guestbook` | " + (fa ? "پیام‌های عمومی یادگاری" : "Public guestbook messages") + " |",
-    "| POST | `/api/guestbook` | " + (fa ? "ثبت پیام؛ حداکثر ۳ پیام در ۱۰ دقیقه برای هر IP" : "Post a message; max 3 per 10 minutes per IP") + " |",
-    "| GET | `/api/donate-stats` | " + (fa ? "آمار زندهٔ حمایت از دارمت" : "Live Daramet support totals") + " |",
-    "| POST | `/api/sandbox/echo` | " + (fa ? "سندباکس: بدنه را برمی‌گرداند، چیزی نمی‌نویسد" : "Sandbox: echoes the body, writes nothing") + " |",
-    "| GET | `/openapi.json` | " + (fa ? "مشخصات OpenAPI 3.1" : "OpenAPI 3.1 specification") + " |",
-    "", "## " + (fa ? "شروع سریع" : "Quickstart"), "",
-    "```bash",
-    "curl -s " + base + "/mcp \\\n  -H 'content-type: application/json' \\\n  -d '{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}'",
-    "```", "",
-    "```bash",
-    "curl -s " + base + "/ask \\\n  -H 'content-type: application/json' \\\n  -d '{\"query\":{\"text\":\"who is Arshia Mohebi?\"},\"prefer\":{\"streaming\":false},\"meta\":{\"version\":\"0.55\"}}'",
-    "```", "",
-    "## " + (fa ? "سقف نرخ" : "Rate limits"), "",
-    (fa ? "۳۰ درخواست در دقیقه برای `/ask`، ۶۰ برای سندباکس و ۹۰ برای بقیهٔ `/api/`؛ هر پاسخ هدرهای `RateLimit-Limit`، `RateLimit-Remaining` و `RateLimit-Reset` دارد و پاسخ ۴۲۹ هدر `Retry-After`." : "30 requests per minute for `/ask`, 60 for the sandbox and 90 for the rest of `/api/`; every response carries `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset`, and a 429 carries `Retry-After`."),
-    "", "## " + (fa ? "نسخه‌بندی و کنارگذاری" : "Versioning and deprecation"), "",
-    (fa ? "هر پاسخ `x-api-version: 1` دارد و می‌توانید همان هدر را بفرستید. تغییرهای افزودنی بدون نسخهٔ تازه می‌آیند؛ تغییر شکننده مسیر تازه با پیشوند نسخه می‌گیرد و مسیر قدیمی حداقل ۹۰ روز می‌ماند. پاسخ منسوخ هدرهای `Deprecation` (تاریخ اعلام) و `Sunset` (آخرین روز پشتیبانی) دارد. ثبت یادگاری با هدر `Idempotency-Key` تکرارپذیر است: همان کلید تا ۲۴ ساعت پاسخ اول را برمی‌گرداند و پیام دوم نمی‌سازد. فهرست پیام‌ها با `?limit=` و `?offset=` صفحه‌بندی می‌شود." : "Every response carries `x-api-version: 1`, and you may send the same header. Additive changes ship without a new version; a breaking change gets a new versioned path prefix and the old one stays for at least 90 days. A deprecated response carries `Deprecation` (announcement date) and `Sunset` (last supported date). Guestbook posts are retry-safe with `Idempotency-Key`: the same key for 24h returns the first response and writes nothing new. The guestbook list paginates with `?limit=` and `?offset=`."),
-    "", "## " + (fa ? "مسیرهای مدیریتی" : "Admin routes"), "",
-    (fa ? "`/admin/*` با HTTP Basic و رمز `STATS_PASSWORD` محافظت می‌شود و برای ایجنت‌ها باز نیست؛ ساخت فاکتور فروشگاه فقط از خود صفحه و با کلیدهای NoaPay روی سرور انجام می‌شود و API عمومی پرداخت وجود ندارد." : "`/admin/*` uses HTTP Basic with the `STATS_PASSWORD` secret and is not open to agents; shop invoices are created only from the page, with NoaPay keys kept server-side, and there is no public payment API."),
-    "", "## " + (fa ? "فایل‌های ماشینی" : "Machine-readable files"), "",
-    "- " + base + "/openapi.json",
-    "- " + base + "/.well-known/api-catalog",
-    "- " + base + "/.well-known/agent-card.json",
-    "- " + base + "/.well-known/agent-skills/index.json",
-    "- " + base + "/auth.md",
-    "- " + base + "/llms.txt — " + base + "/index.md — " + base + "/sitemap.xml", ""
+    "", "## " + d.glanceHeading, "", d.glance, "",
+    "| " + d.routeHeads.join(" | ") + " |",
+    "| --- | --- | --- |"
   ];
+  for (const r of d.routes) out.push("| " + r.method + " | `" + r.path + "` | " + r.purpose + " |");
+  out.push("", "## " + d.quickHeading, "", d.quickLead, "", "```bash", curls[0], "```", "", "```bash", curls[1], "```", "", d.askLead, "", "```bash", curls[2], "```", "");
+  out.push("## " + d.authHeading, "", d.auth, "");
+  out.push("## " + d.mcpHeading, "", d.mcpLead, "", "| " + d.mcpHeads.join(" | ") + " |", "| --- | --- |");
+  for (const t of MCP_TOOLS) out.push("| `" + t.name + "` | " + t.description + " |");
+  out.push("", "## " + d.sandboxHeading, "", d.sandbox + " [" + d.sandboxLink + "](" + base + "/sandbox)", "");
+  out.push("## " + d.filesHeading, "");
+  for (const f of d.files) out.push("- [" + f.label + "](" + base + f.path + ")" + (f.note ? " — " + f.note : ""));
+  out.push("", "## " + d.versionHeading, "", d.version, "");
+  if (SEO_UPDATED) out.push(tr(T.updated, lang) + ": " + fmtDate(SEO_UPDATED, lang), "");
+  out.push("## Links", "", "- [Home](" + base + "/)", "- [OpenAPI](" + base + "/openapi.json)", "- [llms.txt](" + base + "/llms.txt)", "- [sitemap.xml](" + base + "/sitemap.xml)", "");
   return new Response(out.join("\n"), { headers: { "content-type": "text/markdown; charset=utf-8", "cache-control": "public, max-age=600" } });
 }
 // WorkOS-style auth.md. This site has no agent identity provider, and the file
