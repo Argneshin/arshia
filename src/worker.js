@@ -4547,10 +4547,12 @@ async function handleShopMarkdown(url, env) {
   const catalogFailed = catalog.status === "error" || catalog.status === "unavailable";
   const out = ["# " + S("فروشگاه", "Shop") + " — " + tr(SEO.fullName, lang), ""];
   out.push(S("محصولات با قیمت به تومان. پرداخت با فاکتور امن یا صفحهٔ فروشگاه محصول.", "Products are priced in Toman. Pay with a secure invoice or on the product's own store page."), "");
+  // The empty and error copy is word for word the copy the HTML page shows: the
+  // same heading, then the same sentence, so a reader switching twins sees one text.
   if (!products.length) {
     out.push(catalogFailed
-      ? S("فهرست محصولات این سایت بارگذاری نشد.", "This site's product list could not be loaded.")
-      : S("هنوز محصولی در فروشگاه این سایت منتشر نشده است.", "No product has been published on this site's shop yet."), "");
+      ? S("## فهرست محصولات این سایت بارگذاری نشد\n\nکاتالوگ همین سایت خوانده نشد. کمی بعد دوباره تلاش کنید.", "## This site's product list could not be loaded\n\nThis site's catalogue could not be read. Please try again shortly.")
+      : S("## هنوز محصولی در فروشگاه این سایت منتشر نشده\n\nمحصولات تازه به‌زودی اینجا نمایش داده می‌شوند.", "## No product has been published on this site's shop yet\n\nNew products will appear here soon."), "");
   }
   for (const p of products) {
     out.push("## " + (tr(p.name, lang) || tr(p.name, "en")));
