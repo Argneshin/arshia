@@ -4472,10 +4472,10 @@ async function handleShopPage(request, url, env) {
     body += '<section class="shop-help" aria-live="polite">';
     if (catalogFailed) {
       body += "<h2>" + escHtml(S("فهرست محصولات این سایت بارگذاری نشد", "This site's product list could not be loaded")) + "</h2>" +
-        '<p>' + escHtml(S("مشکل از خواندن کاتالوگ همین سایت است، نه از دارمت. دارمت سرویس جدایی است و ممکن است در همین لحظه در دسترس باشد.", "The problem is reading this site's catalogue, not Daramet. Daramet is a separate service and may be reachable right now.")) + "</p>";
+        '<p>' + escHtml(S("کاتالوگ همین سایت خوانده نشد. کمی بعد دوباره تلاش کنید.", "This site's catalogue could not be read. Please try again shortly.")) + "</p>";
     } else {
       body += "<h2>" + escHtml(S("هنوز محصولی در فروشگاه این سایت منتشر نشده", "No product has been published on this site's shop yet")) + "</h2>" +
-        '<p>' + escHtml(S("این پیام فقط دربارهٔ محصولات همین سایت است. فروشگاه دارمت جداست و محصولاتش همان‌جا نمایش داده می‌شوند؛ خالی بودن این صفحه به معنی در دسترس نبودن دارمت نیست.", "This message is only about products on this site. The Daramet shop is separate and its products are shown there; an empty page here does not mean Daramet is unavailable.")) + "</p>";
+        '<p>' + escHtml(S("محصولات تازه به‌زودی اینجا نمایش داده می‌شوند.", "New products will appear here soon.")) + "</p>";
     }
     body += '<p class="np-actions"><a class="act" href="https://daramet.com/AsliCode/products" target="_blank" rel="noopener">' +
       escHtml(S("دیدن محصولات در دارمت (سایت جدا)", "View products on Daramet (separate site)")) + "</a>" +
@@ -4547,8 +4547,8 @@ async function handleShopMarkdown(url, env) {
   out.push(S("محصولات با قیمت به تومان. پرداخت با فاکتور امن یا صفحهٔ فروشگاه محصول.", "Products are priced in Toman. Pay with a secure invoice or on the product's own store page."), "");
   if (!products.length) {
     out.push(catalogFailed
-      ? S("فهرست محصولات این سایت بارگذاری نشد؛ این به معنی در دسترس نبودن دارمت نیست.", "This site's product list could not be loaded; this does not mean Daramet is unavailable.")
-      : S("هنوز محصولی در فروشگاه این سایت منتشر نشده است؛ فروشگاه دارمت جداست.", "No product has been published on this site's shop yet; the Daramet shop is separate."), "");
+      ? S("فهرست محصولات این سایت بارگذاری نشد.", "This site's product list could not be loaded.")
+      : S("هنوز محصولی در فروشگاه این سایت منتشر نشده است.", "No product has been published on this site's shop yet."), "");
   }
   for (const p of products) {
     out.push("## " + (tr(p.name, lang) || tr(p.name, "en")));
