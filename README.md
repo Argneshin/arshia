@@ -20,11 +20,85 @@
 - Latest YouTube videos, latest Telegram posts and a featured GitHub project
 - As many extra links as you want, each with a short address (`your-site.com/website`) and a click counter
 - Visitors globe, guestbook, terminal, Snake with a leaderboard, achievements, visitor card, QR code
-- Optional donation card with a goal and top supporters (Reymit, NOWPayments, manual)
+- Optional support card whose goal, raised total and 0–100% progress come straight from Daramet
 - Optional Telegram bot: daily report, backup, donation and guestbook management (Persian)
 - OBS overlay for streams at `/overlay`
+- A real shop, a public pricing page and one admin panel for content, products and payments
 - Persian (RTL) and English, or only one of them
 - No server, no database to run, no build step. The free Cloudflare plan is enough.
+
+## What is on the site
+
+The home page is the personal link page: a 2×2 page menu (projects, writing, shop, Daramet shop) plus one full-width **Pricing & payment** link, so people do not need an agent or a sitemap to find the prices. Below it are the social tiles, the latest videos and posts, the guestbook, the terminal, Snake, the visitor card, the QR code and the support card that reads Daramet.
+
+| Path | What it is |
+|---|---|
+| `/` | Home page, both languages, all interactive parts |
+| `/projects` | Project list from the admin panel, with `.md` and JSON twins |
+| `/blog` | Writing list; each post has its own page, `.md` twin and RSS feed |
+| `/shop` | Products, checkout fields, the custom-amount dialog and NoaPay payment |
+| `/pricing` | Human-readable price page: what is free, what is paid, how payment works, short FAQ |
+| `/entities` | The person, the working name and the projects as readable entities |
+| `/about`, `/contact`, `/privacy` | Text pages with the same shell, eyebrow and typography as the rest |
+| `/admin` | Private panel for content, products, custom payments, NoaPay keys and guestbook |
+| `/stats` | Private visit counts and charts |
+| `/overlay` | OBS overlay for streams |
+| `llms.txt`, `index.md`, `sitemap.xml`, `keywords.txt` | Machine-readable views for search engines and agents |
+
+Every text page shares the same header, nav pills, card, type scale and mobile layout. The pricing page is built from four cards (free pages and APIs, products on this site, the Daramet shop, custom amount), a three-step payment path, the existing terms in a readable section, three short FAQs and a custom-work call to action. Its numbers and claims come from the same data the shop and payment code already use; nothing is invented for the page.
+
+### Shop and payments
+
+Products live in KV as `shop:v1` and are edited only at `/admin?tab=products`: name, description, price in Toman, up to eight checkout fields and a delivery mode.
+
+- `invoice` creates a NoaPay invoice (minimum 1,000 Toman) through `/api/shop/order`.
+- `redirect` sends the buy button to the product's own HTTPS page.
+- `/shop?custom=1` (or the corner button) opens the arbitrary-amount dialog; its fields also come from the panel.
+- `/shop2` is a permanent 301 to `/shop`.
+
+The NoaPay API key and webhook secret are edited at `/admin?tab=payments` and stored in KV, not in this repository. The webhook is `/noapay/webhook` and checks the HMAC signature.
+
+### Admin panel
+
+`/admin` uses Basic auth with `STATS_PASSWORD` (any username, 10 characters or more). It has tabs for overview, products, custom payments, projects, posts, payments, guestbook, backup and help; `?tab=` and `?lang=fa|en` keep it usable without JavaScript. After a save, changed public URLs are submitted to IndexNow (Bing and Yandex) when a key is configured.
+
+### SEO, structured data and keyword coverage
+
+The site has a sitemap, `robots.txt`, `llms.txt`, `index.md`, per-page `.md` twins, a schema map, JSON-LD, an OpenAPI document and an agent card. `/entities`, `/entities.md` and `/keywords.txt` are generated from one source, [`src/lexicon.js`](src/lexicon.js): 1,189 unique terms across 16 topic groups and 5 entities (the person, AsliCode, GAMAG, Argneshin and Roorast), including Persian and English spellings.
+
+What was actually done with those words, what was not, and every term are in [docs/keywords.md](docs/keywords.md). The short honest version: the terms are used in visible copy, entity pages, structured data and machine-readable files; no ranking, Search Console coverage or third-party placement is claimed here.
+
+## Documentation
+
+| File | Language | Contents |
+|---|---|---|
+| [README.md](README.md) | English | This file |
+| [README.fa.md](README.fa.md) | فارسی | همین راهنما |
+| [AGENTS.md](AGENTS.md) | English | Notes for AI coding tools working on the repo |
+| [docs/README.md](docs/README.md) | English | Index of the docs folder |
+| [docs/README.fa.md](docs/README.fa.md) | فارسی | فهرست پوشهٔ مستندات |
+| [docs/keywords.md](docs/keywords.md) | English | Every keyword group and term, and what was done with them |
+| [docs/keywords.fa.md](docs/keywords.fa.md) | فارسی | همهٔ گروه‌ها و کلمه‌ها و کاری که رویشان شد |
+| [docs/screenshots.md](docs/screenshots.md) | English | Screenshot gallery and how the images were captured |
+| [docs/screenshots.fa.md](docs/screenshots.fa.md) | فارسی | گالری اسکرین‌شات‌ها و روش گرفتنشان |
+
+## Screenshots
+
+All screenshots of this site are committed in [`screenshots/`](screenshots). The curated gallery (home, shop and pricing at 320, 390 and 1280 pixels in both languages) is in [docs/screenshots.md](docs/screenshots.md). Some files in the folder are older audit shots kept for history; the `final-*` files are the current set.
+
+## What is verified (and what is not)
+
+Checked on November 30, 2026 against the local Worker:
+
+- `npm run check` and `node --check src/worker.js public/app.js` pass.
+- `/`, `/shop` and `/pricing` at 320 and 390 pixels, in Persian and English: no element wider than the viewport, one `h1` per page, and the pricing link is visible and reachable from the home page and from `/shop`.
+- `docs/preview-en.png` and `docs/preview-fa.png` were captured from this version.
+
+Not verified here, and not claimed anywhere:
+
+- A real NoaPay payment or webhook delivery (needs a live key and a real order).
+- Search Console coverage, rankings, Bing Webmaster data or any third-party mention.
+- The production KV contents; a local KV starts empty, so the local shop shows its empty state.
 
 ## Set it up
 
@@ -92,13 +166,10 @@ Set them in the Cloudflare dashboard (worker → **Settings** → **Variables an
 
 | Name | What it does |
 |---|---|
-| `STATS_PASSWORD` | 10 characters or more. Opens the private pages `/stats`, `/admin/guestbook` and `/admin/content` (any username) |
+| `STATS_PASSWORD` | 10 characters or more. Opens the private pages `/stats`, `/admin/guestbook` and `/admin` (any username) |
 | `YOUTUBE_API_KEY` | Exact subscriber count, likes and comments. Without it the public page is read |
 | `GITHUB_TOKEN` | Higher GitHub limit. A token with no permissions is enough |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | Bot token from [@BotFather](https://t.me/BotFather) and your own numeric id |
-| `REYMIT_GOAL_URL`, `REYMIT_TOP_URL`, `REYMIT_LAST_URL` | Your Reymit overlay links |
-| `REYMIT_PROXY` | Address of your own mirror of reymit.ir, if it does not answer Cloudflare |
-| `NOWPAYMENTS_IPN_SECRET` | Crypto donations. Set the IPN address to `https://YOUR-DOMAIN/api/nowpayments-ipn` |
 | `USD_TO_TOMAN` | Fallback rate. Normally it is fetched automatically |
 
 To start the bot, set the two Telegram secrets and `STATS_PASSWORD`, then open `https://YOUR-DOMAIN/api/telegram-setup` once and log in with the password.
@@ -119,7 +190,7 @@ On a conflict in `site.config.js` or the images, keep your own version.
 
 - **The guestbook or stats do not save:** check that the worker has a KV binding named `STATS_KV` (Settings → Bindings). If not, create a KV namespace and bind it with that name.
 - **Numbers are empty:** the account must be public and written without `@`. Numbers refresh every 30 minutes.
-- **The donation bar stays at 0:** it moves when Reymit or NOWPayments is connected, when you add a donation with the bot, or when you edit the amounts in `/admin/guestbook`.
+- **The support bar stays at 0:** it reads the public Daramet profile of the account in `site.config.js`; the last good reading is cached, so a short Daramet outage does not reset it to zero.
 - **The page is broken after an edit:** run `npm run check`, or look at the failed check in the **Actions** tab. It is usually a missing comma or quote.
 
 ## Contributing

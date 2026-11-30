@@ -1,0 +1,30 @@
+# Documentation index
+
+Everything in this folder documents the AsliCode site as it exists in this repository. Claims about search rankings or third-party placement are deliberately absent: those cannot be verified from the code.
+
+| File | What it covers |
+|---|---|
+| [../README.md](../README.md) | Install, configuration, pages, shop, admin, SEO surfaces, what was tested |
+| [../README.fa.md](../README.fa.md) | The same guide in Persian |
+| [../AGENTS.md](../AGENTS.md) | Repo map and conventions for AI coding tools |
+| [keywords.md](keywords.md) | Every keyword group, every term, where it is used, and what was not done |
+| [keywords.fa.md](keywords.fa.md) | همان سند کلیدواژه‌ها به فارسی |
+| [screenshots.md](screenshots.md) | Curated screenshot gallery and capture method |
+| [screenshots.fa.md](screenshots.fa.md) | گالری اسکرین‌شات‌ها به فارسی |
+| [../CONTRIBUTING.md](../CONTRIBUTING.md) | How to send a change |
+| [../SECURITY.md](../SECURITY.md) | How to report a security problem |
+
+## Where the images are
+
+- `docs/preview-en.png` and `docs/preview-fa.png`: the 1400×640 header image used at the top of the READMEs.
+- `screenshots/`: every screenshot of the site, including the current `final-*` set and older audit shots. They are committed so the UI changes and the mobile checks have visible evidence.
+
+## Current UI set
+
+The screenshots below were captured on November 30, 2026 from the local Worker, at 320, 390 and 1280 pixels, in Persian and English. They show the same version as the code in this repository.
+
+- Home: `screenshots/final-home-{fa,en}-{320,390,1280}.png`
+- Shop: `screenshots/final-shop-{fa,en}-{320,390,1280}.png`
+- Pricing: `screenshots/final-pricing-{fa,en}-{320,390,1280}.png`
+
+The local shop is empty because a local KV starts with no products; the shop screenshot shows that empty state, not invented products.
