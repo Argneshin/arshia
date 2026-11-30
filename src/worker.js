@@ -175,7 +175,7 @@ var worker_default = {
       if (request.method === "POST") return handlePostDonateStats(request, env);
     }
     if (path === "/api/guestbook") {
-      if (request.method === "GET") return withRate(await handleGetGuestbook(env), request, 90, 6e4);
+      if (request.method === "GET") return withRate(await handleGetGuestbook(env, url), request, 90, 6e4);
       if (request.method === "POST") return withRate(await handlePostGuestbook(request, env, ctx), request, 90, 6e4);
       if (request.method === "DELETE") return handleDeleteGuestbook(request, env);
     }
@@ -2881,7 +2881,7 @@ async function handleTelegramSetup(request, env) {
   return json({ webhook: hook, commands: cmds, menuSent: menu, info: info.result || info }, "no-store", 2);
 }
 var GUESTBOOK_KEY = "guestbook:v1";
-async function handleGetGuestbook(env) {
+async function handleGetGuestbook(env, url) {
   let msgs = [];
   if (env.STATS_KV) {
     try {
@@ -2889,11 +2889,40 @@ async function handleGetGuestbook(env) {
     } catch (e) {
     }
   }
-  return new Response(JSON.stringify(msgs), { headers: { "content-type": "application/json" } });
+  const total = msgs.length;
+  const q = url ? url.searchParams : null;
+  const rawLimit = q ? parseInt(q.get("limit"), 10) : NaN;
+  const rawOffset = q ? parseInt(q.get("offset"), 10) : NaN;
+  const limit = isNaN(rawLimit) ? total : Math.min(100, Math.max(1, rawLimit));
+  const offset = isNaN(rawOffset) ? 0 : Math.max(0, rawOffset);
+  const page = msgs.slice(offset, offset + limit);
+  const headers = {
+    "content-type": "application/json",
+    "x-total-count": String(total),
+    "x-page-limit": String(limit),
+    "x-page-offset": String(offset)
+  };
+  const links = [];
+  const base = url ? url.origin + url.pathname : "";
+  if (base && offset + limit < total) links.push('<' + base + '?limit=' + limit + '&offset=' + (offset + limit) + '>; rel="next"');
+  if (base && offset > 0) links.push('<' + base + '?limit=' + limit + '&offset=' + Math.max(0, offset - limit) + '>; rel="prev"');
+  if (links.length) headers.link = links.join(", ");
+  return new Response(JSON.stringify(page), { headers });
 }
 async function handlePostGuestbook(request, env, ctx) {
   if (hitLimit(request, "gb", 3, 6e5)) return tooMany();
   if (!env.STATS_KV) return new Response(JSON.stringify({ error: "KV not configured" }), { status: 500 });
+  // Idempotency-Key: a retried POST with the same key returns the first result
+  // instead of writing a second message. Keys live for 24h.
+  const idemRaw = (request.headers.get("idempotency-key") || "").trim().slice(0, 128);
+  const idemKey = idemRaw ? "idem:gb:" + idemRaw : "";
+  if (idemKey) {
+    try {
+      const prev = await env.STATS_KV.get(idemKey);
+      if (prev) return new Response(prev, { headers: { "content-type": "application/json", "idempotent-replayed": "true" } });
+    } catch (e) {
+    }
+  }
   try {
     const data = await request.json();
     let name = (data.name || "Anonymous").toString().slice(0, 30).trim();
@@ -2904,6 +2933,12 @@ async function handlePostGuestbook(request, env, ctx) {
     msgs.unshift({ id: msgId, name, text, date: new Date().toISOString() });
     if (msgs.length > 100) msgs = msgs.slice(0, 100);
     await env.STATS_KV.put(GUESTBOOK_KEY, JSON.stringify(msgs));
+    if (idemKey) {
+      try {
+        await env.STATS_KV.put(idemKey, JSON.stringify({ success: true }), { expirationTtl: 86400 });
+      } catch (e) {
+      }
+    }
     memoStore.delete("gb");
     notifyTelegram(
       env,
@@ -5183,6 +5218,8 @@ function handleDevMarkdown(url) {
     "```", "",
     "## " + (fa ? "سقف نرخ" : "Rate limits"), "",
     (fa ? "۳۰ درخواست در دقیقه برای `/ask`، ۶۰ برای سندباکس و ۹۰ برای بقیهٔ `/api/`؛ هر پاسخ هدرهای `RateLimit-Limit`، `RateLimit-Remaining` و `RateLimit-Reset` دارد و پاسخ ۴۲۹ هدر `Retry-After`." : "30 requests per minute for `/ask`, 60 for the sandbox and 90 for the rest of `/api/`; every response carries `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset`, and a 429 carries `Retry-After`."),
+    "", "## " + (fa ? "نسخه‌بندی و کنارگذاری" : "Versioning and deprecation"), "",
+    (fa ? "هر پاسخ `x-api-version: 1` دارد و می‌توانید همان هدر را بفرستید. تغییرهای افزودنی بدون نسخهٔ تازه می‌آیند؛ تغییر شکننده مسیر تازه با پیشوند نسخه می‌گیرد و مسیر قدیمی حداقل ۹۰ روز می‌ماند. پاسخ منسوخ هدرهای `Deprecation` (تاریخ اعلام) و `Sunset` (آخرین روز پشتیبانی) دارد. ثبت یادگاری با هدر `Idempotency-Key` تکرارپذیر است: همان کلید تا ۲۴ ساعت پاسخ اول را برمی‌گرداند و پیام دوم نمی‌سازد. فهرست پیام‌ها با `?limit=` و `?offset=` صفحه‌بندی می‌شود." : "Every response carries `x-api-version: 1`, and you may send the same header. Additive changes ship without a new version; a breaking change gets a new versioned path prefix and the old one stays for at least 90 days. A deprecated response carries `Deprecation` (announcement date) and `Sunset` (last supported date). Guestbook posts are retry-safe with `Idempotency-Key`: the same key for 24h returns the first response and writes nothing new. The guestbook list paginates with `?limit=` and `?offset=`."),
     "", "## " + (fa ? "مسیرهای مدیریتی" : "Admin routes"), "",
     (fa ? "`/admin/*` با HTTP Basic و رمز `STATS_PASSWORD` محافظت می‌شود و برای ایجنت‌ها باز نیست؛ ساخت فاکتور فروشگاه ۲ فقط از خود صفحه و با کلیدهای NoaPay روی سرور انجام می‌شود و API عمومی پرداخت وجود ندارد." : "`/admin/*` uses HTTP Basic with the `STATS_PASSWORD` secret and is not open to agents; shop 2 invoices are created only from the page, with NoaPay keys kept server-side, and there is no public payment API."),
     "", "## " + (fa ? "فایل‌های ماشینی" : "Machine-readable files"), "",
@@ -5225,6 +5262,8 @@ function handleAuthMd(url) {
     "Not applicable. The site issues no access token and has no token endpoint, so there is no `access_token` to exchange for.", "",
     "## Use the access_token", "",
     "Not applicable. Call the endpoints directly; every response includes `x-api-version: 1` and `RateLimit-*` headers so an agent can throttle itself. The admin area is the only surface that answers `401` with `WWW-Authenticate: Basic realm=\"AsliCode admin\"`.", "",
+    "## Permissions", "",
+    "There are no OAuth scopes to request: public endpoints are unscoped and read-only, and `POST /api/guestbook` / `POST /api/sandbox/echo` need no scope either. The only credential on the site is the admin HTTP Basic scheme (`AdminBasic` in `/openapi.json`), which grants the site owner full access to `/admin/*`; it is not issued to agents and has no scope list. No endpoint grants partial or delegated access.", "",
     "## Errors", "",
     "- `400` malformed JSON or a missing `query.text` on `/ask`.",
     "- `401` admin area only, with `WWW-Authenticate`.",
@@ -5266,7 +5305,7 @@ function openapiDoc(base) {
       title: "AsliCode — Arshia Mohebi public API",
       version: "1.0.0",
       summary: "Read-only public API, MCP server and NLWeb /ask endpoint of arshia.rrast.ir.",
-      description: "Public, read-only endpoints plus guestbook posting. No authentication, no API key, no signup. Admin routes and payment processing are deliberately not part of this API.\n\nVersioning: this is API version 1. Every response carries `x-api-version: 1`; send `x-api-version: 1` to pin it. Additive changes ship without a new version, and a breaking change gets a new path prefix with both served for at least 90 days.\n\nRate limits: every response carries `RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset` and `RateLimit-Policy`; a `429` also carries `Retry-After`. Limits are per IP: 30/min on `/ask`, 60/min on the sandbox, 90/min on the rest of `/api/`.",
+      description: "Public, read-only endpoints plus guestbook posting. No authentication, no API key, no signup. Admin routes and payment processing are deliberately not part of this API.\n\nVersioning: this is API version 1. Every response carries `x-api-version: 1`; send `x-api-version: 1` to pin it. Additive changes ship without a new version, and a breaking change gets a new path prefix with both served for at least 90 days. Deprecation policy: a deprecated response carries a `Deprecation` header with the date and a `Sunset` header with the last supported date, both announced at least 90 days ahead in `/developers.md`.\n\nRate limits: every response carries `RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset` and `RateLimit-Policy`; a `429` also carries `Retry-After`. Limits are per IP: 30/min on `/ask`, 60/min on the sandbox, 90/min on the rest of `/api/`.",
       termsOfService: base + "/privacy",
       contact: { name: "Arshia Mohebi (AsliCode)", url: base + "/contact" },
       license: { name: "PolyForm Noncommercial 1.0.0", url: base + "/privacy" }
@@ -5299,12 +5338,25 @@ function openapiDoc(base) {
         get: op("ask_get", { tags: ["agent"], parameters: [{ name: "query", in: "query", required: true, schema: { type: "string" } }, { name: "streaming", in: "query", schema: { type: "boolean" } }], responses: { 200: { description: "Answer", content: { "application/json": { schema: { $ref: "#/components/schemas/AskResponse" } } } }, 400: err } })
       },
       "/api/guestbook": {
-        get: op("guestbook_list", { tags: ["content"], responses: { 200: { description: "Messages", content: { "application/json": { schema: { type: "array", items: { $ref: "#/components/schemas/GuestbookMessage" } } } } } } }),
+        get: op("guestbook_list", {
+          tags: ["content"],
+          description: "Messages, newest first. Offset pagination: pass `limit` (1-100) and `offset`; the body stays a plain array, the total is in `x-total-count`, and `Link` carries rel=next/prev.",
+          parameters: [
+            { name: "limit", in: "query", required: false, description: "Page size, 1-100. Defaults to the whole list.", schema: { type: "integer", minimum: 1, maximum: 100, default: 20 } },
+            { name: "offset", in: "query", required: false, description: "Items to skip.", schema: { type: "integer", minimum: 0, default: 0 } },
+            { $ref: "#/components/parameters/ApiVersion" }
+          ],
+          responses: { 200: { description: "Messages", headers: { "x-total-count": { description: "Total messages before pagination", schema: { type: "integer" } }, Link: { description: "RFC 8288 rel=next / rel=prev", schema: { type: "string" } } }, content: { "application/json": { schema: { type: "array", items: { $ref: "#/components/schemas/GuestbookMessage" } } } } } }
+        }),
         post: op("guestbook_create", {
           tags: ["content"],
-          description: "Post a public message. Rate limited to 3 per 10 minutes per IP. No authentication.",
+          description: "Post a public message. Rate limited to 3 per 10 minutes per IP. No authentication. Send an `Idempotency-Key` header to make retries safe: the same key for 24h returns the first response and writes nothing new (`Idempotent-Replayed: true`).",
+          parameters: [
+            { name: "Idempotency-Key", in: "header", required: false, description: "Client-generated key, up to 128 chars, reused when retrying the same request.", schema: { type: "string", maxLength: 128 } },
+            { $ref: "#/components/parameters/ApiVersion" }
+          ],
           requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["text"], properties: { name: { type: "string", maxLength: 30 }, text: { type: "string", maxLength: 300 } } } } } },
-          responses: { 200: { description: "Created", content: { "application/json": { schema: { type: "object", properties: { success: { type: "boolean" } } } } } }, 400: err, 429: err }
+          responses: { 200: { description: "Created", headers: { "Idempotent-Replayed": { description: "true when this response replays an earlier request with the same Idempotency-Key", schema: { type: "string" } } }, content: { "application/json": { schema: { type: "object", properties: { success: { type: "boolean" } } } } } }, 400: err, 429: err }
         })
       },
       "/api/donate-stats": {
@@ -5322,6 +5374,9 @@ function openapiDoc(base) {
       "/openapi.json": { get: op("openapi", { tags: ["agent"], responses: { 200: { description: "This document", content: { "application/json": { schema: { type: "object" } } } } } }) }
     },
     components: {
+      securitySchemes: {
+        AdminBasic: { type: "http", scheme: "basic", description: "Admin-only (`/admin/*`, guestbook delete). Protected by the `STATS_PASSWORD` secret; public endpoints need no security scheme and grant no scopes." }
+      },
       parameters: {
         ApiVersion: { name: "x-api-version", in: "header", required: false, description: "Pins the response to an API version. The current and only version is 1.", schema: { type: "string", enum: ["1"], default: "1" } }
       },
