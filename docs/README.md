@@ -20,6 +20,7 @@ Everything in this folder documents the AsliCode site as it exists in this repos
 
 - `docs/preview-en.png` and `docs/preview-fa.png`: the 1400×640 header image used at the top of the READMEs.
 - `screenshots/`: every screenshot of the site, including the current `final-*` set and older audit shots. They are committed so the UI changes and the mobile checks have visible evidence.
+- `screenshots/live-2026-11-30/` and `screenshots/local-2026-11-30/`: the post-deploy and admin sets, stored as lossless WebP (`.webp`) instead of PNG; see [`screenshots.md`](screenshots.md).
 
 ## Current UI set
 
