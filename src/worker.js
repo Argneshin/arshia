@@ -171,12 +171,12 @@ var worker_default = {
     if (path === "/api/network/checkhost") return handleCheckHost(request, url);
     if (path === "/api/nowpayments-ipn" && request.method === "POST") return handleNowPaymentsIpn(request, env, ctx);
     if (path === "/api/donate-stats") {
-      if (request.method === "GET") return handleGetDonateStats(request, env, ctx);
+      if (request.method === "GET") return withRate(await handleGetDonateStats(request, env, ctx), request, 90, 6e4);
       if (request.method === "POST") return handlePostDonateStats(request, env);
     }
     if (path === "/api/guestbook") {
-      if (request.method === "GET") return handleGetGuestbook(env);
-      if (request.method === "POST") return handlePostGuestbook(request, env, ctx);
+      if (request.method === "GET") return withRate(await handleGetGuestbook(env), request, 90, 6e4);
+      if (request.method === "POST") return withRate(await handlePostGuestbook(request, env, ctx), request, 90, 6e4);
       if (request.method === "DELETE") return handleDeleteGuestbook(request, env);
     }
     if (path === "/api/notify-test") return handleNotifyTest(request, env);
@@ -198,14 +198,16 @@ var worker_default = {
     if (INDEXNOW_KEY && path === "/" + INDEXNOW_KEY + ".txt") return indexNowKeyFile();
     if (path === "/.well-known/security.txt" || path === "/security.txt") return handleSecurityTxt(url);
     if (path === "/sitemap.xml") return handleSitemap(url, env);
+    if (path === "/schemamap.xml") return handleSchemaMap(url);
+    if (path === "/feeds/schema.jsonl") return handleSchemaFeed(url);
     if (path === "/llms.txt") return handleLlms(url);
     if (path === "/index.md" || path === "/llms.md") return handleMarkdownHome(request, url);
-    if (path === "/about" || path === "/contact" || path === "/privacy") {
+    if (path === "/about" || path === "/contact" || path === "/privacy" || path === "/pricing") {
       if (wantsMarkdown(request)) return handleProseMarkdown(url, path.slice(1));
       return handleProsePage(url, path.slice(1));
     }
-    if (path === "/about.md" || path === "/contact.md" || path === "/privacy.md") return handleProseMarkdown(url, path.slice(1, -3));
-    if (path === "/about/llms.txt" || path === "/contact/llms.txt" || path === "/privacy/llms.txt") return handleSectionLlms(url, path.split("/")[1]);
+    if (path === "/about.md" || path === "/contact.md" || path === "/privacy.md" || path === "/pricing.md") return handleProseMarkdown(url, path.slice(1, -3));
+    if (path === "/about/llms.txt" || path === "/contact/llms.txt" || path === "/privacy/llms.txt" || path === "/pricing/llms.txt") return handleSectionLlms(url, path.split("/")[1]);
     if (path === "/projects") return handleProjectsPage(request, url, env);
     if (path === "/blog") return handleBlogPage(request, url, env);
     if (path === "/shop") return handleShopPage(request, url, env);
@@ -252,12 +254,15 @@ var worker_default = {
     if (path === "/fonts.css") return handleFontsCss();
     // Public developer surface: portal, OpenAPI, RFC 9727 catalog, NLWeb /ask, sandbox, agent skills.
     if (path === "/developers" || path === "/docs") return handleDevelopers(url);
+    if (path === "/developers.md" || path === "/docs.md") return handleDevMarkdown(url);
+    if (path === "/auth.md") return handleAuthMd(url);
+    if (path === "/.well-known/agent-card.json" || path === "/agent-card.json") return handleAgentCard(url);
     if (path === "/sandbox") return handleSandboxPage(url);
     if (path === "/openapi.json" || path === "/api/openapi.json") return handleOpenApi(url);
     if (path === "/.well-known/api-catalog") return handleApiCatalog(url);
     if (path === "/.well-known/agent-skills/index.json") return handleAgentSkills(env, url);
-    if (path === "/ask") return handleAsk(request, url, env);
-    if (path === "/api/sandbox/echo") return handleSandboxEcho(request, env);
+    if (path === "/ask") return withRate(await handleAsk(request, url, env), request, 30, 6e4);
+    if (path === "/api/sandbox/echo") return withRate(await handleSandboxEcho(request, env), request, 60, 6e4);
     if (path.startsWith("/f/")) return handleFontFile(path.slice(3));
     const shortName = path.slice(1).toLowerCase();
     if (shortName && shortName.indexOf("/") === -1 && (Object.prototype.hasOwnProperty.call(LINKS, shortName) || Object.prototype.hasOwnProperty.call(ALIASES, shortName))) {
@@ -1038,6 +1043,25 @@ function hitLimit(request, bucket, max, windowMs) {
     if (limitStore.size > 9e3) limitStore.clear();
   }
   return e.n > max;
+}
+// Standard RateLimit headers (draft-ietf-httpapi-ratelimit-headers) plus the API
+// version, so an agent can throttle itself instead of collecting 429s.
+function rateSnapshot(request, max, windowMs) {
+  const e = limitStore.get("api|" + clientIp(request));
+  const now = Date.now();
+  if (!e || now - e.t > windowMs) return { remaining: max, reset: Math.ceil(windowMs / 1e3) };
+  return { remaining: Math.max(0, max - e.n), reset: Math.max(1, Math.ceil((windowMs - (now - e.t)) / 1e3)) };
+}
+function withRate(res, request, limit, windowMs) {
+  if (!res || !res.headers) return res;
+  const snap = rateSnapshot(request, limit, windowMs);
+  const copy = new Response(res.body, res);
+  copy.headers.set("ratelimit-policy", limit + ";w=" + Math.round(windowMs / 1e3));
+  copy.headers.set("ratelimit-limit", String(limit));
+  copy.headers.set("ratelimit-remaining", String(snap.remaining));
+  copy.headers.set("ratelimit-reset", String(snap.reset));
+  copy.headers.set("x-api-version", "1");
+  return copy;
 }
 async function overLimit(request, env, bucket, max, windowMs) {
   if (hitLimit(request, bucket, max, windowMs)) return true;
@@ -3494,7 +3518,8 @@ function handleRobots(url) {
   const body = "User-agent: *\nAllow: /\n" + closed + "Disallow: /overlay\nDisallow: /go/\nDisallow: /thumb/\nDisallow: /f/\n\n" +
     "# Answer engines and AI assistants may read the public page (GEO)\n" +
     ai.map((u) => "User-agent: " + u + "\nAllow: /\n" + closed).join("\n") +
-    "\nSitemap: " + base + "/sitemap.xml\n";
+    "\nSitemap: " + base + "/sitemap.xml\n" +
+    "Schemamap: " + base + "/schemamap.xml\n";
   return new Response(body, { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "public, max-age=3600" } });
 }
 function handleSecurityTxt(url) {
@@ -3503,11 +3528,34 @@ function handleSecurityTxt(url) {
   const body = "Contact: " + SITE.securityContact + "\nExpires: " + exp + "\nPreferred-Languages: " + LANGS.join(", ") + "\nCanonical: " + url.origin + "/.well-known/security.txt\n";
   return new Response(body, { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "public, max-age=3600" } });
 }
+// NLWeb Schema Feeds: /schemamap.xml lists the feeds, /feeds/schema.jsonl is one
+// schema.org node per line. Both are generated, never edited by hand.
+function handleSchemaMap(url) {
+  const base = seoBase(url);
+  const day = SEO_UPDATED || new Date().toISOString().slice(0, 10);
+  const body = '<?xml version="1.0" encoding="UTF-8"?>\n' +
+    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:sf="https://schema.org/schemas/schemafeed/0.1">\n' +
+    "  <url><loc>" + escHtml(base) + "/feeds/schema.jsonl</loc><lastmod>" + escHtml(day) + "</lastmod><sf:contentType>structuredData/schema.org</sf:contentType></url>\n" +
+    "  <url><loc>" + escHtml(base) + "/blog/feed.xml</loc><lastmod>" + escHtml(day) + "</lastmod><sf:contentType>structuredData/rss</sf:contentType></url>\n" +
+    "</urlset>\n";
+  return new Response(body, { headers: { "content-type": "application/xml; charset=utf-8", "cache-control": "public, max-age=3600" } });
+}
+function handleSchemaFeed(url) {
+  const base = seoBase(url);
+  const nodes = [
+    { "@context": "https://schema.org", "@type": "Person", "@id": base + "/#person", name: "Arshia Mohebi", alternateName: ["AsliCode", "عرشیا محبی", "Argneshin", "Arg Neshin"], url: base + "/", sameAs: seoSameAs() },
+    { "@context": "https://schema.org", "@type": "WebSite", "@id": base + "/#site", name: SITE.name, url: base + "/", inLanguage: ["fa-IR", "en"], publisher: { "@id": base + "/#person" } },
+    { "@context": "https://schema.org", "@type": "ProfilePage", "@id": base + "/#page", url: base + "/", mainEntity: { "@id": base + "/#person" }, inLanguage: "fa-IR" },
+    { "@context": "https://schema.org", "@type": "Product", "@id": base + "/pricing#shop2", name: "Shop 2 custom amount", url: base + "/shop2", offers: { "@type": "Offer", price: "1000", priceCurrency: "IRT", url: base + "/shop2" } }
+  ];
+  const body = nodes.map((n) => JSON.stringify(n)).join("\n") + "\n";
+  return new Response(body, { headers: { "content-type": "application/x-ndjson; charset=utf-8", "cache-control": "public, max-age=3600" } });
+}
 async function handleSitemap(url, env) {
   const base = seoBase(url);
   const day = SEO_UPDATED || new Date().toISOString().slice(0, 10);
   const pages = LANGS.map((l) => ({ l, href: base + (l === DEFAULT_LANG ? "/" : "/?lang=" + l) }));
-  const prose = ["about", "projects", "blog", "shop", "shop2", "developers", "contact", "privacy"];
+  const prose = ["about", "projects", "blog", "shop", "shop2", "developers", "pricing", "contact", "privacy"];
   const proseUrls = [];
   for (const slug of prose) {
     for (const l of LANGS) {
@@ -3560,26 +3608,28 @@ function handleLlms(url) {
   for (const p of LANGS) out += "- [" + (p === "fa" ? fa + " — Persian" : en + " — English") + "](" + base + (p === DEFAULT_LANG ? "/" : "/?lang=" + p) + ")\n";
   out += "\n## When to use this\n\n";
   out += "Use this site when the question is about " + en + " (" + SITE.name + ") himself: who he is, what he works with, or how to reach him. It is the primary source for his official links.\n\n";
-  out += "Do not use it for a phone number, price or support contract: none are published. It speaks only for " + en + ", not for other members of the Argneshin team.\n\n";
+  out += "Do not use it for a phone number or a support contract: none are published, and it speaks only for " + en + ", not for other members of the Argneshin team. Published prices are at " + base + "/pricing.\n\n";
   out += "## Reading it\n\n";
   out += "- The whole page as markdown: " + base + "/index.md (also " + base + "/llms.md)\n";
   out += "- Send `Accept: text/markdown` to any page on this site and you get markdown instead of HTML.\n";
   out += "- MCP: POST JSON-RPC 2.0 to " + base + "/mcp (Streamable HTTP, stateless). Tools: get_profile, list_links, get_link, get_contact, get_sections. Server card: " + base + "/mcp/server-card\n";
-  out += "- Developer portal: " + base + "/developers — quickstart, authentication notes and a sandbox.\n";
+  out += "- Developer portal: " + base + "/developers — quickstart, authentication notes and a sandbox (markdown: " + base + "/developers.md).\n";
+  out += "- Authentication for agents: " + base + "/auth.md — why no credential is needed, and what answers 401.\n";
+  out += "- A2A agent card: " + base + "/.well-known/agent-card.json\n";
   out += "- OpenAPI 3.1: " + base + "/openapi.json; API catalog (RFC 9727): " + base + "/.well-known/api-catalog; agent skills: " + base + "/.well-known/agent-skills/index.json\n";
   out += "- Natural-language search (NLWeb v0.55): POST " + base + "/ask with {\"query\":{\"text\":\"…\"}}; add prefer.streaming for Server-Sent Events.\n";
   out += "\n## Sections\n\n";
-  for (const k of ["about", "contact", "privacy"]) out += "- [" + escHtml(tr(PAGES[k].title, "en")) + "](" + base + "/" + k + "/llms.txt) — section index; page: " + base + "/" + k + ", markdown: " + base + "/" + k + ".md\n";
+  for (const k of ["about", "pricing", "contact", "privacy"]) out += "- [" + escHtml(tr(PAGES[k].title, "en")) + "](" + base + "/" + k + "/llms.txt) — section index; page: " + base + "/" + k + ", markdown: " + base + "/" + k + ".md\n";
   out += "\n## Work and writing\n\n";
   out += "- Projects: " + base + "/projects (markdown: " + base + "/projects.md)\n";
   out += "- Blog: " + base + "/blog (markdown: " + base + "/blog.md, feed: " + base + "/blog/feed.xml)\n";
-  out += "\n## Notes\n\n- One page, two languages: the default is Persian; `?lang=en` shows the English version.\n- The donation totals on the page are public and updated from daramet.com.\n- Machine-readable files: " + base + "/.well-known/ard.json (ARD catalog) and " + base + "/sitemap.xml.\n";
+  out += "\n## Notes\n\n- One page, two languages: the default is Persian; `?lang=en` shows the English version.\n- The donation totals on the page are public and updated from daramet.com.\n- Machine-readable files: " + base + "/.well-known/ard.json (ARD catalog), " + base + "/sitemap.xml and the schema map " + base + "/schemamap.xml (JSONL feed: " + base + "/feeds/schema.jsonl).\n";
   return new Response(out, { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "public, max-age=3600" } });
 }
 // ── agent surfaces: markdown twins, trust-anchor pages and the ARD catalog ──
 // AI agents read markdown faster than HTML, and they check /about, /contact and
 // /privacy before they trust a site. Everything below is server-rendered: no JS.
-var MD_TWINS = { "/about": 1, "/contact": 1, "/privacy": 1 };
+var MD_TWINS = { "/about": 1, "/contact": 1, "/privacy": 1, "/pricing": 1 };
 // Only the agents that fetch a page *for a person* get markdown by default;
 // the crawlers (GPTBot, ClaudeBot, ...) keep getting HTML for their index.
 var MD_UA = /(chatgpt-user|claude-user|perplexity-user)/i;
@@ -3670,6 +3720,30 @@ var PAGES = {
         "Network tools (/api/network): if you type an IP address or hostname into them, that value is sent to the matching external service for the lookup.",
         "Deleting data: guestbook messages can be removed by the admin; ask on Telegram. Visit counters are aggregate numbers and are not tied to any person.",
         "The support button goes to daramet.com and external links go to their own sites; those sites have their own privacy policies."
+      ]
+    }
+  },
+  pricing: {
+    nav: { fa: "قیمت‌ها", en: "Pricing" },
+    title: { fa: "قیمت‌ها — عرشیا محبی (AsliCode)", en: "Pricing — Arshia Mohebi (AsliCode)" },
+    desc: {
+      fa: "قیمت محصولات فروشگاه ۱ (دارمت) و پرداخت دلخواه فروشگاه ۲؛ بدون اشتراک، بدون کلید API و بدون هزینهٔ پنهان.",
+      en: "Prices for shop 1 (Daramet) and the custom-amount shop 2; no subscription, no API key, no hidden fees."
+    },
+    body: {
+      fa: [
+        "این سایت اشتراک، پلن و هزینهٔ ماهانه ندارد. همهٔ صفحه‌ها و APIهای عمومی رایگان‌اند و نه کلید می‌خواهند نه ثبت‌نام.",
+        "فروشگاه ۱ — محصولات دارمت: فهرست و قیمت هر محصول به‌صورت خودکار از دارمت خوانده می‌شود و همان‌جا به تومان نمایش داده می‌شود. خرید و پرداخت در صفحهٔ دارمت انجام می‌شود و این سایت چیزی به قیمت اضافه نمی‌کند.",
+        "فروشگاه ۲ — پرداخت دلخواه: مبلغ را خودتان انتخاب می‌کنید (حداقل ۱٬۰۰۰ تومان). می‌توانید از لینک پرداخت دستی استفاده کنید یا در همان صفحه با NoaPay فاکتور بسازید. این سایت کارمزد اضافه‌ای نمی‌گیرد؛ کارمزد احتمالی مربوط به خود درگاه است.",
+        "حمایت: دکمهٔ حمایت اختیاری است و مبلغ را خودتان انتخاب می‌کنید. پیشرفت هدف از دارمت خوانده می‌شود و در صفحهٔ اصلی نشان داده می‌شود.",
+        "کار سفارشی: قیمت پروژهٔ اختصاصی به دامنهٔ کار بستگی دارد؛ از تلگرام یا ایمیل توضیح بدهید تا برآورد بگیرید."
+      ],
+      en: [
+        "This site has no subscription, plan or monthly fee. Every page and every public API is free, with no key and no signup.",
+        "Shop 1 — Daramet products: the product list and each price are read automatically from Daramet and shown there in Toman. Checkout and payment happen on Daramet; this site adds nothing to the price.",
+        "Shop 2 — custom amount: you choose the amount (minimum 1,000 Toman). You can use the manual payment link or create a NoaPay invoice on the page. This site takes no extra fee; any fee belongs to the payment provider.",
+        "Support: the support button is optional and you choose the amount. Progress is read from Daramet and shown on the home page.",
+        "Custom work: the price of a dedicated project depends on its scope; describe it on Telegram or by email for an estimate."
       ]
     }
   }
@@ -3798,6 +3872,22 @@ function renderProsePage(slug, base, lang) {
   if (SEO_UPDATED) graph[0].dateModified = SEO_UPDATED;
   graph.push(breadcrumb([{ name: SITE.name, url: base + "/" }, { name: title, url }]));
   if (slug === "about") graph.push(...faqGraph(base, lang));
+  if (slug === "pricing") graph.push({
+    "@type": "Product",
+    "@id": base + "/pricing#shop2",
+    name: lang === "fa" ? "پرداخت دلخواه فروشگاه ۲" : "Shop 2 custom amount",
+    description: lang === "fa" ? "پرداخت دلخواه با حداقل ۱٬۰۰۰ تومان، از طریق فاکتور NoaPay یا لینک پرداخت دستی." : "Custom amount from 1,000 Toman, paid through a NoaPay invoice or the manual payment link.",
+    url: base + "/shop2",
+    brand: { "@type": "Brand", name: "AsliCode" },
+    offers: {
+      "@type": "Offer",
+      price: "1000",
+      priceCurrency: "IRT",
+      availability: "https://schema.org/InStock",
+      url: base + "/shop2",
+      priceSpecification: { "@type": "PriceSpecification", minPrice: "1000", priceCurrency: "IRT" }
+    }
+  });
   return docShell({ base, lang, current: slug, title, desc, url, urlFor: (l) => pageUrlFor(base, slug, l), md: "/" + slug + ".md", body, graph });
 }
 function renderProseMarkdown(slug, base, lang) {
@@ -3844,6 +3934,7 @@ var NAV_LABELS = {
   about: { fa: "درباره", en: "About" },
   projects: { fa: "پروژه‌ها", en: "Projects" },
   blog: { fa: "نوشته‌ها", en: "Blog" },
+  pricing: { fa: "قیمت‌ها", en: "Pricing" },
   contact: { fa: "تماس", en: "Contact" },
   privacy: { fa: "حریم خصوصی", en: "Privacy" }
 };
@@ -4011,7 +4102,7 @@ function docShell(o) {
   const url = o.url;
   const urlFor = o.urlFor || ((l) => url);
   const homeFor = (l) => base + (l === DEFAULT_LANG ? "/" : "/?lang=" + l);
-  const nav = ["about", "projects", "blog", "contact", "privacy"].map((k) =>
+  const nav = ["about", "projects", "blog", "pricing", "contact", "privacy"].map((k) =>
     '<a href="' + escHtml(pageUrlFor(base, k, lang)) + '"' + (k === o.current ? ' aria-current="page"' : "") + ">" + escHtml(tr(NAV_LABELS[k], lang)) + "</a>"
   ).join("");
   const langSwitch = LANGS.map((l) =>
@@ -5062,6 +5153,110 @@ function handleDevelopers(url) {
     graph: devGraph(canonical, base, "WebPage", title, desc, lang)
   });
 }
+// Markdown twin of /developers: the same facts an agent needs, without HTML.
+function handleDevMarkdown(url) {
+  const lang = pageLang(url);
+  const fa = lang === "fa";
+  const base = seoBase(url);
+  const out = [
+    "# " + (fa ? "درگاه توسعه‌دهنده — عرشیا محبی (AsliCode)" : "Developer portal — Arshia Mohebi (AsliCode)"), "",
+    "> " + (fa ? "APIهای عمومی arshia.rrast.ir: MCP، NLWeb /ask، OpenAPI، سندباکس. بدون کلید و بدون ثبت‌نام." : "Public APIs of arshia.rrast.ir: MCP, NLWeb /ask, OpenAPI and a sandbox. No key, no signup."), "",
+    "- " + (fa ? "سایت" : "Site") + ": " + base + "/",
+    "- " + (fa ? "نسخهٔ API" : "API version") + ": 1 (`x-api-version`)",
+    "- " + (fa ? "احراز هویت" : "Authentication") + ": " + (fa ? "هیچ، برای مسیرهای عمومی" : "none for the public routes"),
+    "", "## " + (fa ? "مسیرها" : "Endpoints"), "",
+    "| " + (fa ? "روش" : "Method") + " | " + (fa ? "مسیر" : "Path") + " | " + (fa ? "کار" : "Purpose") + " |",
+    "| --- | --- | --- |",
+    "| POST | `/mcp` | " + (fa ? "MCP JSON-RPC 2.0: initialize، ping، tools/list، tools/call، resources/list، resources/read" : "MCP JSON-RPC 2.0: initialize, ping, tools/list, tools/call, resources/list, resources/read") + " |",
+    "| POST / GET | `/ask` | " + (fa ? "جست‌وجوی NLWeb v0.55 (JSON یا SSE)" : "NLWeb v0.55 search (JSON or SSE)") + " |",
+    "| GET | `/api/guestbook` | " + (fa ? "پیام‌های عمومی یادگاری" : "Public guestbook messages") + " |",
+    "| POST | `/api/guestbook` | " + (fa ? "ثبت پیام؛ حداکثر ۳ پیام در ۱۰ دقیقه برای هر IP" : "Post a message; max 3 per 10 minutes per IP") + " |",
+    "| GET | `/api/donate-stats` | " + (fa ? "آمار زندهٔ حمایت از دارمت" : "Live Daramet support totals") + " |",
+    "| POST | `/api/sandbox/echo` | " + (fa ? "سندباکس: بدنه را برمی‌گرداند، چیزی نمی‌نویسد" : "Sandbox: echoes the body, writes nothing") + " |",
+    "| GET | `/openapi.json` | " + (fa ? "مشخصات OpenAPI 3.1" : "OpenAPI 3.1 specification") + " |",
+    "", "## " + (fa ? "شروع سریع" : "Quickstart"), "",
+    "```bash",
+    "curl -s " + base + "/mcp \\\n  -H 'content-type: application/json' \\\n  -d '{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}'",
+    "```", "",
+    "```bash",
+    "curl -s " + base + "/ask \\\n  -H 'content-type: application/json' \\\n  -d '{\"query\":{\"text\":\"who is Arshia Mohebi?\"},\"prefer\":{\"streaming\":false},\"meta\":{\"version\":\"0.55\"}}'",
+    "```", "",
+    "## " + (fa ? "سقف نرخ" : "Rate limits"), "",
+    (fa ? "۳۰ درخواست در دقیقه برای `/ask`، ۶۰ برای سندباکس و ۹۰ برای بقیهٔ `/api/`؛ هر پاسخ هدرهای `RateLimit-Limit`، `RateLimit-Remaining` و `RateLimit-Reset` دارد و پاسخ ۴۲۹ هدر `Retry-After`." : "30 requests per minute for `/ask`, 60 for the sandbox and 90 for the rest of `/api/`; every response carries `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset`, and a 429 carries `Retry-After`."),
+    "", "## " + (fa ? "مسیرهای مدیریتی" : "Admin routes"), "",
+    (fa ? "`/admin/*` با HTTP Basic و رمز `STATS_PASSWORD` محافظت می‌شود و برای ایجنت‌ها باز نیست؛ ساخت فاکتور فروشگاه ۲ فقط از خود صفحه و با کلیدهای NoaPay روی سرور انجام می‌شود و API عمومی پرداخت وجود ندارد." : "`/admin/*` uses HTTP Basic with the `STATS_PASSWORD` secret and is not open to agents; shop 2 invoices are created only from the page, with NoaPay keys kept server-side, and there is no public payment API."),
+    "", "## " + (fa ? "فایل‌های ماشینی" : "Machine-readable files"), "",
+    "- " + base + "/openapi.json",
+    "- " + base + "/.well-known/api-catalog",
+    "- " + base + "/.well-known/agent-card.json",
+    "- " + base + "/.well-known/agent-skills/index.json",
+    "- " + base + "/auth.md",
+    "- " + base + "/llms.txt — " + base + "/index.md — " + base + "/sitemap.xml", ""
+  ];
+  return new Response(out.join("\n"), { headers: { "content-type": "text/markdown; charset=utf-8", "cache-control": "public, max-age=600" } });
+}
+// WorkOS-style auth.md. This site has no agent identity provider, and the file
+// says so instead of inventing a flow an agent could follow into a dead end.
+function handleAuthMd(url) {
+  const base = seoBase(url);
+  const out = [
+    "# auth.md — how agents authenticate with arshia.rrast.ir", "",
+    "This site publishes a public, read-only API and a deliberately small write surface. There is no account to register and no credential to obtain for the endpoints in `" + base + "/openapi.json`; a request without any header succeeds. This file exists so an agent can confirm that before trying an OAuth flow. The WorkOS auth.md conventions are used for the headings only: the site runs no `agent_auth` `identity_endpoint`, issues no `identity_assertion`, has no `service_auth` and no `id-jag` token exchange.", "",
+    "## Discover", "",
+    "- API catalog (RFC 9727): `" + base + "/.well-known/api-catalog`",
+    "- OpenAPI 3.1: `" + base + "/openapi.json`",
+    "- A2A agent card: `" + base + "/.well-known/agent-card.json`",
+    "- Human-facing portal: `" + base + "/developers` (markdown: `" + base + "/developers.md`)", "",
+    "## Pick a method", "",
+    "| Surface | Method | Credential |",
+    "| --- | --- | --- |",
+    "| `GET /mcp`, `POST /mcp` (read-only tools) | none | none |",
+    "| `GET|POST /ask` | none | none |",
+    "| `GET /api/guestbook`, `GET /api/donate-stats` | none | none |",
+    "| `POST /api/guestbook` | none | none; IP rate limit 3 per 10 minutes |",
+    "| `POST /api/sandbox/echo` | none | none; writes nothing |",
+    "| `/admin/*` | HTTP Basic | `STATS_PASSWORD`, for the site owner only |",
+    "",
+    "## Register", "",
+    "Not applicable. There is no registration endpoint and no client ID to create. Do not send an email or open an issue to ask for API credentials; the public API needs none.", "",
+    "## Claim", "",
+    "Not applicable. No account is created, so there is nothing to claim.", "",
+    "## Exchange", "",
+    "Not applicable. The site issues no access token and has no token endpoint, so there is no `access_token` to exchange for.", "",
+    "## Use the access_token", "",
+    "Not applicable. Call the endpoints directly; every response includes `x-api-version: 1` and `RateLimit-*` headers so an agent can throttle itself. The admin area is the only surface that answers `401` with `WWW-Authenticate: Basic realm=\"AsliCode admin\"`.", "",
+    "## Errors", "",
+    "- `400` malformed JSON or a missing `query.text` on `/ask`.",
+    "- `401` admin area only, with `WWW-Authenticate`.",
+    "- `429` rate limit; read `Retry-After` and the `RateLimit-*` headers, then retry after that many seconds.",
+    "- `404` unknown path.", "",
+    "## Revocation", "",
+    "There are no tokens to revoke. The admin password can be rotated by the owner in the Worker secret `STATS_PASSWORD`; rotating it invalidates every existing Basic credential immediately. Nothing else on the site is credential-based.", ""
+  ];
+  return new Response(out.join("\n"), { headers: { "content-type": "text/markdown; charset=utf-8", "cache-control": "public, max-age=3600" } });
+}
+function handleAgentCard(url) {
+  const base = seoBase(url);
+  const card = {
+    protocolVersion: "0.3.0",
+    name: "AsliCode — Arshia Mohebi",
+    description: "Public profile, links, projects and writing by Arshia Mohebi (AsliCode), readable through MCP and NLWeb /ask. Read-only, no authentication.",
+    url: base + "/",
+    preferredTransport: "JSONRPC",
+    version: "1.0.0",
+    provider: { organization: "AsliCode", url: base + "/" },
+    capabilities: { streaming: false, pushNotifications: false },
+    defaultInputModes: ["text/plain"],
+    defaultOutputModes: ["application/json"],
+    skills: [
+      { id: "site-search", name: "Site search", description: "Keyword search over the site pages, published projects and posts in Persian and English (NLWeb v0.55).", tags: ["search", "nlweb", "content"], examples: ["who is Arshia Mohebi?", "which projects use Go?"] },
+      { id: "profile", name: "Profile facts", description: "Read published facts about Arshia Mohebi, official links and contact channels, without guessing.", tags: ["profile", "links", "contact"], examples: ["Where can I find AsliCode on Telegram?"] }
+    ],
+    documentationUrl: base + "/developers",
+    additionalInterfaces: [{ url: base + "/mcp", transport: "JSONRPC" }]
+  };
+  return new Response(JSON.stringify(card, null, 2), { headers: { "content-type": "application/json", "access-control-allow-origin": "*", "cache-control": "public, max-age=3600" } });
+}
 function openapiDoc(base) {
   const op = (summary, extra) => Object.assign({ summary, operationId: summary.toLowerCase().replace(/[^a-z0-9]+/g, "_") }, extra);
   const err = { description: "Error", content: { "application/json": { schema: { $ref: "#/components/schemas/Error" } } } };
@@ -5071,18 +5266,21 @@ function openapiDoc(base) {
       title: "AsliCode — Arshia Mohebi public API",
       version: "1.0.0",
       summary: "Read-only public API, MCP server and NLWeb /ask endpoint of arshia.rrast.ir.",
-      description: "Public, read-only endpoints plus guestbook posting. No authentication, no API key, no signup. Admin routes and payment processing are deliberately not part of this API.",
+      description: "Public, read-only endpoints plus guestbook posting. No authentication, no API key, no signup. Admin routes and payment processing are deliberately not part of this API.\n\nVersioning: this is API version 1. Every response carries `x-api-version: 1`; send `x-api-version: 1` to pin it. Additive changes ship without a new version, and a breaking change gets a new path prefix with both served for at least 90 days.\n\nRate limits: every response carries `RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset` and `RateLimit-Policy`; a `429` also carries `Retry-After`. Limits are per IP: 30/min on `/ask`, 60/min on the sandbox, 90/min on the rest of `/api/`.",
+      termsOfService: base + "/privacy",
       contact: { name: "Arshia Mohebi (AsliCode)", url: base + "/contact" },
       license: { name: "PolyForm Noncommercial 1.0.0", url: base + "/privacy" }
     },
     servers: [{ url: base, description: "Production" }],
     security: [],
     tags: [{ name: "agent" }, { name: "content" }, { name: "sandbox" }],
+    externalDocs: { description: "Developer portal, quickstart and sandbox", url: base + "/developers" },
     paths: {
       "/mcp": {
         post: op("MCP JSON-RPC 2.0", {
           tags: ["agent"],
           description: "Model Context Protocol endpoint. Methods: initialize, ping, tools/list, tools/call, resources/list, resources/read. Read-only tools: get_profile, list_links, get_link, get_contact, get_sections.",
+          parameters: [{ $ref: "#/components/parameters/ApiVersion" }],
           requestBody: { required: true, content: { "application/json": { schema: { $ref: "#/components/schemas/McpRequest" } } } },
           responses: { 200: { description: "JSON-RPC response", content: { "application/json": { schema: { type: "object", additionalProperties: true } } } }, 400: err, 429: err }
         })
@@ -5091,6 +5289,7 @@ function openapiDoc(base) {
         post: op("ask", {
           tags: ["agent"],
           description: "NLWeb v0.55 keyword search over the site. Set prefer.streaming to true for Server-Sent Events (start, result, complete).",
+          parameters: [{ $ref: "#/components/parameters/ApiVersion" }],
           requestBody: { required: true, content: { "application/json": { schema: { $ref: "#/components/schemas/AskRequest" } } } },
           responses: {
             200: { description: "Answer or stream", content: { "application/json": { schema: { $ref: "#/components/schemas/AskResponse" } }, "text/event-stream": { schema: { type: "string" } } } },
@@ -5115,6 +5314,7 @@ function openapiDoc(base) {
         post: op("sandbox_echo", {
           tags: ["sandbox"],
           description: "Echoes the JSON body back. Writes nothing, touches no production data. Body limit 8 KB, 60 requests per minute per IP.",
+          parameters: [{ $ref: "#/components/parameters/ApiVersion" }],
           requestBody: { required: true, content: { "application/json": { schema: { type: "object", additionalProperties: true } } } },
           responses: { 200: { description: "Echo", content: { "application/json": { schema: { type: "object", properties: { ok: { type: "boolean" }, sandbox: { type: "boolean" }, received: {} } } } } }, 400: err, 429: err }
         })
@@ -5122,6 +5322,9 @@ function openapiDoc(base) {
       "/openapi.json": { get: op("openapi", { tags: ["agent"], responses: { 200: { description: "This document", content: { "application/json": { schema: { type: "object" } } } } } }) }
     },
     components: {
+      parameters: {
+        ApiVersion: { name: "x-api-version", in: "header", required: false, description: "Pins the response to an API version. The current and only version is 1.", schema: { type: "string", enum: ["1"], default: "1" } }
+      },
       schemas: {
         McpRequest: { type: "object", required: ["jsonrpc", "method"], properties: { jsonrpc: { type: "string", const: "2.0" }, id: { type: ["string", "number", "null"] }, method: { type: "string" }, params: { type: "object", additionalProperties: true } } },
         AskRequest: {
