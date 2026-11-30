@@ -31,8 +31,8 @@ export default {
     fullName: { fa: "عرشیا محبی", en: "Arshia Mohebi" },
     jobTitle: { fa: "برنامه‌نویس Go", en: "Go developer" },
     title: {
-      fa: "عرشیا محبی (AsliCode) | لینک‌ها و پروژه‌های کد",
-      en: "Arshia Mohebi (AsliCode) | Links and code projects"
+      fa: "عرشیا محبی (AsliCode)",
+      en: "Arshia Mohebi (AsliCode)"
     },
     description: {
       fa: "عرشیا محبی — AsliCode در تیم Argneshin؛ برنامه‌نویس Go روی Ubuntu، لینک‌ها و پروژه‌های کد در یک جا.",
@@ -40,8 +40,8 @@ export default {
     },
     // Every spelling people use for you. Goes into schema.org alternateName,
     // the keyword list, and the visible "about" text below.
-    names: ["عرشیا", "محبی", "عرشیا محبی", "اصلی", "اصلی کد", "ارگنشین", "ارگ نشین", "ارگ", "Arshia", "Mohebi", "Arshia Mohebi", "Asli", "Code", "AsliCode", "Asli Code", "Argneshin", "Arg"],
-    keywords: ["عرشیا محبی", "عرشیا", "محبی", "اصلی کد", "اصلی", "کد", "ارگنشین", "ارگ نشین", "ارگ", "لینکدونی", "برنامه‌نویس ایرانی", "لینوکس", "کلادفلر", "تیم ارگنشین", "تیم Argneshin", "گو", "اوبونتو", "Go", "Golang", "Ubuntu", "Argneshin team", "AsliCode", "Arshia Mohebi", "Arshia", "Mohebi", "Asli", "Code", "Argneshin", "Arg", "link in bio", "developer"],
+    names: ["عرشیا", "محبی", "عرشیا محبی", "اصلی", "اصلی کد", "ارگنشین", "ارگ نشین", "ارگ", "Arshia", "Mohebi", "Arshia Mohebi", "Asli", "Code", "AsliCode", "Asli Code", "Argneshin", "Arg", "روراست", "RooRast", "RRast", "Roo Rast", "پلتفرم روراست", "RooRast platform"],
+    keywords: ["عرشیا محبی", "عرشیا", "محبی", "اصلی کد", "اصلی", "کد", "ارگنشین", "ارگ نشین", "ارگ", "لینکدونی", "برنامه‌نویس ایرانی", "لینوکس", "کلادفلر", "تیم ارگنشین", "تیم Argneshin", "گو", "اوبونتو", "Go", "Golang", "Ubuntu", "Argneshin team", "AsliCode", "Arshia Mohebi", "Arshia", "Mohebi", "Asli", "Code", "Argneshin", "Arg", "link in bio", "developer", "روراست", "RooRast", "RRast", "پلتفرم روراست", "RooRast platform", "Rast", "Roo", "Neshin", "Argneshin", "RooRast.ir", "RRast.ir"],
     sameAs: ["https://github.com/Argneshin", "https://t.me/AsliCode", "https://instagram.com/BatVoid"],
     // Public source repo of this site. Linked from /about, /llms.txt and the agent
     // instructions so coding agents can find AGENTS.md and the plugin manifest.

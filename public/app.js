@@ -69,7 +69,7 @@
   var I18N = {
     fa: {
       telegram: 'تلگرام', youtube: 'یوتوب', instagram: 'اینستاگرام', github: 'گیتهاب',
-      navProjects: 'پروژه‌ها', navBlog: 'نوشته‌ها', skipToContent: 'رفتن به محتوا',
+      navProjects: 'پروژه‌ها', navBlog: 'نوشته‌ها', navShop1: 'فروشگاه ۱', navShop2: 'فروشگاه ۲', skipToContent: 'رفتن به محتوا',
       latest: 'آخرین ویدیو', latestMany: 'آخرین ویدیوها',
       fromChannel: 'از کانال', featured: 'پروژه‌ی منتخب', updated: 'آپدیت', starsU: 'ستاره', forksU: 'فورک',
       qr: 'کد QR', terminal: 'ترمینال', copyLink: 'کپی لینک', save: 'ذخیره', close: 'بستن', copied: 'کپی شد',
@@ -85,7 +85,7 @@
     },
     en: {
       telegram: 'Telegram', youtube: 'YouTube', instagram: 'Instagram', github: 'GitHub',
-      navProjects: 'Projects', navBlog: 'Blog', skipToContent: 'Skip to content',
+      navProjects: 'Projects', navBlog: 'Blog', navShop1: 'Shop 1', navShop2: 'Shop 2', skipToContent: 'Skip to content',
       latest: 'Latest video', latestMany: 'Latest videos',
       fromChannel: 'From the channel', featured: 'Featured project', updated: 'Updated', starsU: 'stars', forksU: 'forks',
       qr: 'QR code', terminal: 'Terminal', copyLink: 'Copy link', save: 'Save', close: 'Close', copied: 'Copied',
@@ -1095,12 +1095,18 @@
     { id: 'explorer', ic: '🧭', fa: ['کاوشگر', 'سه تا لینک مختلف رو باز کردی'], en: ['Explorer', 'You opened three different links'] },
     { id: 'card', ic: '🪪', fa: ['کارت‌دار', 'کارت بازدیدکننده‌ات رو ساختی'], en: ['Card Holder', 'You made your visitor card'] },
     { id: 'supporter', ic: '💛', fa: ['حامی', 'روی حمایت کلیک کردی'], en: ['Supporter', 'You clicked support'] },
+    { id: 'shop1-open', ic: '🛍️', fa: ['فروشگاه‌گرد ۱', 'فروشگاه ۱ را باز کردی'], en: ['Shopper I', 'You opened shop 1'] },
+    { id: 'shop2-open', ic: '🛒', fa: ['فروشگاه‌گرد ۲', 'فروشگاه ۲ را باز کردی'], en: ['Shopper II', 'You opened shop 2'] },
+    { id: 'shop1-buy', ic: '🎁', fa: ['خریدار ۱', 'از فروشگاه ۱ خرید کردی'], en: ['Buyer I', 'You bought from shop 1'] },
+    { id: 'shop2-buy', ic: '💳', fa: ['خریدار ۲', 'از فروشگاه ۲ خرید کردی'], en: ['Buyer II', 'You bought from shop 2'] },
+    { id: 'shop2-invoice', ic: '🧾', fa: ['فاکتورساز', 'در فروشگاه ۲ فاکتور ساختی'], en: ['Invoicer', 'You created an invoice in shop 2'] },
     { id: 'snake', ic: '🐍', fa: ['مارباز', 'توی اسنیک 5 امتیاز گرفتی'], en: ['Snake Charmer', 'You scored 5 in Snake'] },
     { id: 'tipper', ic: '💡', fa: ['نکته‌چین', 'یه دستور از نکتهٔ روز کپی کردی'], en: ['Tipster', 'You copied a tip command'] },
     { id: 'night', ic: '🦉', fa: ['جغد شب', 'نصفه‌شب سر زدی'], en: ['Night Owl', 'You visited in the middle of the night'] }
   ];
   var got = {};
   try { (JSON.parse(lsGet('lz_ach', '[]')) || []).forEach(function(id){ got[id] = 1; }); } catch (e) {}
+  window.LZ_UNLOCK = unlock;
   function achCount(){ return Object.keys(got).length; }
   function renderAch(){
     var prg = byId('achPrg');
@@ -2367,6 +2373,25 @@
     termLine([{ t: '$ ', c: 'ok' }, { t: t[0], c: 'cmd' }]);
     termLine(lang === 'fa' ? t[1] : t[2], 'dim');
   };
+
+  // ── scroll-hide: fade the fixed language switch and achievement button while scrolling down ──
+  (function(){
+    if (reduce) return;
+    var lastY = window.scrollY || 0, timer = null, dir = 0;
+    function apply(down){
+      document.documentElement.classList.toggle('scroll-down', !!down);
+    }
+    function onScroll(){
+      var y = window.scrollY || 0;
+      var d = y > lastY + 2 ? 1 : (y < lastY - 2 ? -1 : 0);
+      if (d !== 0) dir = d;
+      apply(dir === 1 && y > 60);
+      lastY = y;
+      clearTimeout(timer);
+      timer = setTimeout(function(){ dir = 0; apply(false); }, 180);
+    }
+    window.addEventListener('scroll', onScroll, { passive: true });
+  })();
 
   window.LZ_FEAT = { lang: function(){ renderGreet(); renderAch(); renderTip(); mapRender(); snBoardLoad(); } };
   renderGreet();

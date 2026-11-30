@@ -236,6 +236,14 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h9l4 4v14H6z"/><path d="M14.5 3v4.5H19M9.5 12h5M9.5 16h3.5"/></svg>
           <span data-i18n="navBlog">نوشته‌ها</span>
         </a>
+        <a class="act" href="/shop" data-path="/shop">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M3 4h2l2.4 10.5a1 1 0 0 0 1 .8h9.6a1 1 0 0 0 1-.8L21 7H7"/></svg>
+          <span data-i18n="navShop1">فروشگاه ۱</span>
+        </a>
+        <a class="act" href="/shop2" data-path="/shop2">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 9h18M8 13h4"/></svg>
+          <span data-i18n="navShop2">فروشگاه ۲</span>
+        </a>
       </nav>
 
       <section class="video loading" id="video" style="--d:.52s" aria-label="Latest videos">
@@ -347,7 +355,7 @@
     <div class="qr-url">{{origin}}/</div>
     <div class="qr-actions">
       <button type="button" class="act" id="qrSave"><span data-i18n="save">Save</span></button>
-      <button type="button" class="act" id="qrClose"><span data-i18n="close">Close</span></button>
+      <button type="button" class="act" id="qrClose" aria-label="Close"><span data-i18n="close">Close</span></button>
     </div>
   </dialog>
   <dialog id="termDialog" class="term" aria-label="Terminal">
@@ -366,7 +374,7 @@
   <dialog id="gbDialog" class="gb-dialog" aria-label="Guestbook">
     <div class="gb-header">
       <h3 data-i18n="guestbookTitle">Messages</h3>
-      <button class="gb-close" id="gbClose">✕</button>
+      <button class="gb-close" id="gbClose" aria-label="Close">✕</button>
     </div>
     <div class="gb-body" id="gbList"></div>
     <form class="gb-footer" id="gbForm">
@@ -392,7 +400,7 @@
     </div>
     <div class="sn-pad"><button type="button" class="up" data-dx="0" data-dy="-1">▲</button><button type="button" class="lf" data-dx="-1" data-dy="0">◀</button><button type="button" class="dn" data-dx="0" data-dy="1">▼</button><button type="button" class="rt" data-dx="1" data-dy="0">▶</button></div>
     <ol class="sn-board" id="snBoard"></ol>
-    <div class="sn-foot"><button type="button" class="act" id="snClose"><span data-i18n="close">Close</span></button></div>
+    <div class="sn-foot"><button type="button" class="act" id="snClose" aria-label="Close"><span data-i18n="close">Close</span></button></div>
   </dialog>
 
   <div id="idleHint" data-i18n="idleHint">move to wake up</div>
@@ -400,7 +408,7 @@
   <dialog id="achDialog" class="ach-dialog" aria-label="Achievements">
     <div class="ach-head"><h3 data-i18n="achTitle">Achievements</h3><em id="achCount">0/0</em></div>
     <div class="ach-grid" id="achGrid"></div>
-    <div class="ach-foot"><button type="button" class="act" id="achClose"><span data-i18n="close">Close</span></button></div>
+    <div class="ach-foot"><button type="button" class="act" id="achClose" aria-label="Close"><span data-i18n="close">Close</span></button></div>
   </dialog>
 
   <dialog id="cardDialog" class="card-dialog" aria-label="Visitor card">
@@ -408,7 +416,7 @@
     <div class="card-actions">
       <button type="button" class="act" id="cardDl"><span data-i18n="download">Download</span></button>
       <button type="button" class="act" id="cardShare" hidden><span data-i18n="share">Share</span></button>
-      <button type="button" class="act" id="cardClose"><span data-i18n="close">Close</span></button>
+      <button type="button" class="act" id="cardClose" aria-label="Close"><span data-i18n="close">Close</span></button>
     </div>
   </dialog>
 

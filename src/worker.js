@@ -206,6 +206,10 @@ var worker_default = {
     if (path === "/about/llms.txt" || path === "/contact/llms.txt" || path === "/privacy/llms.txt") return handleSectionLlms(url, path.split("/")[1]);
     if (path === "/projects") return handleProjectsPage(request, url, env);
     if (path === "/blog") return handleBlogPage(request, url, env);
+    if (path === "/shop") return handleShopPage(request, url, env);
+    if (path === "/shop2") return handleShop2Page(request, url, env);
+    if (path === "/api/noapay/create") return handleNoaPayCreate(request, env);
+    if (path === "/noapay/webhook") return handleNoaPayWebhook(request, env);
     if (path === "/projects.md") return contentMarkdown("projects", seoBase(url), pageLang(url), await getContent(env));
     if (path === "/blog.md") return contentMarkdown("blog", seoBase(url), pageLang(url), await getContent(env));
     if (path === "/blog/feed.xml" || path === "/blog/rss.xml") return handleBlogFeed(url, env);
@@ -4108,6 +4112,169 @@ async function handleProjectsPage(request, url, env) {
     headers: { "content-type": "text/html; charset=UTF-8", "cache-control": "public, max-age=300", vary: "Accept" }
   });
 }
+async function handleShopPage(request, url, env) {
+  const lang = pageLang(url);
+  const base = seoBase(url);
+  // Fetch the Daramet Plus store page and scrape product cards (best effort).
+  let products = [];
+  try {
+    const res = await fetch("https://daramet.com/" + encodeURIComponent("AsliCode") + "/products", { signal: AbortSignal.timeout(8e3) });
+    if (res.ok) {
+      const html = await res.text();
+      const re = /<a[^>]*href="(https?:\/\/daramet\.com\/[^"']*product[^"']*)"[^>]*>([\s\S]*?)<\/a>/gi;
+      let m;
+      while ((m = re.exec(html)) !== null) {
+        const href = m[1];
+        const text = m[2].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+        if (!text) continue;
+        // price: last number group
+        const pm = text.match(/([\d٬,]+)\s*(تومان|toman)/i);
+        const price = pm ? pm[1].replace(/[^\d]/g, "") : "";
+        const title = text.replace(/از\s*[\d٬,]+\s*(تومان|toman).*/i, "").trim() || text;
+        if (!products.some((p) => p.href === href)) products.push({ title, price, href });
+      }
+    }
+  } catch (e) { }
+  let body = "<h1>" + escHtml(lang === "fa" ? "فروشگاه ۱ (دارمت)" : "Shop 1 (Daramet)") + "</h1>";
+  body += "<p>" + escHtml(lang === "fa" ? "محصولات به صورت خودکار از دارمت دریافت می‌شوند." : "Products are fetched automatically from Daramet.") + "</p>";
+  if (products.length) {
+    body += '<ul class="items">' + products.map((p) =>
+      '<li><h2 dir="auto"><a href="' + escHtml(p.href) + '" target="_blank" rel="noopener">' + escHtml(p.title) + '</a></h2>' +
+      (p.price ? '<p class="meta">' + escHtml(p.price) + ' ' + escHtml(lang === "fa" ? "تومان" : "Toman") + '</p>' : '') + '</li>').join("\n") + '</ul>';
+  } else {
+    body += '<p class="empty">' + escHtml(lang === "fa" ? "محصولی یافت نشد یا دارمت در دسترس نیست." : "No products found or Daramet unavailable.") + '</p>';
+    body += '<p><a class="act" href="https://daramet.com/AsliCode/products" target="_blank" rel="noopener">' + escHtml(lang === "fa" ? "مشاهده در دارمت" : "View on Daramet") + '</a></p>';
+  }
+  body += '<script>try{var a=JSON.parse(localStorage.getItem("lz_ach")||"[]");if(a.indexOf("shop1-open")===-1){a.push("shop1-open");localStorage.setItem("lz_ach",JSON.stringify(a));}}catch(e){}</script>';
+  const url0 = base + (lang === DEFAULT_LANG ? "/shop" : "/shop?lang=" + lang);
+  return new Response(docShell({ base, lang, current: "", title: lang === "fa" ? "فروشگاه ۱" : "Shop 1", desc: "", url: url0, urlFor: (l) => base + (l === DEFAULT_LANG ? "/shop" : "/shop?lang=" + l), body }), {
+    headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=300", vary: "Accept" }
+  });
+}
+
+// NoaPay config stored in KV under noapay:v1
+async function noapayConfig(env) {
+  if (!env || !env.STATS_KV) return {};
+  try { return (await env.STATS_KV.get("noapay:v1", "json")) || {}; } catch (e) { return {}; }
+}
+async function saveNoaPayConfig(env, data) {
+  if (!env || !env.STATS_KV) throw new Error("KV not configured");
+  await env.STATS_KV.put("noapay:v1", JSON.stringify(data || {}));
+}
+async function noapayOrder(env, token) {
+  if (!env || !env.STATS_KV) return null;
+  try { const all = (await env.STATS_KV.get("noapay:orders", "json")) || {}; return all[token] || null; } catch (e) { return null; }
+}
+async function saveNoaPayOrder(env, token, data) {
+  if (!env || !env.STATS_KV) return;
+  let all = {};
+  try { all = (await env.STATS_KV.get("noapay:orders", "json")) || {}; } catch (e) { all = {}; }
+  all[token] = Object.assign(all[token] || {}, data || {});
+  await env.STATS_KV.put("noapay:orders", JSON.stringify(all));
+}
+
+async function handleShop2Page(request, url, env) {
+  const lang = pageLang(url);
+  const base = seoBase(url);
+  const cfg = await noapayConfig(env);
+  const token = (url.searchParams && url.searchParams.get("token")) || "";
+  let body = "<h1>" + escHtml(lang === "fa" ? "فروشگاه ۲ (NoaPay)" : "Shop 2 (NoaPay)") + "</h1>";
+  if (token) {
+    const o = await noapayOrder(env, token);
+    body += "<p>" + escHtml(lang === "fa" ? "وضعیت پرداخت: " : "Payment status: ") + escHtml(o && o.status ? o.status : "pending") + "</p>";
+    if (o && o.payment_url) body += '<p><a class="act" href="' + escHtml(o.payment_url) + '" target="_blank" rel="noopener">' + escHtml(lang === "fa" ? "پرداخت" : "Pay") + '</a></p>';
+  } else {
+    body += "<p>" + escHtml(lang === "fa" ? "مبلغ دلخواه (تومان) را وارد کنید." : "Enter any amount (Toman).") + "</p>";
+    body += '<form method="post" action="/api/noapay/create">' +
+      '<input type="hidden" name="lang" value="' + escHtml(lang) + '">' +
+      '<label>Amount (Toman)</label><input name="amount" type="number" min="1000" required style="width:100%;padding:.5rem;border:1px solid #cfe2d8;border-radius:8px">' +
+      '<label>Description</label><input name="desc" type="text" maxlength="120" style="width:100%;padding:.5rem;border:1px solid #cfe2d8;border-radius:8px">' +
+      '<p><button type="submit">' + escHtml(lang === "fa" ? "ساخت فاکتور" : "Create invoice") + '</button></p></form>';
+  }
+  body += '<script>try{var a=JSON.parse(localStorage.getItem("lz_ach")||"[]");if(a.indexOf("shop2-open")===-1){a.push("shop2-open");localStorage.setItem("lz_ach",JSON.stringify(a));}}catch(e){}</script>';
+  const url0 = base + (lang === DEFAULT_LANG ? "/shop2" : "/shop2?lang=" + lang);
+  return new Response(docShell({ base, lang, current: "", title: lang === "fa" ? "فروشگاه ۲" : "Shop 2", desc: "", url: url0, urlFor: (l) => base + (l === DEFAULT_LANG ? "/shop2" : "/shop2?lang=" + l), body }), {
+    headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", vary: "Accept" }
+  });
+}
+
+async function handleNoaPayCreate(request, env) {
+  const guard = basicAuthOr401(request, env, "Content Admin");
+  // Actually shop2 should be public; no auth needed for creating invoice.
+  // But we require config in KV.
+  if (request.method !== "POST") return new Response("Method not allowed", { status: 405 });
+  const cfg = await noapayConfig(env);
+  const apiKey = cfg.apiKey || "";
+  const secret = cfg.webhookSecret || "";
+  if (!apiKey) return new Response("NoaPay not configured (set API key in /admin/content).", { status: 503, headers: { "content-type": "text/plain; charset=utf-8" } });
+  let form;
+  try { form = await request.formData(); } catch (e) { return new Response("Bad form", { status: 400 }); }
+  const get = (k) => String(form.get(k) || "").trim();
+  const amount = parseInt(get("amount"), 10);
+  if (!Number.isFinite(amount) || amount < 1000) return new Response("Invalid amount", { status: 400 });
+  const desc = get("desc").slice(0, 120);
+  const lang = get("lang") || "fa";
+  const base = seoBase(request.url ? new URL(request.url) : new URL("https://arshia.rrast.ir"));
+  // Actually base from request
+  const u = new URL(request.url);
+  const origin = u.origin;
+  const returnUrl = origin + "/shop2" + (lang !== "fa" ? "?lang=" + lang : "");
+  try {
+    const res = await fetch("https://noapay.org/api/v1/invoice/create", {
+      method: "POST",
+      headers: { "X-API-Key": apiKey, "content-type": "application/json" },
+      body: JSON.stringify({ amount: amount, payment_channel: "web", metadata: desc || "shop2", reuse: false, return_url: returnUrl }),
+      signal: AbortSignal.timeout(2e4)
+    });
+    const json = await res.json();
+    if (!json || !json.success) return new Response("NoaPay error: " + (json && json.error_code), { status: 502, headers: { "content-type": "text/plain; charset=utf-8" } });
+    const d = json.data;
+    await saveNoaPayOrder(env, d.invoice_token, { amount, desc, status: "pending", payment_url: d.payment_url, total_toman: d.total_toman, created: new Date().toISOString() });
+    // unlock achievement client-side via redirect with flag
+    return new Response(null, { status: 303, headers: { location: d.payment_url } });
+  } catch (e) {
+    return new Response("Failed: " + String(e && e.message || e), { status: 502, headers: { "content-type": "text/plain; charset=utf-8" } });
+  }
+}
+
+async function handleNoaPayWebhook(request, env) {
+  if (request.method !== "POST") return new Response("Method not allowed", { status: 405 });
+  const cfg = await noapayConfig(env);
+  const secret = cfg.webhookSecret || "";
+  const raw = await request.arrayBuffer();
+  const buf = new Uint8Array(raw);
+  const text = new TextDecoder().decode(buf);
+  // verify signature
+  const sig = request.headers.get("x-starbot-signature-v2") || "";
+  const m = /^t=(\d{10}),v1=([a-f0-9]{64})$/.exec(sig);
+  if (!m || !secret) return new Response("Unauthorized", { status: 401 });
+  const ts = Number(m[1]);
+  if (Math.abs(Math.floor(Date.now() / 1000) - ts) > 300) return new Response("Stale", { status: 401 });
+  // HMAC
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const msgBytes = new TextEncoder().encode(ts + "." + text);
+  const mac = await crypto.subtle.sign("HMAC", key, msgBytes);
+  const hex = Array.from(new Uint8Array(mac)).map((b) => b.toString(16).padStart(2, "0")).join("");
+  if (hex !== m[2]) return new Response("Bad signature", { status: 401 });
+  let evt;
+  try { evt = JSON.parse(text); } catch (e) { return new Response("Bad json", { status: 400 }); }
+  const delivery = request.headers.get("x-starbot-delivery") || "";
+  // idempotency via KV
+  if (delivery) {
+    const seen = (await env.STATS_KV.get("noapay:deliveries", "json")) || {};
+    if (seen[delivery]) return new Response("ok", { status: 200 });
+    seen[delivery] = 1;
+    await env.STATS_KV.put("noapay:deliveries", JSON.stringify(seen));
+  }
+  const token = evt.invoice_token;
+  if (token && (evt.event === "invoice.confirmed" || evt.event === "invoice.completed")) {
+    await saveNoaPayOrder(env, token, { status: "paid" });
+  } else if (token && (evt.event === "invoice.rejected" || evt.event === "invoice.expired" || evt.event === "invoice.cancelled")) {
+    await saveNoaPayOrder(env, token, { status: evt.status || "failed" });
+  }
+  return new Response("ok", { status: 200, headers: { "content-type": "text/plain" } });
+}
+
 async function handleBlogPage(request, url, env) {
   const lang = pageLang(url);
   const base = seoBase(url);
@@ -4275,22 +4442,21 @@ function indexNowPaths(action, slug, draft) {
   const add = (p) => { if (out.indexOf(p) === -1) out.push(p); };
   const twins = (fn) => { for (const l of LANGS) add(fn(l)); };
   if (action.indexOf("project.") === 0) {
+    // Only HTML pages go to IndexNow: .md twins and the feed are not in the
+    // sitemap and would only waste crawl budget on Bing and Yandex.
     twins((l) => pageUrlFor("", "projects", l));
-    add("/projects.md");
   }
   if (action.indexOf("post.") === 0) {
     twins((l) => pageUrlFor("", "blog", l));
-    add("/blog.md");
-    add("/blog/feed.xml");
     if (slug && (action !== "post.add" || !draft)) twins((l) => postUrl("", slug, l));
   }
   return out;
 }
 async function submitIndexNow(env, paths) {
-  if (!INDEXNOW_KEY || !SEO_SITE || !paths || !paths.length) return;
+  if (!INDEXNOW_KEY || !SEO_SITE || !paths || !paths.length) return [];
   if (String(env.INDEXNOW_DISABLED || "") === "1") {
     console.log("[indexnow] disabled, would submit " + paths.join(" "));
-    return;
+    return [{ endpoint: "disabled", status: 0, ok: false, disabled: true }];
   }
   const body = JSON.stringify({
     host: new URL(SEO_SITE).host,
@@ -4298,17 +4464,20 @@ async function submitIndexNow(env, paths) {
     keyLocation: SEO_SITE + "/" + INDEXNOW_KEY + ".txt",
     urlList: paths.map((p) => SEO_SITE + p)
   });
-  await Promise.all(INDEXNOW_ENDPOINTS.map(async (endpoint) => {
+  const results = await Promise.all(INDEXNOW_ENDPOINTS.map(async (endpoint) => {
     try {
       const signal = typeof AbortSignal !== "undefined" && AbortSignal.timeout ? AbortSignal.timeout(5e3) : undefined;
       const res = await fetch(endpoint, { method: "POST", headers: { "content-type": "application/json; charset=utf-8" }, body, signal });
       console.log("[indexnow] " + endpoint + " -> " + res.status + " for " + paths.length + " url(s)");
+      return { endpoint, status: res.status, ok: res.status >= 200 && res.status < 300 };
     } catch (e) {
       // A submission is best effort: the content is already saved and the pages
       // are live, so a dead endpoint just means the next crawl is not queued.
       console.log("[indexnow] " + endpoint + " failed: " + String(e && e.message || e));
+      return { endpoint, status: 0, ok: false, error: String(e && e.message || e) };
     }
   }));
+  return results;
 }
 // ── the editing panel: Basic auth with STATS_PASSWORD, never indexed ───────
 async function handleAdminContent(request, env) {
@@ -4319,6 +4488,17 @@ async function handleAdminContent(request, env) {
   if (guard) return guard;
   const c = await getContent(env);
   const msg = new URL(request.url).searchParams.get("saved") || "";
+  const indexnowParam = new URL(request.url).searchParams.get("indexnow") || "";
+  let indexnowMsg = "";
+  if (indexnowParam) {
+    try {
+      const arr = JSON.parse(indexnowParam);
+      indexnowMsg = "IndexNow: " + arr.map(function (r) {
+        if (r.disabled) return "disabled";
+        return r.endpoint.replace(/^https?:\/\//, "").replace(/\/$/, "") + " → " + (r.status || "err") + (r.ok ? " OK" : " FAIL");
+      }).join(" | ");
+    } catch (e) { indexnowMsg = "IndexNow: " + indexnowParam; }
+  }
   const url = new URL(request.url);
   const input = "width:100%;padding:.55rem .6rem;border:1px solid #cfe2d8;border-radius:8px;font:inherit;background:#fff;box-sizing:border-box";
   const form = (action, fields) => '<form method="post" action="/api/content"><input type="hidden" name="action" value="' + action + '">' + fields + '<p><button type="submit">Save</button></p></form>';
@@ -4375,6 +4555,7 @@ async function handleAdminContent(request, env) {
     "<h1>Projects and posts</h1>" +
     '<p class="muted">Changes go live within a minute on the page, the markdown twin (/projects.md, /blog.md) and the RSS feed. Drafts stay out of all of those. <a href="/admin/content.json" download>Download a JSON backup</a> of the whole content entry. Changed public URLs are submitted to Bing and Yandex through IndexNow after each save. Nothing here is indexed: /admin/ is blocked in robots.txt.</p>' +
     (msg ? "<p><strong>" + escHtml(msg) + "</strong></p>" : "") +
+    (indexnowMsg ? "<p class=\"muted\" style=\"font-size:.85rem\"><strong>" + escHtml(indexnowMsg) + "</strong></p>" : "") +
     "<h2>Projects</h2><table><thead><tr><th align=\"left\">Title</th><th align=\"left\">Year</th><th align=\"left\">Status</th><th></th></tr></thead><tbody>" + projectRows + "</tbody></table>" +
     "<fieldset><legend>Add a project</legend>" + form("project.add",
       field("pTitleEn", "Title (English)", "text", " required") +
@@ -4398,6 +4579,19 @@ async function handleAdminContent(request, env) {
       area("sBodyFa", "Body (Persian). Same markup.") +
       statusSel("sStatus", "published")) + "</fieldset>" +
     "<h3>Edit a post</h3>" + postEdits +
+    "<fieldset><legend>NoaPay (Shop 2) settings</legend>" +
+    '<form method="post" action="/api/content"><input type="hidden" name="action" value="noapay.save">' +
+    field("npApiKey", "API key", "text", ' value="' + escHtml((await noapayConfig(env)).apiKey || "") + '"') +
+    field("npWebhookSecret", "Webhook secret", "text", ' value="' + escHtml((await noapayConfig(env)).webhookSecret || "") + '"') +
+    '<p class="muted" style="font-size:.85rem">Webhook URL: https://arshia.rrast.ir/noapay/webhook — Return host: arshia.rrast.ir</p>' +
+    '<p><button type="submit">Save NoaPay</button></p></form></fieldset>' +
+    "<fieldset><legend>Restore from a JSON backup</legend>" +
+    '<form method="post" action="/api/content" enctype="multipart/form-data">' +
+    '<input type="hidden" name="action" value="content.restore">' +
+    '<label for="backup">Backup file (JSON)</label><input id="backup" name="backup" type="file" accept="application/json,.json" style="' + input + '" required>' +
+    '<label for="mode">Mode</label><select id="mode" name="mode" style="' + input + '"><option value="replace">Replace all</option><option value="merge">Merge by id/slug</option></select>' +
+    '<label style="display:flex;align-items:center;gap:.4rem;margin:.6rem 0"><input type="checkbox" name="confirm" value="yes" required> I understand this will overwrite content</label>' +
+    '<p><button type="submit">Restore</button></p></form></fieldset>' +
     "</main></div>" +
     // The Edit link beside a row jumps to its form; a closed <details> cannot be
     // opened by the :target selector, so open it here.
@@ -4492,13 +4686,59 @@ async function handleContentPost(request, env, ctx) {
       touchedSlug = get("slug");
       current.posts = current.posts.filter((p) => p.slug !== touchedSlug);
       msg = "Post removed.";
+    } else if (action === "noapay.save") {
+      const cfg = await noapayConfig(env);
+      cfg.apiKey = get("npApiKey");
+      cfg.webhookSecret = get("npWebhookSecret");
+      await saveNoaPayConfig(env, cfg);
+      msg = "NoaPay config saved.";
+    } else if (action === "content.restore" || action === "content.import") {
+      // Restore/merge the whole content:v1 entry from an uploaded JSON backup.
+      const file = form.get("backup");
+      if (!file || typeof file.text !== "function") return redirectTo(request, "/admin/content?saved=" + encodeURIComponent("Choose a JSON backup file first."));
+      const confirm = get("confirm") === "yes";
+      if (!confirm) return redirectTo(request, "/admin/content?saved=" + encodeURIComponent("Tick the confirmation box before restoring."));
+      let parsed;
+      try { parsed = JSON.parse(await file.text()); }
+      catch (e) { return redirectTo(request, "/admin/content?saved=" + encodeURIComponent("The file is not valid JSON.")); }
+      const incoming = normContent(parsed);
+      const mode = get("mode") === "merge" ? "merge" : "replace";
+      let projectsChanged = 0, postsChanged = 0;
+      if (mode === "replace") {
+        projectsChanged = incoming.projects.length;
+        postsChanged = incoming.posts.length;
+        current.projects = incoming.projects;
+        current.posts = incoming.posts;
+      } else {
+        const byId = new Map(current.projects.map((p) => [p.id, p]));
+        for (const p of incoming.projects) {
+          if (byId.has(p.id)) { Object.assign(byId.get(p.id), p); projectsChanged++; }
+          else { current.projects.push(p); projectsChanged++; }
+        }
+        const bySlug = new Map(current.posts.map((p) => [p.slug, p]));
+        for (const p of incoming.posts) {
+          if (bySlug.has(p.slug)) { Object.assign(bySlug.get(p.slug), p); postsChanged++; }
+          else { current.posts.push(p); postsChanged++; }
+        }
+      }
+      msg = "Restored (" + mode + "): " + projectsChanged + " project(s), " + postsChanged + " post(s) changed.";
+      touchedSlug = "";
     } else {
       msg = "Unknown action.";
     }
     await saveContent(env, current);
-    const urls = indexNowPaths(action, touchedSlug, touchedDraft);
-    if (urls.length && ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(submitIndexNow(env, urls));
-    else await submitIndexNow(env, urls);
+    let urls = [];
+    if (action === "content.restore" || action === "content.import") {
+      urls = indexNowPaths("project.add", "", false).concat(indexNowPaths("post.add", "", false));
+    } else {
+      urls = indexNowPaths(action, touchedSlug, touchedDraft);
+    }
+    // Dedupe.
+    const seen = new Set(); urls = urls.filter((u) => (seen.has(u) ? false : (seen.add(u), true)));
+    let inResult = [];
+    if (urls.length) inResult = await submitIndexNow(env, urls);
+    const inParam = inResult.length ? "&indexnow=" + encodeURIComponent(JSON.stringify(inResult)) : "";
+    return redirectTo(request, "/admin/content?saved=" + encodeURIComponent(msg) + inParam);
   } catch (e) {
     return redirectTo(request, "/admin/content?saved=" + encodeURIComponent("Could not save: " + String(e && e.message || e)));
   }

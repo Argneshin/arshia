@@ -1290,6 +1290,10 @@ footer .sig{ display: block; width: 100%; max-width: 340px; margin-inline: auto;
 
 main, .lang, .ach-btn{ transition: opacity .6s ease; }
 html.idle main, html.idle .lang, html.idle .ach-btn{ opacity:.1; transition: opacity 1.4s ease; }
+/* scroll-hide: fade the fixed language switch and achievement button while scrolling down */
+.lang, .ach-btn{ transition: opacity .25s ease, transform .25s ease; }
+html.scroll-down .lang, html.scroll-down .ach-btn{ opacity: .18; transform: translateY(-4px); }
+html.scroll-down .lang:focus-within, html.scroll-down .ach-btn:focus{ opacity: 1; transform: none; }
 #idleHint{
   position:fixed; left:50%; bottom:7vh; z-index:4; transform: translateX(-50%); pointer-events:none; opacity:0;
   font: 600 .8rem 'JetBrains Mono','Vazirmatn',sans-serif; letter-spacing:.06em; color:#4f6a5d; transition: opacity 1.4s ease;
