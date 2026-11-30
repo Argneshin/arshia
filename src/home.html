@@ -78,12 +78,12 @@
   <a class="skip" href="#main" data-i18n="skipToContent">{{skip}}</a>
   <canvas id="kinetic-grid"></canvas>
 
-  <button type="button" class="ach-btn" id="achBtn" aria-label="Achievements">
+  <button type="button" class="ach-btn" id="achBtn" aria-label="Achievements" aria-haspopup="dialog" data-i18n-aria="achTitle">
     <svg viewBox="0 0 46 46"><circle class="trk" cx="23" cy="23" r="20"/><circle class="prg" id="achPrg" cx="23" cy="23" r="20"/></svg>
     <span>🏆</span>
   </button>
 
-  <div class="lang" role="group" aria-label="Language">
+  <div class="lang" role="group" aria-label="Language" data-i18n-aria="langGroup">
     <button type="button" data-set-lang="fa" aria-pressed="true">FA</button>
     <button type="button" data-set-lang="en" aria-pressed="false">EN</button>
   </div>
@@ -101,11 +101,11 @@
 
     <footer>
       <div class="actions">
-        <button type="button" class="act" id="termOpen">
+        <button type="button" class="act" id="termOpen" aria-haspopup="dialog">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M7.5 9.5l3 2.5-3 2.5M13 15h3.5"/></svg>
           <span data-i18n="terminal">Terminal</span><kbd class="kbd">/</kbd>
         </button>
-        <button type="button" class="act" id="qrOpen">
+        <button type="button" class="act" id="qrOpen" aria-haspopup="dialog">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M14 14h3v3h-3zM20 14v.01M14 20v.01M17 20h4v-3"/></svg>
           <span data-i18n="qr">QR code</span>
         </button>
@@ -113,13 +113,14 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1"/></svg>
           <span data-i18n="copyLink">Copy link</span>
         </button>
-        <button type="button" class="act" id="cardOpen">
+        <button type="button" class="act" id="cardOpen" aria-haspopup="dialog">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="9" cy="11" r="2.2"/><path d="M5.8 16.2c.6-1.6 1.8-2.4 3.2-2.4s2.6.8 3.2 2.4M15 10h3M15 13.5h2.4"/></svg>
           <span data-i18n="myCard">My card</span>
         </button>
       </div>
       <div class="sig"><span class="rem">//</span> {{signature}}</div>
-      <a class="credit" href="https://github.com/Argneshin/arshia" target="_blank" rel="noopener">Coded by AsliCode</a>
+      <a class="credit" href="/about">Coded by AsliCode</a>
+      <a class="credit" href="/developers" data-i18n="devLink" style="margin-inline-start:.7rem">API &amp; MCP</a>
     </footer>
     </div>
 
@@ -324,7 +325,7 @@
 
       <section class="quick" style="--d:.68s" aria-label="More">
         {{extraLinks}}
-        <a class="qrow" id="btnGuestbook" style="--c:126,201,166" href="#" rel="noopener">
+        <a class="qrow" id="btnGuestbook" style="--c:126,201,166" href="#" rel="noopener" aria-haspopup="dialog">
           <span class="icon-wrap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg></span>
           <span class="label" data-i18n="guestbook">Guestbook</span>
           <svg class="qgo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
@@ -345,21 +346,21 @@
         <div class="wfeed" id="wfeed" aria-live="polite"></div>
         <div class="wfoot">
           <span id="wyou"></span>
-          <button type="button" class="chipbtn" id="snChamp">🐍 Snake</button>
+          <button type="button" class="chipbtn" id="snChamp" aria-haspopup="dialog">🐍 Snake</button>
         </div>
       </section>
     </div>
   </main>
 
-  <dialog id="qrDialog" class="qr-dialog" aria-label="QR code">
+  <dialog id="qrDialog" class="qr-dialog" aria-label="QR code" data-i18n-aria="qr">
     <div class="qr-box">{{qr}}</div>
     <div class="qr-url">{{origin}}/</div>
     <div class="qr-actions">
       <button type="button" class="act" id="qrSave"><span data-i18n="save">Save</span></button>
-      <button type="button" class="act" id="qrClose" aria-label="Close"><span data-i18n="close">Close</span></button>
+      <button type="button" class="act" id="qrClose" aria-label="Close" data-i18n-aria="close"><span data-i18n="close">Close</span></button>
     </div>
   </dialog>
-  <dialog id="termDialog" class="term" aria-label="Terminal">
+  <dialog id="termDialog" class="term" aria-label="Terminal" data-i18n-aria="terminal">
     <div class="term-bar">
       <button type="button" class="term-dot r" id="termClose" aria-label="Close terminal"></button>
       <i class="term-dot y"></i><i class="term-dot g"></i>
@@ -368,56 +369,57 @@
     <div class="term-out" id="termOut" role="log" aria-live="polite"></div>
     <form class="term-in" id="termForm" autocomplete="off">
       <span>$</span>
-      <input id="termInput" type="text" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" aria-label="Terminal command" />
+      <input id="termInput" type="text" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" aria-label="Terminal command" data-i18n-aria="termCommand" />
     </form>
   </dialog>
 
-  <dialog id="gbDialog" class="gb-dialog" aria-label="Guestbook">
+  <dialog id="gbDialog" class="gb-dialog" aria-label="Guestbook" data-i18n-aria="guestbook">
     <div class="gb-header">
       <h3 data-i18n="guestbookTitle">Messages</h3>
-      <button class="gb-close" id="gbClose" aria-label="Close">✕</button>
+      <button class="gb-close" id="gbClose" aria-label="Close" data-i18n-aria="close">✕</button>
     </div>
-    <div class="gb-body" id="gbList"></div>
-    <form class="gb-footer" id="gbForm">
-      <input type="text" id="gbName" class="gb-input" placeholder="Your Name" aria-label="Your name" required maxlength="30" />
-      <textarea id="gbText" class="gb-input" placeholder="Leave a message..." aria-label="Your message" required maxlength="300" rows="3" style="resize:none"></textarea>
+    <div class="gb-body" id="gbList" aria-live="polite"></div>
+    <form class="gb-footer" id="gbForm" novalidate>
+      <p class="gb-err" id="gbErr" role="alert" hidden></p>
+      <input type="text" id="gbName" class="gb-input" autofocus placeholder="Your Name" aria-label="Your name" data-i18n-placeholder="gbNamePh" data-i18n-aria="gbNameAria" aria-describedby="gbErr" required maxlength="30" />
+      <textarea id="gbText" class="gb-input" placeholder="Leave a message..." aria-label="Your message" data-i18n-placeholder="gbMsgPh" data-i18n-aria="gbMsgAria" aria-describedby="gbErr" required maxlength="300" rows="3" style="resize:none"></textarea>
       <button type="submit" class="gb-btn" data-i18n="gbSubmit">Send Message</button>
     </form>
   </dialog>
 
-<dialog id="snakeDialog" class="snake-dialog" aria-label="Snake">
+<dialog id="snakeDialog" class="snake-dialog" aria-label="Snake" data-i18n-aria="dlgSnake">
     <div class="sn-head"><h3>🐍 SNAKE</h3><span>SCORE <b id="snScore">0</b> · BEST <b id="snBest">0</b></span></div>
     <div class="sn-stage">
       <canvas id="snCv" width="440" height="440"></canvas>
       <div class="sn-over" id="snOver" hidden>
         <h4 id="snOverTitle"></h4>
         <p id="snOverMsg"></p>
-        <input id="snName" type="text" maxlength="16" autocomplete="off" spellcheck="false" aria-label="Your name on the leaderboard" />
+        <input id="snName" type="text" maxlength="16" autocomplete="off" spellcheck="false" aria-label="Your name on the leaderboard" data-i18n-aria="snakeName" />
         <div class="sn-row">
           <button type="button" class="act" id="snSubmit"><span data-i18n="snakeSubmit">Submit score</span></button>
           <button type="button" class="act" id="snAgain"><span data-i18n="snakeAgain">Play again</span></button>
         </div>
       </div>
     </div>
-    <div class="sn-pad"><button type="button" class="up" data-dx="0" data-dy="-1">▲</button><button type="button" class="lf" data-dx="-1" data-dy="0">◀</button><button type="button" class="dn" data-dx="0" data-dy="1">▼</button><button type="button" class="rt" data-dx="1" data-dy="0">▶</button></div>
+    <div class="sn-pad"><button type="button" class="up" data-dx="0" data-dy="-1" aria-label="Up" data-i18n-aria="snPadUp">▲</button><button type="button" class="lf" data-dx="-1" data-dy="0" aria-label="Left" data-i18n-aria="snPadLeft">◀</button><button type="button" class="dn" data-dx="0" data-dy="1" aria-label="Down" data-i18n-aria="snPadDown">▼</button><button type="button" class="rt" data-dx="1" data-dy="0" aria-label="Right" data-i18n-aria="snPadRight">▶</button></div>
     <ol class="sn-board" id="snBoard"></ol>
-    <div class="sn-foot"><button type="button" class="act" id="snClose" aria-label="Close"><span data-i18n="close">Close</span></button></div>
+    <div class="sn-foot"><button type="button" class="act" id="snClose" aria-label="Close" data-i18n-aria="close"><span data-i18n="close">Close</span></button></div>
   </dialog>
 
   <div id="idleHint" data-i18n="idleHint">move to wake up</div>
 
-  <dialog id="achDialog" class="ach-dialog" aria-label="Achievements">
+  <dialog id="achDialog" class="ach-dialog" aria-label="Achievements" data-i18n-aria="achTitle">
     <div class="ach-head"><h3 data-i18n="achTitle">Achievements</h3><em id="achCount">0/0</em></div>
     <div class="ach-grid" id="achGrid"></div>
-    <div class="ach-foot"><button type="button" class="act" id="achClose" aria-label="Close"><span data-i18n="close">Close</span></button></div>
+    <div class="ach-foot"><button type="button" class="act" id="achClose" aria-label="Close" data-i18n-aria="close"><span data-i18n="close">Close</span></button></div>
   </dialog>
 
-  <dialog id="cardDialog" class="card-dialog" aria-label="Visitor card">
+  <dialog id="cardDialog" class="card-dialog" aria-label="Visitor card" data-i18n-aria="myCard">
     <div id="cardBody"></div>
     <div class="card-actions">
       <button type="button" class="act" id="cardDl"><span data-i18n="download">Download</span></button>
       <button type="button" class="act" id="cardShare" hidden><span data-i18n="share">Share</span></button>
-      <button type="button" class="act" id="cardClose" aria-label="Close"><span data-i18n="close">Close</span></button>
+      <button type="button" class="act" id="cardClose" aria-label="Close" data-i18n-aria="close"><span data-i18n="close">Close</span></button>
     </div>
   </dialog>
 

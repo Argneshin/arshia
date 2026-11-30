@@ -76,6 +76,11 @@
       views: 'بازدید', likes: 'لایک', comments: 'کامنت',
       members: 'عضو', subscribers: 'سابسکرایبر', stars: 'ستاره ★',
       guestbook: 'یادگاری', guestbookTitle: 'پیام‌های یادگاری', gbSubmit: 'ثبت پیام',
+      langGroup: 'زبان', termCommand: 'دستور ترمینال', dlgSnake: 'بازی مار', devLink: 'API و MCP',
+      snPadUp: 'بالا', snPadDown: 'پایین', snPadLeft: 'چپ', snPadRight: 'راست',
+      gbNamePh: 'اسمت', gbMsgPh: 'یک پیام بنویس…', gbNameAria: 'نام تو', gbMsgAria: 'پیام تو',
+      gbNameErr: 'نام باید دست‌کم ۲ حرف باشد.', gbTextErr: 'پیام باید دست‌کم ۲ حرف باشد.',
+      gbLoading: 'در حال بارگذاری…', gbEmpty: 'هنوز پیامی نیست؛ اولین نفر باش!', gbLoadErr: 'بارگذاری پیام‌ها ناموفق بود.', gbSendErr: 'ارسال نشد؛ دوباره تلاش کن.',
       goalLabel: 'هدف:', dmSub: 'از طریق دارمت', dmCountUnit: 'حمایت',
       lastSupport: 'آخرین حمایت', newSupport: 'حمایت جدید رسید! 💚', beFirst: 'اولین حامی باش 💎', topDonor: 'حامی طلایی 👑',
       myCard: 'کارت من', achTitle: 'دستاوردها', achNew: 'دستاورد جدید', download: 'دانلود', share: 'اشتراک', cardMaking: 'در حال ساخت کارت…', cardErr: 'ساخت کارت ناموفق بود',
@@ -92,6 +97,11 @@
       views: 'views', likes: 'likes', comments: 'comments',
       members: 'members', subscribers: 'subscribers', stars: 'stars ★',
       guestbook: 'Guestbook', guestbookTitle: 'Messages', gbSubmit: 'Send Message',
+      langGroup: 'Language', termCommand: 'Terminal command', dlgSnake: 'Snake game', devLink: 'API & MCP',
+      snPadUp: 'Up', snPadDown: 'Down', snPadLeft: 'Left', snPadRight: 'Right',
+      gbNamePh: 'Your name', gbMsgPh: 'Leave a message…', gbNameAria: 'Your name', gbMsgAria: 'Your message',
+      gbNameErr: 'Your name needs at least 2 characters.', gbTextErr: 'Your message needs at least 2 characters.',
+      gbLoading: 'Loading…', gbEmpty: 'No messages yet. Be the first!', gbLoadErr: 'Could not load messages.', gbSendErr: 'Could not send. Try again.',
       goalLabel: 'Goal:', dmSub: 'via Daramet', dmCountUnit: 'donations',
       lastSupport: 'Latest support', newSupport: 'New support just landed! 💚', beFirst: 'Be the first supporter 💎', topDonor: 'Top Supporter 👑',
       myCard: 'My card', achTitle: 'Achievements', achNew: 'New achievement', download: 'Download', share: 'Share', cardMaking: 'Making your card…', cardErr: 'Could not make the card',
@@ -391,19 +401,39 @@
   var btnGuestbook = document.getElementById('btnGuestbook');
   var gbList = document.getElementById('gbList');
   var gbForm = document.getElementById('gbForm');
-  
+  var gbNameEl = document.getElementById('gbName');
+  var gbTextEl = document.getElementById('gbText');
+  var gbErr = document.getElementById('gbErr');
+
   function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
-  
-  function loadGb() {
-    gbList.innerHTML = '<div style="text-align:center;color:var(--muted)">Loading...</div>';
-    fetch('/api/guestbook').then(function(r){return r.json()}).then(function(msgs){
-      gbList.innerHTML = msgs.length ? msgs.map(function(m){ return '<div class="gb-msg"><div class="gb-msg-name" dir="auto">' + esc(m.name) + '</div><div class="gb-msg-text" dir="auto">' + esc(m.text) + '</div></div>'}).join('') : '<div style="text-align:center;color:var(--muted)">No messages yet. Be the first!</div>';
-    }).catch(function(){ gbList.innerHTML = 'Error loading messages.'; });
+
+  function gbNote(msg){
+    gbList.innerHTML = '<div style="text-align:center;color:var(--muted)">' + esc(msg) + '</div>';
   }
-  
+  function gbErrShow(msg){
+    if (!gbErr) { toast(msg); return; }
+    gbErr.textContent = msg;
+    gbErr.hidden = false;
+  }
+  function gbErrClear(){
+    if (gbErr){ gbErr.hidden = true; gbErr.textContent = ''; }
+    if (gbNameEl) gbNameEl.removeAttribute('aria-invalid');
+    if (gbTextEl) gbTextEl.removeAttribute('aria-invalid');
+  }
+
+  function loadGb() {
+    gbNote(I18N[lang].gbLoading);
+    fetch('/api/guestbook').then(function(r){return r.json()}).then(function(msgs){
+      if (!Array.isArray(msgs)) throw new Error('bad response');
+      if (msgs.length) gbList.innerHTML = msgs.map(function(m){ return '<div class="gb-msg"><div class="gb-msg-name" dir="auto">' + esc(m.name) + '</div><div class="gb-msg-text" dir="auto">' + esc(m.text) + '</div></div>'}).join('');
+      else gbNote(I18N[lang].gbEmpty);
+    }).catch(function(){ gbNote(I18N[lang].gbLoadErr); });
+  }
+
   if (btnGuestbook && gbDialog) {
     btnGuestbook.addEventListener('click', function(e){
       e.preventDefault();
+      gbErrClear();
       loadGb();
       if (gbDialog.showModal) gbDialog.showModal(); else gbDialog.setAttribute('open', '');
     });
@@ -413,21 +443,41 @@
     gbDialog.addEventListener('click', function(e){
       if (e.target === gbDialog) { if (gbDialog.close) gbDialog.close(); else gbDialog.removeAttribute('open'); }
     });
-    
+    if (gbNameEl) gbNameEl.addEventListener('input', gbErrClear);
+    if (gbTextEl) gbTextEl.addEventListener('input', gbErrClear);
+
     gbForm.addEventListener('submit', function(e) {
       e.preventDefault();
-      var btn = gbForm.querySelector('button');
-      var name = document.getElementById('gbName').value;
-      var text = document.getElementById('gbText').value;
+      var btn = gbForm.querySelector('button[type="submit"]');
+      var name = gbNameEl.value.trim();
+      var text = gbTextEl.value.trim();
+      gbErrClear();
+      if (name.length < 2){
+        gbNameEl.setAttribute('aria-invalid', 'true');
+        gbErrShow(I18N[lang].gbNameErr);
+        gbNameEl.focus();
+        return;
+      }
+      if (text.length < 2){
+        gbTextEl.setAttribute('aria-invalid', 'true');
+        gbErrShow(I18N[lang].gbTextErr);
+        gbTextEl.focus();
+        return;
+      }
       btn.disabled = true;
       fetch('/api/guestbook', {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({name: name, text: text})
-      }).then(function(r){return r.json()}).then(function(res){
-        if (res.error) { toast(res.error); btn.disabled = false; }
-        else { unlock('guest'); document.getElementById('gbText').value = ''; loadGb(); btn.disabled = false; toast(lang === 'fa' ? 'پیام ثبت شد!' : 'Message added!'); }
-      }).catch(function(){ toast('Failed to send.'); btn.disabled = false; });
+      }).then(function(r){return r.json().catch(function(){ return {}; });}).then(function(res){
+        if (res && res.error) { gbErrShow(String(res.error)); btn.disabled = false; return; }
+        unlock('guest');
+        gbTextEl.value = '';
+        gbErrClear();
+        loadGb();
+        btn.disabled = false;
+        toast(lang === 'fa' ? 'پیام ثبت شد!' : 'Message added!');
+      }).catch(function(){ gbErrShow(I18N[lang].gbSendErr); btn.disabled = false; });
     });
   }
 
@@ -853,6 +903,16 @@
     for (var i = 0; i < els.length; i++){
       var key = els[i].getAttribute('data-i18n');
       if (dict[key]) els[i].textContent = dict[key];
+    }
+    var arias = document.querySelectorAll('[data-i18n-aria]');
+    for (var ai = 0; ai < arias.length; ai++){
+      var ak = arias[ai].getAttribute('data-i18n-aria');
+      if (dict[ak]) arias[ai].setAttribute('aria-label', dict[ak]);
+    }
+    var phs = document.querySelectorAll('[data-i18n-placeholder]');
+    for (var pi = 0; pi < phs.length; pi++){
+      var pk = phs[pi].getAttribute('data-i18n-placeholder');
+      if (dict[pk]) phs[pi].setAttribute('placeholder', dict[pk]);
     }
     var meta = document.querySelector('meta[name="description"]');
     if (meta) meta.setAttribute('content', dict.desc);
@@ -2374,6 +2434,18 @@
     termLine(lang === 'fa' ? t[1] : t[2], 'dim');
   };
 
+  // ── focus trap: keep Tab inside the open dialog (Escape and focus return are native) ──
+  document.addEventListener('keydown', function(e){
+    if (e.key !== 'Tab') return;
+    var d = document.querySelector('dialog[open]');
+    if (!d) return;
+    var f = [].slice.call(d.querySelectorAll('a[href],button:not([disabled]),input:not([disabled]),textarea:not([disabled]),select:not([disabled]),[tabindex]:not([tabindex="-1"])')).filter(function(el){ return el.offsetParent !== null || el === document.activeElement; });
+    if (!f.length) return;
+    var first = f[0], last = f[f.length - 1];
+    if (e.shiftKey && (document.activeElement === first || !d.contains(document.activeElement))){ e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && (document.activeElement === last || !d.contains(document.activeElement))){ e.preventDefault(); first.focus(); }
+  });
+
   // ── scroll-hide: fade the fixed language switch and achievement button while scrolling down ──
   (function(){
     if (reduce) return;
@@ -2388,7 +2460,7 @@
       apply(dir === 1 && y > 60);
       lastY = y;
       clearTimeout(timer);
-      timer = setTimeout(function(){ dir = 0; apply(false); }, 180);
+      timer = setTimeout(function(){ dir = 0; apply(false); }, 500);
     }
     window.addEventListener('scroll', onScroll, { passive: true });
   })();

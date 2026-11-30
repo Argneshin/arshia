@@ -675,6 +675,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .gb-input{ background:rgba(255,255,255,.05); border:1px solid rgba(255,255,255,.1); border-radius:6px; padding:10px; color: var(--text); font:inherit; width:100%; outline:none; }
 .gb-input:focus{ border-color:rgba(126,201,166,.5); }
 .gb-input::placeholder{ color: var(--muted); opacity: 1; }
+.gb-err{ margin:0; padding:8px 10px; border-radius:8px; color:#8c2f2f; background:rgba(180,60,50,.08); border:1px solid rgba(180,60,50,.24); font-size:.86rem; line-height:1.6; }
+.gb-input[aria-invalid="true"]{ border-color: rgba(180,60,50,.6); box-shadow: 0 0 0 3px rgba(180,60,50,.08); }
 
 
 .gb-btn{ background:linear-gradient(135deg, rgba(126,201,166,.6), rgba(150,214,186,.6)); border:none; color: var(--text); padding:10px; border-radius:6px; cursor:pointer; font-weight:bold; width:100%; }
@@ -1292,8 +1294,8 @@ main, .lang, .ach-btn{ transition: opacity .6s ease; }
 html.idle main, html.idle .lang, html.idle .ach-btn{ opacity:.1; transition: opacity 1.4s ease; }
 /* scroll-hide: fade the fixed language switch and achievement button while scrolling down */
 .lang, .ach-btn{ transition: opacity .25s ease, transform .25s ease; }
-html.scroll-down .lang, html.scroll-down .ach-btn{ opacity: .18; transform: translateY(-4px); }
-html.scroll-down .lang:focus-within, html.scroll-down .ach-btn:focus{ opacity: 1; transform: none; }
+html.scroll-down .lang, html.scroll-down .ach-btn{ opacity: 0; transform: translateY(-6px); pointer-events: none; }
+html.scroll-down .lang:focus-within, html.scroll-down .ach-btn:focus{ opacity: 1; transform: none; pointer-events: auto; }
 #idleHint{
   position:fixed; left:50%; bottom:7vh; z-index:4; transform: translateX(-50%); pointer-events:none; opacity:0;
   font: 600 .8rem 'JetBrains Mono','Vazirmatn',sans-serif; letter-spacing:.06em; color:#4f6a5d; transition: opacity 1.4s ease;

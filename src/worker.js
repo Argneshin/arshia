@@ -4,6 +4,8 @@ import SITE from "../site.config.js";
 import HTML from "./home.html";
 import OVERLAY_HTML from "./overlay.html";
 import NOT_FOUND_HTML from "./404.html";
+import SKILL_SITE_GUIDE from "../public/skills/aslicode-site-guide.md";
+import SKILL_SHOP2 from "../public/skills/aslicode-shop2-invoice.md";
 
 // ── settings ──
 var SOCIAL = SITE.social || {};
@@ -248,6 +250,14 @@ var worker_default = {
     if (path === "/.well-known/ard.json") return handleArd(url);
     if (path === "/.well-known/ai-catalog.json") return handleAiCatalog(url);
     if (path === "/fonts.css") return handleFontsCss();
+    // Public developer surface: portal, OpenAPI, RFC 9727 catalog, NLWeb /ask, sandbox, agent skills.
+    if (path === "/developers" || path === "/docs") return handleDevelopers(url);
+    if (path === "/sandbox") return handleSandboxPage(url);
+    if (path === "/openapi.json" || path === "/api/openapi.json") return handleOpenApi(url);
+    if (path === "/.well-known/api-catalog") return handleApiCatalog(url);
+    if (path === "/.well-known/agent-skills/index.json") return handleAgentSkills(env, url);
+    if (path === "/ask") return handleAsk(request, url, env);
+    if (path === "/api/sandbox/echo") return handleSandboxEcho(request, env);
     if (path.startsWith("/f/")) return handleFontFile(path.slice(3));
     const shortName = path.slice(1).toLowerCase();
     if (shortName && shortName.indexOf("/") === -1 && (Object.prototype.hasOwnProperty.call(LINKS, shortName) || Object.prototype.hasOwnProperty.call(ALIASES, shortName))) {
@@ -427,6 +437,7 @@ function renderHome(origin, lang, qr) {
   if (tr(SEO.jobTitle, lang)) person.jobTitle = tr(SEO.jobTitle, lang);
   if (sameAs.length) person.sameAs = sameAs;
   if (SEO_KNOWS.length) person.knowsAbout = SEO_KNOWS;
+  if (SEO_KEYWORDS.length) person.keywords = SEO_KEYWORDS.join(", ");
   if (SEO_EMAIL) person.email = "mailto:" + SEO_EMAIL;
   if (SEO_CITY || SEO_COUNTRY) {
     person.address = { "@type": "PostalAddress" };
@@ -3496,7 +3507,7 @@ async function handleSitemap(url, env) {
   const base = seoBase(url);
   const day = SEO_UPDATED || new Date().toISOString().slice(0, 10);
   const pages = LANGS.map((l) => ({ l, href: base + (l === DEFAULT_LANG ? "/" : "/?lang=" + l) }));
-  const prose = ["about", "projects", "blog", "contact", "privacy"];
+  const prose = ["about", "projects", "blog", "shop", "shop2", "developers", "contact", "privacy"];
   const proseUrls = [];
   for (const slug of prose) {
     for (const l of LANGS) {
@@ -3554,6 +3565,9 @@ function handleLlms(url) {
   out += "- The whole page as markdown: " + base + "/index.md (also " + base + "/llms.md)\n";
   out += "- Send `Accept: text/markdown` to any page on this site and you get markdown instead of HTML.\n";
   out += "- MCP: POST JSON-RPC 2.0 to " + base + "/mcp (Streamable HTTP, stateless). Tools: get_profile, list_links, get_link, get_contact, get_sections. Server card: " + base + "/mcp/server-card\n";
+  out += "- Developer portal: " + base + "/developers — quickstart, authentication notes and a sandbox.\n";
+  out += "- OpenAPI 3.1: " + base + "/openapi.json; API catalog (RFC 9727): " + base + "/.well-known/api-catalog; agent skills: " + base + "/.well-known/agent-skills/index.json\n";
+  out += "- Natural-language search (NLWeb v0.55): POST " + base + "/ask with {\"query\":{\"text\":\"…\"}}; add prefer.streaming for Server-Sent Events.\n";
   out += "\n## Sections\n\n";
   for (const k of ["about", "contact", "privacy"]) out += "- [" + escHtml(tr(PAGES[k].title, "en")) + "](" + base + "/" + k + "/llms.txt) — section index; page: " + base + "/" + k + ", markdown: " + base + "/" + k + ".md\n";
   out += "\n## Work and writing\n\n";
@@ -3717,6 +3731,9 @@ code{background:var(--green-4);border-radius:6px;padding:.1rem .35rem;font-size:
 .back{margin:1.8rem 0 0}
 .faq h3{border-top:1px solid var(--border);padding-top:1rem;margin-top:1.05rem}
 .faq p{color:var(--muted);margin-bottom:.2rem}
+pre{background:rgba(255,255,255,.72);border:1px solid var(--border);border-radius:14px;padding:.85rem 1rem;overflow-x:auto;margin:0 0 1.2rem;font:500 .82rem/1.7 'JetBrains Mono','SFMono-Regular',Consolas,monospace;direction:ltr;text-align:left;white-space:pre}
+pre code{background:none;padding:0;font-size:inherit}
+table caption{caption-side:bottom;text-align:start;padding-top:.4rem}
 footer.bot{display:flex;flex-wrap:wrap;justify-content:center;gap:.45rem;margin:1rem 0 0;font-size:.84rem}
 footer.bot a{color:var(--muted);text-decoration:none;background:rgba(255,255,255,.62);border:1px solid var(--border);border-radius:999px;padding:.3rem .8rem;transition:color .2s var(--ease),background .2s var(--ease)}
 footer.bot a:hover{color:var(--link);background:#fff}
@@ -3727,6 +3744,14 @@ textarea{min-height:6rem;resize:vertical}
 button{font:inherit;font-size:.9rem;font-weight:700;padding:.5rem 1rem;border-radius:999px;border:0;background:var(--link);color:#fff;cursor:pointer;transition:background .2s var(--ease)}
 button:hover{background:var(--link-dark)}
 .banner{border-radius:14px;padding:.6rem .95rem;background:var(--green-4);color:#276b4f;font-size:.9rem;margin:0 0 1.1rem}
+.act{display:inline-flex;align-items:center;gap:.35rem;padding:.55rem 1.05rem;border-radius:999px;background:var(--link);color:#fff;font-size:.92rem;font-weight:700;text-decoration:none;box-shadow:0 8px 18px rgba(63,158,120,.22)}
+.act:hover{background:var(--link-dark)}
+.np-actions{display:flex;flex-wrap:wrap;gap:.55rem;align-items:center;margin:0 0 1rem}
+.status{display:flex;align-items:center;gap:.5rem;border-radius:14px;padding:.7rem 1rem;margin:0 0 1.1rem;font-weight:700;background:var(--green-4);color:#276b4f;border:1px solid rgba(39,107,79,.16)}
+.status.pending{background:#fff7e6;color:#8a5a12;border-color:#f0dcae}
+.status.review{background:#eef4ff;color:#2a4f91;border-color:#cbd9f2}
+.status.paid{background:#e3f5ec;color:#1f5e46;border-color:#b9e3cf}
+.status.failed{background:#fdeeee;color:#8c2f2f;border-color:#f3c9c9}
 @media (max-width:560px){.glance th[scope="row"],.glance td{display:block;width:auto;padding:0;border:0}.glance tr{display:block;padding:.65rem 0;border-bottom:1px solid var(--border)}.glance tr:last-child{border-bottom:0}.glance th[scope="row"]{white-space:normal;font-size:.8rem}.glance td{padding-top:.15rem}}
 @media (max-width:520px){body{padding:.7rem .7rem 2.2rem}.card{border-radius:20px}.lang{padding:0}.lang a{display:inline-flex;align-items:center;min-height:40px;padding:.3rem .85rem}nav.pills a,footer.bot a{display:inline-flex;align-items:center;min-height:40px;font-size:.85rem;padding:.3rem .8rem}}`;
 function pageLang(url) {
@@ -4112,10 +4137,22 @@ async function handleProjectsPage(request, url, env) {
     headers: { "content-type": "text/html; charset=UTF-8", "cache-control": "public, max-age=300", vary: "Accept" }
   });
 }
+// ── Shop 1: Daramet Plus products (scraped server-side) ──
+function shopText(lang, fa, en) {
+  return lang === "fa" ? fa : en;
+}
+// Achievements live in localStorage so a purchase on /shop still counts when
+// the visitor comes back to the home page. No account, no webhook, no server write.
+function achInline() {
+  return '<script>function lzAch(id){try{var a=JSON.parse(localStorage.getItem("lz_ach")||"[]");if(a.indexOf(id)===-1){a.push(id);localStorage.setItem("lz_ach",JSON.stringify(a));}}catch(e){}}</script>';
+}
+function achUnlockInline(id) {
+  return "<script>lzAch(" + JSON.stringify(id) + ")</script>";
+}
 async function handleShopPage(request, url, env) {
   const lang = pageLang(url);
   const base = seoBase(url);
-  // Fetch the Daramet Plus store page and scrape product cards (best effort).
+  const S = (fa, en) => shopText(lang, fa, en);
   let products = [];
   try {
     const res = await fetch("https://daramet.com/" + encodeURIComponent("AsliCode") + "/products", { signal: AbortSignal.timeout(8e3) });
@@ -4127,32 +4164,58 @@ async function handleShopPage(request, url, env) {
         const href = m[1];
         const text = m[2].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
         if (!text) continue;
-        // price: last number group
         const pm = text.match(/([\d٬,]+)\s*(تومان|toman)/i);
         const price = pm ? pm[1].replace(/[^\d]/g, "") : "";
         const title = text.replace(/از\s*[\d٬,]+\s*(تومان|toman).*/i, "").trim() || text;
         if (!products.some((p) => p.href === href)) products.push({ title, price, href });
       }
     }
-  } catch (e) { }
-  let body = "<h1>" + escHtml(lang === "fa" ? "فروشگاه ۱ (دارمت)" : "Shop 1 (Daramet)") + "</h1>";
-  body += "<p>" + escHtml(lang === "fa" ? "محصولات به صورت خودکار از دارمت دریافت می‌شوند." : "Products are fetched automatically from Daramet.") + "</p>";
+  } catch (e) {}
+  const title = S("فروشگاه ۱ — محصولات دارمت", "Shop 1 — Daramet products");
+  const desc = S(
+    "همهٔ محصولات فروشگاه ۱ به‌صورت خودکار از دارمت خوانده می‌شوند؛ خرید و پرداخت امن در صفحهٔ دارمت انجام می‌شود.",
+    "Every Shop 1 product is read automatically from Daramet; checkout and secure payment happen on Daramet."
+  );
+  let body = achInline() + "<h1>" + escHtml(title) + "</h1>";
+  body += '<p class="lede">' + escHtml(desc) + "</p>";
   if (products.length) {
     body += '<ul class="items">' + products.map((p) =>
-      '<li><h2 dir="auto"><a href="' + escHtml(p.href) + '" target="_blank" rel="noopener">' + escHtml(p.title) + '</a></h2>' +
-      (p.price ? '<p class="meta">' + escHtml(p.price) + ' ' + escHtml(lang === "fa" ? "تومان" : "Toman") + '</p>' : '') + '</li>').join("\n") + '</ul>';
+      '<li><h2 dir="auto"><a href="' + escHtml(p.href) + '" target="_blank" rel="noopener" onclick="lzAch(\'shop1-buy\')">' + escHtml(p.title) + "</a></h2>" +
+      (p.price ? '<p class="meta">' + escHtml(p.price) + " " + escHtml(S("تومان", "Toman")) + "</p>" : "") +
+      '<p class="meta"><a href="' + escHtml(p.href) + '" target="_blank" rel="noopener" onclick="lzAch(\'shop1-buy\')">' + escHtml(S("خرید در دارمت ←", "Buy on Daramet →")) + "</a></p></li>").join("\n") + "</ul>";
   } else {
-    body += '<p class="empty">' + escHtml(lang === "fa" ? "محصولی یافت نشد یا دارمت در دسترس نیست." : "No products found or Daramet unavailable.") + '</p>';
-    body += '<p><a class="act" href="https://daramet.com/AsliCode/products" target="_blank" rel="noopener">' + escHtml(lang === "fa" ? "مشاهده در دارمت" : "View on Daramet") + '</a></p>';
+    body += '<p class="empty">' + escHtml(S("محصولی یافت نشد یا دارمت در دسترس نیست.", "No products found or Daramet is unavailable.")) + "</p>";
+    body += '<p class="np-actions"><a class="act" href="https://daramet.com/AsliCode/products" target="_blank" rel="noopener">' + escHtml(S("مشاهده در دارمت", "View on Daramet")) + "</a></p>";
   }
-  body += '<script>try{var a=JSON.parse(localStorage.getItem("lz_ach")||"[]");if(a.indexOf("shop1-open")===-1){a.push("shop1-open");localStorage.setItem("lz_ach",JSON.stringify(a));}}catch(e){}</script>';
+  body += '<p class="muted">' + escHtml(S("پرداخت و پشتیبانی خرید از دارمت انجام می‌شود. فاکتور دلخواه و پرداخت مستقیم در فروشگاه ۲ است.", "Payment and purchase support are handled by Daramet. Custom invoices and direct payment are in Shop 2.")) + "</p>";
+  body += '<p class="back"><a href="' + escHtml(base + "/shop2" + (lang === DEFAULT_LANG ? "" : "?lang=" + lang)) + '">' + escHtml(S("فروشگاه ۲ (فاکتور و پرداخت دلخواه) →", "Shop 2 (custom invoice and payment) →")) + "</a></p>";
+  body += achUnlockInline("shop1-open");
   const url0 = base + (lang === DEFAULT_LANG ? "/shop" : "/shop?lang=" + lang);
-  return new Response(docShell({ base, lang, current: "", title: lang === "fa" ? "فروشگاه ۱" : "Shop 1", desc: "", url: url0, urlFor: (l) => base + (l === DEFAULT_LANG ? "/shop" : "/shop?lang=" + l), body }), {
+  const graph = [
+    { "@type": "CollectionPage", "@id": url0 + "#page", url: url0, name: title, description: desc, inLanguage: seoLangTag(lang), isPartOf: { "@id": base + "/#site" }, about: { "@id": base + "/#person" } },
+    {
+      "@type": "ItemList",
+      "@id": url0 + "#list",
+      numberOfItems: products.length,
+      itemListElement: products.map((p, i) => ({
+        "@type": "ListItem",
+        position: i + 1,
+        item: {
+          "@type": "Product",
+          name: p.title,
+          url: p.href,
+          ...(p.price ? { offers: { "@type": "Offer", price: String(Number(p.price) * 10), priceCurrency: "IRR", url: p.href, availability: "https://schema.org/InStock" } } : {})
+        }
+      }))
+    },
+    breadcrumb([{ name: SITE.name, url: base + "/" }, { name: title, url: url0 }])
+  ];
+  return new Response(docShell({ base, lang, current: "", title: title, desc: desc, url: url0, urlFor: (l) => base + (l === DEFAULT_LANG ? "/shop" : "/shop?lang=" + l), body, graph }), {
     headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=300", vary: "Accept" }
   });
 }
 
-// NoaPay config stored in KV under noapay:v1
+// NoaPay config and orders stored in KV (noapay:v1, noapay:orders).
 async function noapayConfig(env) {
   if (!env || !env.STATS_KV) return {};
   try { return (await env.STATS_KV.get("noapay:v1", "json")) || {}; } catch (e) { return {}; }
@@ -4161,64 +4224,163 @@ async function saveNoaPayConfig(env, data) {
   if (!env || !env.STATS_KV) throw new Error("KV not configured");
   await env.STATS_KV.put("noapay:v1", JSON.stringify(data || {}));
 }
-async function noapayOrder(env, token) {
-  if (!env || !env.STATS_KV) return null;
-  try { const all = (await env.STATS_KV.get("noapay:orders", "json")) || {}; return all[token] || null; } catch (e) { return null; }
+async function noapayOrder(env, key) {
+  if (!env || !env.STATS_KV || !key) return null;
+  try { const all = (await env.STATS_KV.get("noapay:orders", "json")) || {}; return all[key] || null; } catch (e) { return null; }
 }
-async function saveNoaPayOrder(env, token, data) {
-  if (!env || !env.STATS_KV) return;
+async function saveNoaPayOrder(env, key, data) {
+  if (!env || !env.STATS_KV || !key) return;
   let all = {};
   try { all = (await env.STATS_KV.get("noapay:orders", "json")) || {}; } catch (e) { all = {}; }
-  all[token] = Object.assign(all[token] || {}, data || {});
+  all[key] = Object.assign(all[key] || {}, data || {});
   await env.STATS_KV.put("noapay:orders", JSON.stringify(all));
 }
+async function noapayOrderKeyByToken(env, token) {
+  if (!env || !env.STATS_KV || !token) return "";
+  try {
+    const all = (await env.STATS_KV.get("noapay:orders", "json")) || {};
+    if (all[token]) return token;
+    for (const k of Object.keys(all)) {
+      const o = all[k];
+      if (o && o.invoice_token === token) return k;
+    }
+  } catch (e) {}
+  return "";
+}
+// NoaPay's status names → the four states the page shows. In NoaPay `paid`
+// means "receipt sent, under review"; only confirmed/completed mean real money.
+function noapayState(raw) {
+  const s = String(raw || "").trim().toLowerCase();
+  if (s === "confirmed" || s === "completed") return "paid";
+  if (s === "paid" || s === "receipt_sent" || s === "order.receipt_sent" || s === "review") return "review";
+  if (s === "rejected" || s === "expired" || s === "cancelled" || s === "canceled" || s === "failed") return "failed";
+  return "pending";
+}
+function noapayEventState(eventName, eventStatus) {
+  const n = String(eventName || "").toLowerCase();
+  if (n.indexOf("confirmed") !== -1 || n.indexOf("completed") !== -1) return "paid";
+  if (n.indexOf("rejected") !== -1 || n.indexOf("expired") !== -1 || n.indexOf("cancell") !== -1 || n.indexOf("canceled") !== -1) return "failed";
+  if (n.indexOf("receipt") !== -1) return "review";
+  return noapayState(eventStatus);
+}
+const NOAPAY_STATUS = {
+  pending: { fa: "در انتظار پرداخت", en: "Awaiting payment", cls: "pending" },
+  review: { fa: "پرداخت در حال بررسی است", en: "Payment is being reviewed", cls: "review" },
+  paid: { fa: "پرداخت تأیید شد", en: "Payment confirmed", cls: "paid" },
+  failed: { fa: "پرداخت ناموفق یا لغو شد", en: "Payment failed or cancelled", cls: "failed" }
+};
 
 async function handleShop2Page(request, url, env) {
   const lang = pageLang(url);
   const base = seoBase(url);
+  const S = (fa, en) => shopText(lang, fa, en);
   const cfg = await noapayConfig(env);
-  const token = (url.searchParams && url.searchParams.get("token")) || "";
-  let body = "<h1>" + escHtml(lang === "fa" ? "فروشگاه ۲ (NoaPay)" : "Shop 2 (NoaPay)") + "</h1>";
-  if (token) {
-    const o = await noapayOrder(env, token);
-    body += "<p>" + escHtml(lang === "fa" ? "وضعیت پرداخت: " : "Payment status: ") + escHtml(o && o.status ? o.status : "pending") + "</p>";
-    if (o && o.payment_url) body += '<p><a class="act" href="' + escHtml(o.payment_url) + '" target="_blank" rel="noopener">' + escHtml(lang === "fa" ? "پرداخت" : "Pay") + '</a></p>';
-  } else {
-    body += "<p>" + escHtml(lang === "fa" ? "مبلغ دلخواه (تومان) را وارد کنید." : "Enter any amount (Toman).") + "</p>";
-    body += '<form method="post" action="/api/noapay/create">' +
-      '<input type="hidden" name="lang" value="' + escHtml(lang) + '">' +
-      '<label>Amount (Toman)</label><input name="amount" type="number" min="1000" required style="width:100%;padding:.5rem;border:1px solid #cfe2d8;border-radius:8px">' +
-      '<label>Description</label><input name="desc" type="text" maxlength="120" style="width:100%;padding:.5rem;border:1px solid #cfe2d8;border-radius:8px">' +
-      '<p><button type="submit">' + escHtml(lang === "fa" ? "ساخت فاکتور" : "Create invoice") + '</button></p></form>';
+  const ref = ((url.searchParams && url.searchParams.get("ref")) || "").trim();
+  const tokenParam = ((url.searchParams && url.searchParams.get("token")) || "").trim();
+  const key = ref || tokenParam;
+  const error = ((url.searchParams && url.searchParams.get("error")) || "").trim();
+  let order = key ? await noapayOrder(env, key) : null;
+  // A fresh return from NoaPay: ask the invoice API in case the webhook is late.
+  if (order && order.invoice_token && order.status !== "paid" && cfg.apiKey) {
+    try {
+      const r = await fetch("https://noapay.org/api/v1/invoice/" + encodeURIComponent(order.invoice_token), {
+        headers: { "X-API-Key": cfg.apiKey },
+        signal: AbortSignal.timeout(6e3)
+      });
+      if (r.ok) {
+        const j = await r.json().catch(() => null);
+        const raw = j && j.data && j.data.status ? String(j.data.status) : "";
+        const st = noapayState(raw);
+        if (raw && st !== order.status) {
+          await saveNoaPayOrder(env, key, { status: st, checked: new Date().toISOString() });
+          order.status = st;
+        }
+      }
+    } catch (e) {}
   }
-  body += '<script>try{var a=JSON.parse(localStorage.getItem("lz_ach")||"[]");if(a.indexOf("shop2-open")===-1){a.push("shop2-open");localStorage.setItem("lz_ach",JSON.stringify(a));}}catch(e){}</script>';
+  const title = S("فروشگاه ۲ — فاکتور و پرداخت دلخواه", "Shop 2 — custom invoice and payment");
+  const desc = S(
+    "در فروشگاه ۲ می‌توانید مبلغ دلخواه را با فاکتور امن NoaPay پرداخت کنید یا از لینک پرداخت دستی استفاده کنید.",
+    "Shop 2 lets you pay any amount with a secure NoaPay invoice, or use the manual payment link."
+  );
+  let body = achInline() + "<h1>" + escHtml(title) + "</h1>";
+  body += '<p class="lede">' + escHtml(desc) + "</p>";
+  if (error) {
+    const msg = {
+      amount: S("مبلغ معتبر نیست؛ حداقل ۱٬۰۰۰ تومان.", "That amount is not valid; the minimum is 1,000 Toman."),
+      api: S("ساخت فاکتور در NoaPay انجام نشد. کمی بعد دوباره تلاش کنید.", "NoaPay could not create the invoice. Please try again shortly."),
+      bad: S("درخواست کامل نبود.", "The request was incomplete.")
+    }[error] || S("مشکلی پیش آمد؛ دوباره تلاش کنید.", "Something went wrong; please try again.");
+    body += '<div class="status failed" role="alert">' + escHtml(msg) + "</div>";
+  }
+  if (order) {
+    const st = NOAPAY_STATUS[order.status] || NOAPAY_STATUS.pending;
+    body += '<div class="status ' + st.cls + '" role="status">' + escHtml(S(st.fa, st.en)) + "</div>";
+    if (order.total_toman) body += '<p class="meta">' + escHtml(S("مبلغ:", "Amount:")) + " " + escHtml(String(order.total_toman)) + " " + escHtml(S("تومان", "Toman")) + "</p>";
+    if (order.desc) body += '<p dir="auto">' + escHtml(order.desc) + "</p>";
+    if (order.status === "pending" && order.payment_url) {
+      body += '<p class="np-actions"><a class="act" href="' + escHtml(order.payment_url) + '" target="_blank" rel="noopener">' + escHtml(S("رفتن به صفحهٔ پرداخت", "Go to the payment page")) + "</a></p>";
+    } else if (order.status === "review") {
+      body += '<p class="muted">' + escHtml(S("اگر مبلغ کسر شده، تأیید معمولاً چند دقیقه طول می‌کشد. این صفحه را بعداً دوباره باز کنید.", "If the amount was charged, confirmation usually takes a few minutes. Reopen this page later.")) + "</p>";
+    } else if (order.status === "paid") {
+      body += achUnlockInline("shop2-buy");
+    } else if (order.status === "failed") {
+      body += '<p class="muted">' + escHtml(S("مبلغی کسر نشده یا پرداخت برگشت خورده است. می‌توانید فاکتور تازه بسازید.", "Nothing was charged or the payment was returned. You can create a new invoice.")) + "</p>";
+    }
+    body += '<p class="back"><a href="' + escHtml(base + "/shop2" + (lang === DEFAULT_LANG ? "" : "?lang=" + lang)) + '">' + escHtml(S("فاکتور تازه / خرید دیگر", "New invoice / buy again")) + "</a></p>";
+  } else {
+    if (cfg.paymentLink) {
+      body += "<h2>" + escHtml(S("پرداخت دستی", "Direct payment")) + "</h2>";
+      body += '<p>' + escHtml(S("مبلغ را با هماهنگی قبلی از طریق لینک پرداخت زیر پرداخت کنید. بعد از پرداخت، رسید را در تلگرام بفرستید.", "Pay the agreed amount through the payment link below, then send the receipt on Telegram.")) + "</p>";
+      body += '<p class="np-actions"><a class="act" href="' + escHtml(cfg.paymentLink) + '" target="_blank" rel="noopener" onclick="lzAch(\'shop2-buy\')">' + escHtml(S("پرداخت دستی ←", "Pay directly →")) + "</a></p>";
+    }
+    if (cfg.apiKey) {
+      body += "<h2>" + escHtml(S("ساخت فاکتور با مبلغ دلخواه", "Create an invoice for any amount")) + "</h2>";
+      body += '<form method="post" action="/api/noapay/create" onsubmit="lzAch(\'shop2-invoice\')">' +
+        '<input type="hidden" name="lang" value="' + escHtml(lang) + '">' +
+        '<label for="npAmount">' + escHtml(S("مبلغ (تومان)", "Amount (Toman)")) + '</label>' +
+        '<input id="npAmount" name="amount" type="number" min="1000" step="1000" inputmode="numeric" required placeholder="100000">' +
+        '<label for="npDesc">' + escHtml(S("توضیح (اختیاری)", "Description (optional)")) + '</label>' +
+        '<input id="npDesc" name="desc" type="text" maxlength="120" placeholder="' + escHtml(S("مثلاً حمایت از پروژه", "e.g. supporting the project")) + '">' +
+        '<p class="np-actions"><button type="submit">' + escHtml(S("ساخت فاکتور", "Create invoice")) + "</button></p></form>";
+      body += '<p class="muted">' + escHtml(S("پرداخت با NoaPay انجام می‌شود و بعد از تأیید، وضعیت همین صفحه به‌روز می‌شود.", "Payment is handled by NoaPay; after confirmation this page shows the updated status.")) + "</p>";
+    }
+    if (!cfg.paymentLink && !cfg.apiKey) {
+      body += '<p class="empty">' + escHtml(S("فروشگاه ۲ هنوز تنظیم نشده است. از تلگرام پیام بدهید.", "Shop 2 is not configured yet. Send a message on Telegram.")) + "</p>";
+      body += '<p class="np-actions"><a class="act" href="https://t.me/AsliCode" target="_blank" rel="noopener">' + escHtml(S("پیام در تلگرام", "Message on Telegram")) + "</a></p>";
+    }
+    body += '<p class="back"><a href="' + escHtml(base + "/shop" + (lang === DEFAULT_LANG ? "" : "?lang=" + lang)) + '">' + escHtml(S("فروشگاه ۱ (دارمت) →", "Shop 1 (Daramet) →")) + "</a></p>";
+  }
+  body += achUnlockInline("shop2-open");
   const url0 = base + (lang === DEFAULT_LANG ? "/shop2" : "/shop2?lang=" + lang);
-  return new Response(docShell({ base, lang, current: "", title: lang === "fa" ? "فروشگاه ۲" : "Shop 2", desc: "", url: url0, urlFor: (l) => base + (l === DEFAULT_LANG ? "/shop2" : "/shop2?lang=" + l), body }), {
+  const graph = [
+    { "@type": "WebPage", "@id": url0 + "#page", url: url0, name: title, description: desc, inLanguage: seoLangTag(lang), isPartOf: { "@id": base + "/#site" }, about: { "@id": base + "/#person" } },
+    breadcrumb([{ name: SITE.name, url: base + "/" }, { name: title, url: url0 }])
+  ];
+  return new Response(docShell({ base, lang, current: "", title: title, desc: desc, url: url0, urlFor: (l) => base + (l === DEFAULT_LANG ? "/shop2" : "/shop2?lang=" + l), body, graph, robots: order ? "noindex, nofollow" : undefined }), {
     headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", vary: "Accept" }
   });
 }
 
 async function handleNoaPayCreate(request, env) {
-  const guard = basicAuthOr401(request, env, "Content Admin");
-  // Actually shop2 should be public; no auth needed for creating invoice.
-  // But we require config in KV.
   if (request.method !== "POST") return new Response("Method not allowed", { status: 405 });
   const cfg = await noapayConfig(env);
   const apiKey = cfg.apiKey || "";
-  const secret = cfg.webhookSecret || "";
-  if (!apiKey) return new Response("NoaPay not configured (set API key in /admin/content).", { status: 503, headers: { "content-type": "text/plain; charset=utf-8" } });
+  if (!apiKey) return new Response("NoaPay not configured (set the API key in /admin/content).", { status: 503, headers: { "content-type": "text/plain; charset=utf-8" } });
   let form;
   try { form = await request.formData(); } catch (e) { return new Response("Bad form", { status: 400 }); }
   const get = (k) => String(form.get(k) || "").trim();
   const amount = parseInt(get("amount"), 10);
-  if (!Number.isFinite(amount) || amount < 1000) return new Response("Invalid amount", { status: 400 });
   const desc = get("desc").slice(0, 120);
-  const lang = get("lang") || "fa";
-  const base = seoBase(request.url ? new URL(request.url) : new URL("https://arshia.rrast.ir"));
-  // Actually base from request
+  const lang = LANGS.indexOf(get("lang")) !== -1 ? get("lang") : DEFAULT_LANG;
   const u = new URL(request.url);
-  const origin = u.origin;
-  const returnUrl = origin + "/shop2" + (lang !== "fa" ? "?lang=" + lang : "");
+  const backTo = (code) => new Response(null, { status: 303, headers: { location: "/shop2?error=" + code + (lang !== DEFAULT_LANG ? "&lang=" + lang : ""), "cache-control": "no-store" } });
+  if (!Number.isFinite(amount) || amount < 1000 || amount > 500000000) return backTo("amount");
+  // NoaPay echoes return_url unchanged, so the local reference has to exist
+  // before the invoice is created. The order is stored under that reference;
+  // the webhook finds it again by invoice_token.
+  const ref = (crypto.randomUUID ? crypto.randomUUID().replace(/-/g, "") : Date.now().toString(36) + Math.random().toString(36).slice(2)).slice(0, 24);
+  const returnUrl = u.origin + "/shop2?ref=" + ref + (lang !== DEFAULT_LANG ? "&lang=" + lang : "");
   try {
     const res = await fetch("https://noapay.org/api/v1/invoice/create", {
       method: "POST",
@@ -4226,14 +4388,23 @@ async function handleNoaPayCreate(request, env) {
       body: JSON.stringify({ amount: amount, payment_channel: "web", metadata: desc || "shop2", reuse: false, return_url: returnUrl }),
       signal: AbortSignal.timeout(2e4)
     });
-    const json = await res.json();
-    if (!json || !json.success) return new Response("NoaPay error: " + (json && json.error_code), { status: 502, headers: { "content-type": "text/plain; charset=utf-8" } });
+    const json = await res.json().catch(() => null);
+    if (!json || !json.success || !json.data) return backTo("api");
     const d = json.data;
-    await saveNoaPayOrder(env, d.invoice_token, { amount, desc, status: "pending", payment_url: d.payment_url, total_toman: d.total_toman, created: new Date().toISOString() });
-    // unlock achievement client-side via redirect with flag
-    return new Response(null, { status: 303, headers: { location: d.payment_url } });
+    await saveNoaPayOrder(env, ref, {
+      ref: ref,
+      amount: amount,
+      desc: desc,
+      lang: lang,
+      status: "pending",
+      payment_url: d.payment_url,
+      invoice_token: d.invoice_token,
+      total_toman: d.total_toman,
+      created: new Date().toISOString()
+    });
+    return new Response(null, { status: 303, headers: { location: d.payment_url, "cache-control": "no-store" } });
   } catch (e) {
-    return new Response("Failed: " + String(e && e.message || e), { status: 502, headers: { "content-type": "text/plain; charset=utf-8" } });
+    return backTo("api");
   }
 }
 
@@ -4244,13 +4415,11 @@ async function handleNoaPayWebhook(request, env) {
   const raw = await request.arrayBuffer();
   const buf = new Uint8Array(raw);
   const text = new TextDecoder().decode(buf);
-  // verify signature
   const sig = request.headers.get("x-starbot-signature-v2") || "";
   const m = /^t=(\d{10}),v1=([a-f0-9]{64})$/.exec(sig);
   if (!m || !secret) return new Response("Unauthorized", { status: 401 });
   const ts = Number(m[1]);
   if (Math.abs(Math.floor(Date.now() / 1000) - ts) > 300) return new Response("Stale", { status: 401 });
-  // HMAC
   const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   const msgBytes = new TextEncoder().encode(ts + "." + text);
   const mac = await crypto.subtle.sign("HMAC", key, msgBytes);
@@ -4259,18 +4428,19 @@ async function handleNoaPayWebhook(request, env) {
   let evt;
   try { evt = JSON.parse(text); } catch (e) { return new Response("Bad json", { status: 400 }); }
   const delivery = request.headers.get("x-starbot-delivery") || "";
-  // idempotency via KV
   if (delivery) {
     const seen = (await env.STATS_KV.get("noapay:deliveries", "json")) || {};
     if (seen[delivery]) return new Response("ok", { status: 200 });
     seen[delivery] = 1;
+    const keys = Object.keys(seen);
+    if (keys.length > 300) for (const k of keys.slice(0, keys.length - 300)) delete seen[k];
     await env.STATS_KV.put("noapay:deliveries", JSON.stringify(seen));
   }
-  const token = evt.invoice_token;
-  if (token && (evt.event === "invoice.confirmed" || evt.event === "invoice.completed")) {
-    await saveNoaPayOrder(env, token, { status: "paid" });
-  } else if (token && (evt.event === "invoice.rejected" || evt.event === "invoice.expired" || evt.event === "invoice.cancelled")) {
-    await saveNoaPayOrder(env, token, { status: evt.status || "failed" });
+  const token = evt.invoice_token || (evt.data && evt.data.invoice_token) || "";
+  const state = noapayEventState(evt.event, evt.status);
+  if (token) {
+    const orderKey = (await noapayOrderKeyByToken(env, token)) || token;
+    await saveNoaPayOrder(env, orderKey, { status: state, event: evt.event || "", invoice_token: token, updated: new Date().toISOString() });
   }
   return new Response("ok", { status: 200, headers: { "content-type": "text/plain" } });
 }
@@ -4542,6 +4712,13 @@ async function handleAdminContent(request, env) {
       area("sBodyEn", "Body (English). ## heading, - list, **bold**, `code`, [text](https://link)", p.body.en) +
       area("sBodyFa", "Body (Persian). Same markup.", p.body.fa) +
       statusSel("sStatus", p.status)) + "</details>").join("") : '<p class="muted">Nothing to edit yet.</p>';
+  const curCfg = await noapayConfig(env);
+  // Only ids/titles go into the page: enough for the restore preview to count
+  // new vs updated items without shipping the whole content entry twice.
+  const curLite = {
+    projects: c.projects.map((p) => ({ id: p.id, title: tr(p.title, "en") || tr(p.title, "fa") })),
+    posts: c.posts.map((p) => ({ slug: p.slug, title: tr(p.title, "en") || tr(p.title, "fa") }))
+  };
   const html = "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">" +
     '<meta name="robots" content="noindex,nofollow"><title>Content · ' + escHtml(SITE.name) + "</title><style>" + PROSE_CSS +
     ".wrap{max-width:900px}label{display:block;font-size:.9rem;color:var(--muted);margin:.7rem 0 .25rem}fieldset{border:1px solid var(--border);border-radius:18px;padding:1rem 1.1rem;margin:1.4rem 0;background:rgba(255,255,255,.5)}legend{font-weight:700;padding:0 .4rem}input,textarea,select{max-width:100%}" +
@@ -4581,23 +4758,57 @@ async function handleAdminContent(request, env) {
     "<h3>Edit a post</h3>" + postEdits +
     "<fieldset><legend>NoaPay (Shop 2) settings</legend>" +
     '<form method="post" action="/api/content"><input type="hidden" name="action" value="noapay.save">' +
-    field("npApiKey", "API key", "text", ' value="' + escHtml((await noapayConfig(env)).apiKey || "") + '"') +
-    field("npWebhookSecret", "Webhook secret", "text", ' value="' + escHtml((await noapayConfig(env)).webhookSecret || "") + '"') +
-    '<p class="muted" style="font-size:.85rem">Webhook URL: https://arshia.rrast.ir/noapay/webhook — Return host: arshia.rrast.ir</p>' +
+    field("npApiKey", "API key (empty = keep the saved one)", "password", ' autocomplete="new-password" placeholder="' + escHtml(curCfg.apiKey ? "Saved — type a new key to replace it" : "Not set") + '"') +
+    field("npWebhookSecret", "Webhook secret (empty = keep the saved one)", "password", ' autocomplete="new-password" placeholder="' + escHtml(curCfg.webhookSecret ? "Saved — type a new secret to replace it" : "Not set") + '"') +
+    field("npPaymentLink", "Manual payment link for Shop 2 (optional, https://…)", "url", ' placeholder="https://…" value="' + escHtml(curCfg.paymentLink || "") + '"') +
+    '<p class="muted" style="font-size:.85rem">Webhook URL: https://arshia.rrast.ir/noapay/webhook — Return host: arshia.rrast.ir. The saved key and secret are never printed back; leave a box empty to keep it.</p>' +
     '<p><button type="submit">Save NoaPay</button></p></form></fieldset>' +
     "<fieldset><legend>Restore from a JSON backup</legend>" +
-    '<form method="post" action="/api/content" enctype="multipart/form-data">' +
+    '<form method="post" action="/api/content" enctype="multipart/form-data" id="restoreForm">' +
     '<input type="hidden" name="action" value="content.restore">' +
     '<label for="backup">Backup file (JSON)</label><input id="backup" name="backup" type="file" accept="application/json,.json" style="' + input + '" required>' +
     '<label for="mode">Mode</label><select id="mode" name="mode" style="' + input + '"><option value="replace">Replace all</option><option value="merge">Merge by id/slug</option></select>' +
+    '<p class="muted" id="restorePreview" aria-live="polite" style="font-size:.9rem;margin:.8rem 0 0">Choose a backup file to see how many projects and posts it will change.</p>' +
     '<label style="display:flex;align-items:center;gap:.4rem;margin:.6rem 0"><input type="checkbox" name="confirm" value="yes" required> I understand this will overwrite content</label>' +
-    '<p><button type="submit">Restore</button></p></form></fieldset>' +
+    '<p><button type="submit" id="restoreBtn">Restore</button></p></form></fieldset>' +
     "</main></div>" +
     // The Edit link beside a row jumps to its form; a closed <details> cannot be
     // opened by the :target selector, so open it here.
     "<script>function openEdit(h){var el=document.getElementById(String(h||'').replace(/^#/,''));if(!el||el.tagName!=='DETAILS')return false;el.open=true;el.scrollIntoView({block:'start'});return true;}" +
     "document.addEventListener('click',function(e){var a=e.target.closest('a.edit');if(a)openEdit(a.getAttribute('href'));});" +
-    "if(location.hash)try{openEdit(decodeURIComponent(location.hash));}catch(e){}</script>" +
+    "if(location.hash)try{openEdit(decodeURIComponent(location.hash));}catch(e){}" +
+    "var CUR=" + scriptJson(curLite) + ";" +
+    "(function(){var f=document.getElementById('backup'),m=document.getElementById('mode'),pv=document.getElementById('restorePreview'),btn=document.getElementById('restoreBtn');" +
+    "if(!f||!pv||!m||!btn)return;var parsed=null,bad='';" +
+    "function pick(d){if(!d||typeof d!=='object')return null;return d.content&&typeof d.content==='object'?d.content:d;}" +
+    "function arr(x){return Array.isArray(x)?x:[];}" +
+    "function report(){" +
+    "if(bad){pv.textContent=bad;btn.disabled=true;return;}" +
+    "if(!parsed){btn.disabled=true;return;}" +
+    "var ip=arr(parsed.projects),is=arr(parsed.posts),cp=arr(CUR.projects),cs=arr(CUR.posts);" +
+    "if(m.value==='replace'){" +
+    "var rp=cp.filter(function(p){return !ip.some(function(x){return x&&x.id===p.id;});}).length;" +
+    "var rs=cs.filter(function(p){return !is.some(function(x){return x&&x.slug===p.slug;});}).length;" +
+    "pv.textContent='Replace: '+ip.length+' project(s) will replace '+cp.length+' ('+rp+' removed), and '+is.length+' post(s) will replace '+cs.length+' ('+rs+' removed).';" +
+    "}else{" +
+    "var np=0,ep=0,ns=0,es=0;" +
+    "ip.forEach(function(x){if(!x)return;if(cp.some(function(p){return p.id===x.id;}))ep++;else np++;});" +
+    "is.forEach(function(x){if(!x)return;if(cs.some(function(p){return p.slug===x.slug;}))es++;else ns++;});" +
+    "pv.textContent='Merge: '+np+' new project(s) added, '+ep+' existing updated; '+ns+' new post(s) added, '+es+' existing updated.';" +
+    "}" +
+    "btn.disabled=false;" +
+    "}" +
+    "f.addEventListener('change',function(){" +
+    "var file=f.files&&f.files[0];parsed=null;bad='';" +
+    "if(!file){pv.textContent='Choose a backup file to see how many projects and posts it will change.';report();return;}" +
+    "var reader=new FileReader();" +
+    "reader.onload=function(){try{var d=JSON.parse(String(reader.result||''));var c=pick(d);" +
+    "if(!c||(!Array.isArray(c.projects)&&!Array.isArray(c.posts))){bad='That JSON has no projects or posts arrays — it does not look like a content backup.';parsed=null;}" +
+    "else{parsed=c;}}catch(e){bad='That file is not valid JSON.';parsed=null;}report();};" +
+    "reader.onerror=function(){bad='Could not read that file.';parsed=null;report();};" +
+    "reader.readAsText(file);" +
+    "});" +
+    "m.addEventListener('change',report);report();})();</script>" +
     "</body></html>";
   return new Response(html, { headers: { "content-type": "text/html; charset=UTF-8", "cache-control": "no-store", "x-robots-tag": "noindex, nofollow" } });
 }
@@ -4688,8 +4899,15 @@ async function handleContentPost(request, env, ctx) {
       msg = "Post removed.";
     } else if (action === "noapay.save") {
       const cfg = await noapayConfig(env);
-      cfg.apiKey = get("npApiKey");
-      cfg.webhookSecret = get("npWebhookSecret");
+      const newKey = get("npApiKey");
+      const newSecret = get("npWebhookSecret");
+      const newLink = get("npPaymentLink");
+      // An empty box means "keep what is already saved": the panel never echoes
+      // the stored key or secret back into the page.
+      if (newKey) cfg.apiKey = newKey;
+      if (newSecret) cfg.webhookSecret = newSecret;
+      if (newLink && !/^https:\/\//i.test(newLink)) return redirectTo(request, "/admin/content?saved=" + encodeURIComponent("The payment link must start with https://"));
+      cfg.paymentLink = newLink;
       await saveNoaPayConfig(env, cfg);
       msg = "NoaPay config saved.";
     } else if (action === "content.restore" || action === "content.import") {
@@ -4701,10 +4919,18 @@ async function handleContentPost(request, env, ctx) {
       let parsed;
       try { parsed = JSON.parse(await file.text()); }
       catch (e) { return redirectTo(request, "/admin/content?saved=" + encodeURIComponent("The file is not valid JSON.")); }
-      const incoming = normContent(parsed);
+      // /admin/content.json downloads { exportedAt, source, content } — the actual
+      // entry lives under `content`. Older/hand-made files may be the entry itself.
+      const entry = parsed && parsed.content && typeof parsed.content === "object" ? parsed.content : parsed;
+      if (!entry || (typeof entry !== "object") || (!Array.isArray(entry.projects) && !Array.isArray(entry.posts))) {
+        return redirectTo(request, "/admin/content?saved=" + encodeURIComponent("That JSON has no projects or posts arrays — it does not look like a content backup."));
+      }
+      const incoming = normContent(entry);
       const mode = get("mode") === "merge" ? "merge" : "replace";
-      let projectsChanged = 0, postsChanged = 0;
+      let projectsChanged = 0, postsChanged = 0, projectsRemoved = 0, postsRemoved = 0;
       if (mode === "replace") {
+        projectsRemoved = current.projects.filter((p) => !incoming.projects.some((x) => x.id === p.id)).length;
+        postsRemoved = current.posts.filter((p) => !incoming.posts.some((x) => x.slug === p.slug)).length;
         projectsChanged = incoming.projects.length;
         postsChanged = incoming.posts.length;
         current.projects = incoming.projects;
@@ -4712,16 +4938,22 @@ async function handleContentPost(request, env, ctx) {
       } else {
         const byId = new Map(current.projects.map((p) => [p.id, p]));
         for (const p of incoming.projects) {
-          if (byId.has(p.id)) { Object.assign(byId.get(p.id), p); projectsChanged++; }
-          else { current.projects.push(p); projectsChanged++; }
+          if (byId.has(p.id)) {
+            const before = JSON.stringify(byId.get(p.id));
+            Object.assign(byId.get(p.id), p);
+            if (JSON.stringify(byId.get(p.id)) !== before) projectsChanged++;
+          } else { current.projects.push(p); projectsChanged++; }
         }
         const bySlug = new Map(current.posts.map((p) => [p.slug, p]));
         for (const p of incoming.posts) {
-          if (bySlug.has(p.slug)) { Object.assign(bySlug.get(p.slug), p); postsChanged++; }
-          else { current.posts.push(p); postsChanged++; }
+          if (bySlug.has(p.slug)) {
+            const before = JSON.stringify(bySlug.get(p.slug));
+            Object.assign(bySlug.get(p.slug), p);
+            if (JSON.stringify(bySlug.get(p.slug)) !== before) postsChanged++;
+          } else { current.posts.push(p); postsChanged++; }
         }
       }
-      msg = "Restored (" + mode + "): " + projectsChanged + " project(s), " + postsChanged + " post(s) changed.";
+      msg = "Restored (" + mode + "): " + projectsChanged + " project(s)" + (mode === "replace" ? " (" + projectsRemoved + " removed)" : "") + ", " + postsChanged + " post(s)" + (mode === "replace" ? " (" + postsRemoved + " removed)" : "") + " changed.";
       touchedSlug = "";
     } else {
       msg = "Unknown action.";
@@ -4768,6 +5000,333 @@ function handleProseMarkdown(url, slug) {
     headers: { "content-type": "text/markdown; charset=UTF-8", "cache-control": "public, max-age=600", vary: "Accept" }
   });
 }
+
+// ── developer and agent surface ──
+// Everything below is public, read-only and needs no key. /mcp and /api/guestbook
+// already existed; these routes document them and add a small keyword /ask.
+function devText(lang, fa, en) { return lang === "fa" ? fa : en; }
+function devHtml(url, o) {
+  return new Response(docShell(Object.assign({ base: seoBase(url), lang: pageLang(url), url: o.canonical || url.toString() }, o)), {
+    headers: { "content-type": "text/html; charset=UTF-8", "cache-control": "public, max-age=600" }
+  });
+}
+function devGraph(canonical, base, type, title, desc, lang) {
+  const page = { "@type": type, "@id": canonical + "#page", url: canonical, name: title, description: desc, inLanguage: seoLangTag(lang), isPartOf: { "@id": base + "/#site" }, about: { "@id": base + "/#person" }, mainEntity: { "@id": base + "/#person" }, primaryImageOfPage: { "@type": "ImageObject", url: base + "/logo.png" } };
+  if (SEO_UPDATED) page.dateModified = SEO_UPDATED;
+  return [page, breadcrumb([{ name: SITE.name, url: base + "/" }, { name: title, url: canonical }])];
+}
+function devPre(code) { return "<pre dir=\"ltr\"><code>" + escHtml(code) + "</code></pre>"; }
+function handleDevelopers(url) {
+  const lang = pageLang(url);
+  const fa = lang === "fa";
+  const base = seoBase(url);
+  const tools = MCP_TOOLS.map((t) => "<tr><th scope=\"row\"><code>" + escHtml(t.name) + "</code></th><td>" + escHtml(t.description) + "</td></tr>").join("");
+  const rows = [
+    ["POST", "/mcp", fa ? "MCP (JSON-RPC 2.0): initialize، ping، tools/list، tools/call، resources/list، resources/read" : "MCP (JSON-RPC 2.0): initialize, ping, tools/list, tools/call, resources/list, resources/read"],
+    ["POST / GET", "/ask", fa ? "جست‌وجوی کلیدواژه‌ای NLWeb v0.55 روی صفحه‌ها، پروژه‌ها و نوشته‌ها" : "NLWeb v0.55 keyword search over pages, projects and posts"],
+    ["GET", "/api/guestbook", fa ? "پیام‌های عمومی یادگاری" : "Public guestbook messages"],
+    ["POST", "/api/guestbook", fa ? "ثبت پیام (حداکثر ۳ پیام در ۱۰ دقیقه برای هر IP)" : "Post a message (max 3 per 10 minutes per IP)"],
+    ["GET", "/api/donate-stats", fa ? "آمار زندهٔ حمایت از دارمت" : "Live Daramet support totals"],
+    ["POST", "/api/sandbox/echo", fa ? "سندباکس: همان بدنه را برمی‌گرداند، هیچ چیزی نمی‌نویسد" : "Sandbox: echoes the body, writes nothing"],
+    ["GET", "/openapi.json", fa ? "مشخصات OpenAPI 3.1" : "OpenAPI 3.1 specification"]
+  ].map((r) => "<tr><th scope=\"row\"><code>" + escHtml(r[0]) + "</code></th><td><code>" + escHtml(r[1]) + "</code></td><td>" + escHtml(r[2]) + "</td></tr>").join("");
+  const body = [
+    "<h2>" + (fa ? "یک نگاه" : "At a glance") + "</h2>",
+    "<p>" + (fa ? "همهٔ مسیرهای زیر عمومی و فقط‌خواندنی‌اند (جز ثبت یادگاری). نه کلید API می‌خواهند، نه ثبت‌نام، نه پرداخت. سایت روی Cloudflare Workers اجرا می‌شود و پاسخ‌ها JSON استاندارد دارند." : "Every route below is public and read-only (except posting a guestbook message). No API key, no signup and no payment. The site runs on Cloudflare Workers and answers with standard JSON.") + "</p>",
+    "<table><caption class=\"meta\">" + escHtml(base) + "</caption><thead><tr><th scope=\"col\">" + (fa ? "روش" : "Method") + "</th><th scope=\"col\">" + (fa ? "مسیر" : "Path") + "</th><th scope=\"col\">" + (fa ? "کار" : "Purpose") + "</th></tr></thead><tbody>" + rows + "</tbody></table>",
+    "<h2>" + (fa ? "شروع سریع" : "Quickstart") + "</h2>",
+    "<p>" + (fa ? "کشف ابزارها، سپس یک فراخوانی واقعی:" : "List the tools, then make one real call:") + "</p>",
+    devPre("curl -s " + base + "/mcp \\\n  -H 'content-type: application/json' \\\n  -d '{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}'"),
+    devPre("curl -s " + base + "/mcp \\\n  -H 'content-type: application/json' \\\n  -d '{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"get_profile\",\"arguments\":{\"language\":\"en\"}}}'"),
+    "<p>" + (fa ? "و پرسش طبیعی از محتوای سایت:" : "And a natural-language question over the site content:") + "</p>",
+    devPre("curl -s " + base + "/ask \\\n  -H 'content-type: application/json' \\\n  -d '{\"query\":{\"text\":\"who is Arshia Mohebi?\"},\"prefer\":{\"streaming\":false,\"mode\":\"list\"},\"meta\":{\"version\":\"0.55\"}}'"),
+    "<h2>" + (fa ? "احراز هویت" : "Authentication") + "</h2>",
+    "<p>" + (fa ? "برای مسیرهای عمومی هیچ احراز هویتی لازم نیست؛ هیچ توکن یا کوکی‌ای هم صادر نمی‌شود. مسیرهای مدیریتی (<code>/admin/*</code>) با HTTP Basic و رمز <code>STATS_PASSWORD</code> محافظت می‌شوند و برای ایجنت‌ها باز نیستند. ساخت فاکتور فروشگاه ۲ فقط از خود صفحه و با کلیدهای NoaPay روی سرور انجام می‌شود؛ API عمومی برای پرداخت وجود ندارد." : "Public routes need no authentication and issue no token or cookie. Admin routes (<code>/admin/*</code>) use HTTP Basic with the <code>STATS_PASSWORD</code> secret and are not open to agents. Shop 2 invoices are created only from the page, with the NoaPay keys kept server-side; there is no public payment API.") + "</p>",
+    "<h2>" + (fa ? "ابزارهای MCP" : "MCP tools") + "</h2>",
+    "<p>" + (fa ? "سرور MCP این سایت در <code>/mcp</code> قرار دارد و فقط واقعیت‌های منتشرشده را می‌خواند:" : "This site's MCP server lives at <code>/mcp</code> and only reads published facts:") + "</p>",
+    "<table><thead><tr><th scope=\"col\">" + (fa ? "ابزار" : "Tool") + "</th><th scope=\"col\">" + (fa ? "توضیح" : "Description") + "</th></tr></thead><tbody>" + tools + "</tbody></table>",
+    "<h2>" + (fa ? "سندباکس و سقف نرخ" : "Sandbox and rate limits") + "</h2>",
+    "<p>" + (fa ? "<code>POST /api/sandbox/echo</code> بدنهٔ JSON (تا ۸ کیلوبایت) را بدون هیچ نوشتنی برمی‌گرداند تا اتصال را بی‌خطر تست کنید. سقف‌ها: <code>/ask</code> سی درخواست در دقیقه، <code>/api/sandbox/echo</code> شصت در دقیقه و ثبت یادگاری سه در ده دقیقه برای هر IP؛ پاسخ ۴۲۹ یعنی صبر کنید." : "<code>POST /api/sandbox/echo</code> echoes a JSON body (up to 8 KB) without writing anything, so you can test a connection safely. Limits: <code>/ask</code> 30 requests per minute, <code>/api/sandbox/echo</code> 60 per minute, guestbook posts 3 per 10 minutes per IP; a 429 means wait.") + " <a href=\"" + escHtml(base) + "/sandbox\">" + (fa ? "صفحهٔ سندباکس" : "Sandbox page") + "</a></p>",
+    "<h2>" + (fa ? "فایل‌های ماشینی" : "Machine-readable files") + "</h2>",
+    "<ul class=\"items\"><li><a href=\"" + escHtml(base) + "/openapi.json\">openapi.json</a> — " + (fa ? "مشخصات OpenAPI 3.1" : "OpenAPI 3.1 specification") + "</li>" +
+      "<li><a href=\"" + escHtml(base) + "/.well-known/api-catalog\">api-catalog</a> — RFC 9727</li>" +
+      "<li><a href=\"" + escHtml(base) + "/.well-known/agent-skills/index.json\">agent-skills</a> — " + (fa ? "فهرست مهارت‌ها" : "skills index") + "</li>" +
+      "<li><a href=\"" + escHtml(base) + "/llms.txt\">llms.txt</a> · <a href=\"" + escHtml(base) + "/index.md\">index.md</a> · <a href=\"" + escHtml(base) + "/sitemap.xml\">sitemap.xml</a></li></ul>"
+  ].join("\n");
+  const canonical = base + "/developers" + (lang === DEFAULT_LANG ? "" : "?lang=" + lang);
+  const title = fa ? "درگاه توسعه‌دهنده — عرشیا محبی (AsliCode)" : "Developer portal — Arshia Mohebi (AsliCode)";
+  const desc = fa ? "APIهای عمومی arshia.rrast.ir: MCP، NLWeb /ask، OpenAPI، سندباکس. بدون کلید و بدون ثبت‌نام." : "Public APIs of arshia.rrast.ir: MCP, NLWeb /ask, OpenAPI and a sandbox. No key, no signup.";
+  return devHtml(url, {
+    title, desc, body, canonical,
+    urlFor: (l) => base + "/developers" + (l === DEFAULT_LANG ? "" : "?lang=" + l),
+    graph: devGraph(canonical, base, "WebPage", title, desc, lang)
+  });
+}
+function openapiDoc(base) {
+  const op = (summary, extra) => Object.assign({ summary, operationId: summary.toLowerCase().replace(/[^a-z0-9]+/g, "_") }, extra);
+  const err = { description: "Error", content: { "application/json": { schema: { $ref: "#/components/schemas/Error" } } } };
+  return {
+    openapi: "3.1.0",
+    info: {
+      title: "AsliCode — Arshia Mohebi public API",
+      version: "1.0.0",
+      summary: "Read-only public API, MCP server and NLWeb /ask endpoint of arshia.rrast.ir.",
+      description: "Public, read-only endpoints plus guestbook posting. No authentication, no API key, no signup. Admin routes and payment processing are deliberately not part of this API.",
+      contact: { name: "Arshia Mohebi (AsliCode)", url: base + "/contact" },
+      license: { name: "PolyForm Noncommercial 1.0.0", url: base + "/privacy" }
+    },
+    servers: [{ url: base, description: "Production" }],
+    security: [],
+    tags: [{ name: "agent" }, { name: "content" }, { name: "sandbox" }],
+    paths: {
+      "/mcp": {
+        post: op("MCP JSON-RPC 2.0", {
+          tags: ["agent"],
+          description: "Model Context Protocol endpoint. Methods: initialize, ping, tools/list, tools/call, resources/list, resources/read. Read-only tools: get_profile, list_links, get_link, get_contact, get_sections.",
+          requestBody: { required: true, content: { "application/json": { schema: { $ref: "#/components/schemas/McpRequest" } } } },
+          responses: { 200: { description: "JSON-RPC response", content: { "application/json": { schema: { type: "object", additionalProperties: true } } } }, 400: err, 429: err }
+        })
+      },
+      "/ask": {
+        post: op("ask", {
+          tags: ["agent"],
+          description: "NLWeb v0.55 keyword search over the site. Set prefer.streaming to true for Server-Sent Events (start, result, complete).",
+          requestBody: { required: true, content: { "application/json": { schema: { $ref: "#/components/schemas/AskRequest" } } } },
+          responses: {
+            200: { description: "Answer or stream", content: { "application/json": { schema: { $ref: "#/components/schemas/AskResponse" } }, "text/event-stream": { schema: { type: "string" } } } },
+            400: err, 429: err
+          }
+        }),
+        get: op("ask_get", { tags: ["agent"], parameters: [{ name: "query", in: "query", required: true, schema: { type: "string" } }, { name: "streaming", in: "query", schema: { type: "boolean" } }], responses: { 200: { description: "Answer", content: { "application/json": { schema: { $ref: "#/components/schemas/AskResponse" } } } }, 400: err } })
+      },
+      "/api/guestbook": {
+        get: op("guestbook_list", { tags: ["content"], responses: { 200: { description: "Messages", content: { "application/json": { schema: { type: "array", items: { $ref: "#/components/schemas/GuestbookMessage" } } } } } } }),
+        post: op("guestbook_create", {
+          tags: ["content"],
+          description: "Post a public message. Rate limited to 3 per 10 minutes per IP. No authentication.",
+          requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["text"], properties: { name: { type: "string", maxLength: 30 }, text: { type: "string", maxLength: 300 } } } } } },
+          responses: { 200: { description: "Created", content: { "application/json": { schema: { type: "object", properties: { success: { type: "boolean" } } } } } }, 400: err, 429: err }
+        })
+      },
+      "/api/donate-stats": {
+        get: op("donate_stats", { tags: ["content"], description: "Live Daramet campaign totals.", responses: { 200: { description: "Totals", content: { "application/json": { schema: { type: "object", additionalProperties: true } } } } } })
+      },
+      "/api/sandbox/echo": {
+        post: op("sandbox_echo", {
+          tags: ["sandbox"],
+          description: "Echoes the JSON body back. Writes nothing, touches no production data. Body limit 8 KB, 60 requests per minute per IP.",
+          requestBody: { required: true, content: { "application/json": { schema: { type: "object", additionalProperties: true } } } },
+          responses: { 200: { description: "Echo", content: { "application/json": { schema: { type: "object", properties: { ok: { type: "boolean" }, sandbox: { type: "boolean" }, received: {} } } } } }, 400: err, 429: err }
+        })
+      },
+      "/openapi.json": { get: op("openapi", { tags: ["agent"], responses: { 200: { description: "This document", content: { "application/json": { schema: { type: "object" } } } } } }) }
+    },
+    components: {
+      schemas: {
+        McpRequest: { type: "object", required: ["jsonrpc", "method"], properties: { jsonrpc: { type: "string", const: "2.0" }, id: { type: ["string", "number", "null"] }, method: { type: "string" }, params: { type: "object", additionalProperties: true } } },
+        AskRequest: {
+          type: "object", required: ["query"],
+          properties: {
+            query: { type: "object", required: ["text"], properties: { text: { type: "string" }, site: { type: "string" } } },
+            context: { type: "object", properties: { prev: { type: "array", items: { type: "string" } } } },
+            prefer: { type: "object", properties: { streaming: { type: "boolean", default: false }, mode: { type: "string", const: "list" }, response_format: { type: "string", const: "conversational_search" } } },
+            meta: { type: "object", properties: { version: { type: "string", const: "0.55" } } }
+          }
+        },
+        AskResponse: {
+          type: "object", required: ["_meta", "results"],
+          properties: {
+            query_id: { type: "string" }, query: { type: "string" }, site: { type: "string" }, mode: { type: "string" }, total_results: { type: "integer" },
+            _meta: { type: "object", required: ["response_type", "version"], properties: { response_type: { type: "string", enum: ["answer", "failure"] }, version: { type: "string", const: "0.55" }, streaming: { type: "boolean" }, query_id: { type: "string" } } },
+            results: { type: "array", items: { type: "object", properties: { "@type": { type: "string" }, url: { type: "string" }, site: { type: "string" }, name: { type: "string" }, description: { type: "string" }, score: { type: "number" }, schema_object: { type: "object" } } } }
+          }
+        },
+        GuestbookMessage: { type: "object", properties: { id: { type: "string" }, name: { type: "string" }, text: { type: "string" }, date: { type: "string", format: "date-time" } } },
+        Error: { type: "object", properties: { error: { type: "string" } } }
+      }
+    }
+  };
+}
+function handleOpenApi(url) {
+  return new Response(JSON.stringify(openapiDoc(seoBase(url)), null, 2), {
+    headers: { "content-type": "application/openapi+json; charset=utf-8", "access-control-allow-origin": "*", "cache-control": "public, max-age=3600" }
+  });
+}
+function handleApiCatalog(url) {
+  const base = seoBase(url);
+  const linkset = [{
+    anchor: base + "/",
+    item: [
+      { href: base + "/openapi.json", type: "application/openapi+json", title: "OpenAPI 3.1 specification" },
+      { href: base + "/mcp", type: "application/json", title: "MCP JSON-RPC 2.0 endpoint" },
+      { href: base + "/ask", type: "application/json", title: "NLWeb v0.55 /ask endpoint" },
+      { href: base + "/developers", type: "text/html", title: "Developer portal" },
+      { href: base + "/llms.txt", type: "text/plain", title: "llms.txt" },
+      { href: base + "/index.md", type: "text/markdown", title: "Site index as markdown" }
+    ]
+  }];
+  return new Response(JSON.stringify({ linkset }), {
+    headers: { "content-type": "application/linkset+json; profile=\"https://www.rfc-editor.org/info/rfc9727\"", "access-control-allow-origin": "*", "cache-control": "public, max-age=3600" }
+  });
+}
+var AGENT_SKILLS = [
+  { name: "aslicode-site-guide", path: "/skills/aslicode-site-guide.md", text: SKILL_SITE_GUIDE, description: "Read-only facts about Arshia Mohebi (AsliCode): who he is, official links, contact channels and where the machine-readable files live. Use the MCP tools at /mcp or /index.md." },
+  { name: "aslicode-shop2-invoice", path: "/skills/aslicode-shop2-invoice.md", text: SKILL_SHOP2, description: "How shop 2 on arshia.rrast.ir works: manual payment link, custom amount, NoaPay invoice creation from the page only, and what an agent may safely do. No public payment API." }
+];
+// The digest is taken from the same committed text the asset serves, so it can
+// never drift from the published file.
+async function skillDigest(text) {
+  try {
+    const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+    return "sha256:" + [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");
+  } catch (e) {
+    return "";
+  }
+}
+async function handleAgentSkills(env, url) {
+  const base = seoBase(url);
+  const skills = [];
+  for (const s of AGENT_SKILLS) {
+    const digest = await skillDigest(s.text);
+    skills.push(Object.assign({ name: s.name, type: "skill-md", url: base + s.path, description: s.description }, digest ? { digest } : {}));
+  }
+  return new Response(JSON.stringify({ "$schema": "https://schemas.agentskills.io/discovery/0.2.0/schema.json", skills }, null, 2), {
+    headers: { "content-type": "application/json; charset=utf-8", "access-control-allow-origin": "*", "cache-control": "public, max-age=3600" }
+  });
+}
+function handleSandboxPage(url) {
+  const lang = pageLang(url);
+  const fa = lang === "fa";
+  const base = seoBase(url);
+  const body = [
+    "<p>" + (fa ? "این صفحه یک محیط تمرینی است: <code>POST /api/sandbox/echo</code> هر بدنهٔ JSON (تا ۸ کیلوبایت) را همان‌طور برمی‌گرداند و هیچ چیزی را ذخیره یا تغییر نمی‌دهد. با آن می‌توانید اتصال، هدرها و تجزیهٔ JSON را بی‌خطر تست کنید." : "This page is a practice environment: <code>POST /api/sandbox/echo</code> returns any JSON body (up to 8 KB) unchanged and stores or changes nothing. Use it to test connectivity, headers and JSON parsing without risk.") + "</p>",
+    "<h2>" + (fa ? "درخواست" : "Request") + "</h2>",
+    devPre("curl -s -X POST " + base + "/api/sandbox/echo \\\n  -H 'content-type: application/json' \\\n  -d '{\"hello\":\"agent\",\"n\":1}'"),
+    "<h2>" + (fa ? "پاسخ" : "Response") + "</h2>",
+    devPre('{\n  "ok": true,\n  "sandbox": true,\n  "received": { "hello": "agent", "n": 1 }\n}'),
+    "<h2>" + (fa ? "چه چیزی امن است" : "What is safe") + "</h2>",
+    "<ul><li>" + (fa ? "سندباکس هیچ نوشتنی ندارد؛ KV و محتوا دست‌نخورده می‌مانند." : "The sandbox never writes; KV and content stay untouched.") + "</li>" +
+      "<li>" + (fa ? "همهٔ ابزارهای MCP فقط‌خواندنی‌اند." : "Every MCP tool is read-only.") + "</li>" +
+      "<li>" + (fa ? "تنها نوشتن عمومی، ثبت یادگاری است که محدود و قابل حذف توسط مدیر است." : "The only public write is a guestbook message, which is rate-limited and the admin can delete.") + "</li></ul>",
+    "<p><a href=\"" + escHtml(base) + "/developers\">" + (fa ? "بازگشت به درگاه توسعه‌دهنده" : "Back to the developer portal") + "</a></p>"
+  ].join("\n");
+  const canonical = base + "/sandbox" + (lang === DEFAULT_LANG ? "" : "?lang=" + lang);
+  const title = fa ? "سندباکس — عرشیا محبی (AsliCode)" : "Sandbox — Arshia Mohebi (AsliCode)";
+  const desc = fa ? "محیط تمرینی امن برای تست API این سایت؛ هیچ داده‌ای تغییر نمی‌کند." : "A safe practice environment for this site's API; no data is changed.";
+  return devHtml(url, {
+    title, desc, body, canonical,
+    urlFor: (l) => base + "/sandbox" + (l === DEFAULT_LANG ? "" : "?lang=" + l),
+    graph: devGraph(canonical, base, "WebPage", title, desc, lang)
+  });
+}
+async function handleSandboxEcho(request, env) {
+  const cors = { "access-control-allow-origin": "*", "access-control-allow-methods": "POST, OPTIONS", "access-control-allow-headers": "content-type" };
+  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
+  if (request.method !== "POST") return new Response(JSON.stringify({ ok: false, error: "POST a JSON body to /api/sandbox/echo" }), { status: 405, headers: Object.assign({ "content-type": "application/json" }, cors) });
+  if (await overLimit(request, env, "sbx", 60, 6e4)) return tooMany();
+  return request.text().then((raw) => {
+    if (raw.length > 8192) return new Response(JSON.stringify({ ok: false, error: "body too large (max 8 KB)" }), { status: 413, headers: Object.assign({ "content-type": "application/json" }, cors) });
+    let data;
+    try { data = raw ? JSON.parse(raw) : null; } catch (e) { return new Response(JSON.stringify({ ok: false, error: "invalid JSON" }), { status: 400, headers: Object.assign({ "content-type": "application/json" }, cors) }); }
+    return new Response(JSON.stringify({ ok: true, sandbox: true, received: data, note: "Nothing was written. This is a safe sandbox." }), { headers: Object.assign({ "content-type": "application/json", "cache-control": "no-store" }, cors) });
+  });
+}
+function askNorm(s) {
+  return String(s || "").toLowerCase().replace(/[\u200c\u200e\u200f]/g, " ").replace(/\u064a/g, "\u06cc").replace(/\u0643/g, "\u06a9").replace(/[^\p{L}\p{N}]+/gu, " ").replace(/\s+/g, " ").trim();
+}
+async function askEntries(env, base, lang) {
+  const out = [];
+  for (const k of Object.keys(PAGES)) {
+    out.push({
+      type: "WebPage",
+      url: pageUrlFor(base, k, lang),
+      name: tr(PAGES[k].title, lang),
+      description: tr(PAGES[k].desc, lang),
+      // Index both languages: a question and the page can be in different ones.
+      body: (PAGES[k].body ? [].concat(PAGES[k].body.fa || [], PAGES[k].body.en || []).join(" ") : "")
+    });
+  }
+  const staticPages = [
+    ["/projects", lang === "fa" ? "پروژه‌های عرشیا محبی" : "Projects by Arshia Mohebi", lang === "fa" ? "پروژه‌های عمومی، کد و لینک مخزن‌ها" : "Public projects, code and repository links"],
+    ["/blog", lang === "fa" ? "نوشته‌های فنی" : "Technical writing", lang === "fa" ? "یادداشت‌های فنی دربارهٔ Go، لینوکس و وب" : "Technical notes about Go, Linux and the web"],
+    ["/shop", lang === "fa" ? "فروشگاه ۱" : "Shop 1", lang === "fa" ? "محصولات و سفارش" : "Products and ordering"],
+    ["/shop2", lang === "fa" ? "فروشگاه ۲" : "Shop 2", lang === "fa" ? "پرداخت دلخواه و ساخت فاکتور با NoaPay" : "Custom payment and NoaPay invoices"],
+    ["/developers", lang === "fa" ? "درگاه توسعه‌دهنده" : "Developer portal", lang === "fa" ? "MCP، OpenAPI، /ask و سندباکس" : "MCP, OpenAPI, /ask and the sandbox"]
+  ];
+  for (const p of staticPages) out.push({ type: "WebPage", url: base + p[0], name: p[1], description: p[2], body: p[2] });
+  const c = await getContent(env);
+  for (const p of publishedOnly(c.projects)) {
+    out.push({ type: "SoftwareSourceCode", url: base + "/projects", name: tr(p.title, lang), description: tr(p.desc, lang), body: [tr(p.title, "fa"), tr(p.title, "en"), tr(p.desc, "fa"), tr(p.desc, "en"), (p.tags || []).join(" ")].join(" ") });
+  }
+  for (const p of publishedOnly(c.posts)) {
+    out.push({ type: "BlogPosting", url: postUrl(base, p.slug, lang), name: tr(p.title, lang), description: tr(p.desc, lang), body: [tr(p.title, "fa"), tr(p.title, "en"), tr(p.desc, "fa"), tr(p.desc, "en"), tr(p.body, "fa"), tr(p.body, "en")].join(" ") });
+  }
+  return out;
+}
+async function askSearch(env, base, lang, text) {
+  const q = askNorm(text);
+  const tokens = q.split(" ").filter((t) => t.length > 1).slice(0, 12);
+  if (!tokens.length) return [];
+  const entries = await askEntries(env, base, lang);
+  const scored = [];
+  for (const e of entries) {
+    const name = askNorm(e.name), desc = askNorm(e.description), body = askNorm(e.body);
+    let score = 0;
+    for (const t of tokens) {
+      if (name.indexOf(t) !== -1) score += 6;
+      else if (desc.indexOf(t) !== -1) score += 3;
+      else if (body.indexOf(t) !== -1) score += 1;
+    }
+    if (score > 0) scored.push({ e, score });
+  }
+  scored.sort((a, b) => b.score - a.score);
+  return scored.slice(0, 5).map((x) => ({
+    "@type": x.e.type, url: x.e.url, site: new URL(base).hostname, name: x.e.name, description: x.e.description, score: x.score,
+    schema_object: { "@context": "https://schema.org", "@type": x.e.type, name: x.e.name, description: x.e.description, url: x.e.url }
+  }));
+}
+function askPayload(base, query, results, streaming) {
+  const qid = "ask_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  return {
+    query_id: qid, query, site: new URL(base).hostname, mode: "list", total_results: results.length, results,
+    _meta: { version: "0.55", response_type: "answer", query, query_id: qid, site: new URL(base).hostname, streaming: !!streaming }
+  };
+}
+async function handleAsk(request, url, env) {
+  const cors = { "access-control-allow-origin": "*", "access-control-allow-methods": "POST, GET, OPTIONS", "access-control-allow-headers": "content-type, accept", "access-control-expose-headers": "content-type" };
+  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
+  const base = seoBase(url);
+  const lang = pageLang(url);
+  let text = "", streaming = false;
+  if (request.method === "GET") {
+    text = (url.searchParams.get("query") || url.searchParams.get("q") || "").slice(0, 400);
+    streaming = url.searchParams.get("streaming") === "true";
+  } else if (request.method === "POST") {
+    const raw = await request.text();
+    if (raw.length > 16384) return new Response(JSON.stringify({ _meta: { version: "0.55", response_type: "failure" }, error: { code: "body_too_large", message: "Body limit is 16 KB." } }), { status: 413, headers: Object.assign({ "content-type": "application/json" }, cors) });
+    let body;
+    try { body = JSON.parse(raw || "{}"); } catch (e) {
+      return new Response(JSON.stringify({ _meta: { version: "0.55", response_type: "failure" }, error: { code: "invalid_json", message: "Send a JSON body." } }), { status: 400, headers: Object.assign({ "content-type": "application/json" }, cors) });
+    }
+    const q = body && body.query;
+    text = (typeof q === "string" ? q : q && typeof q.text === "string" ? q.text : typeof body.decontextualized_query === "string" ? body.decontextualized_query : "").slice(0, 400);
+    streaming = !!(body.prefer && body.prefer.streaming) || /text\/event-stream/i.test(request.headers.get("accept") || "");
+  } else {
+    return new Response(JSON.stringify({ _meta: { version: "0.55", response_type: "failure" }, error: { code: "method_not_allowed", message: "Use POST or GET." } }), { status: 405, headers: Object.assign({ "content-type": "application/json" }, cors) });
+  }
+  if (!text.trim()) {
+    return new Response(JSON.stringify({ _meta: { version: "0.55", response_type: "failure" }, error: { code: "missing_query", message: "query.text is required." } }), { status: 400, headers: Object.assign({ "content-type": "application/json" }, cors) });
+  }
+  if (await overLimit(request, env, "ask", 30, 6e4)) return tooMany();
+  const results = await askSearch(env, base, lang, text);
+  const payload = askPayload(base, text, results, streaming);
+  if (!streaming) return new Response(JSON.stringify(payload), { headers: Object.assign({ "content-type": "application/json; charset=utf-8", "cache-control": "no-store" }, cors) });
+  const lines = [];
+  lines.push("event: start\ndata: " + JSON.stringify({ _meta: payload._meta }) + "\n");
+  results.forEach((item, i) => lines.push("event: result\ndata: " + JSON.stringify({ index: i, item }) + "\n"));
+  lines.push("event: complete\ndata: " + JSON.stringify({ _meta: payload._meta, total_results: results.length }) + "\n");
+  return new Response(lines.join("\n"), { headers: Object.assign({ "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-store", "x-accel-buffering": "no", connection: "keep-alive" }, cors) });
+}
 // The homepage as markdown: same facts, no markup. /index.md and /llms.md.
 function mdHome(base, lang) {
   const name = tr(SEO.fullName, lang) || SITE.name;
@@ -4790,7 +5349,13 @@ function mdHome(base, lang) {
   if (LINKS.github) out.push("- [GitHub](" + LINKS.github + ")");
   for (const l of EXTRA_LINKS) out.push("- [" + (tr(l.label, lang) || l.id) + "](" + base + "/go/" + l.id + ")");
   out.push("", "## Pages", "");
-  out.push("- [Home](" + base + "/)", "- [About](" + base + "/about)", "- [Projects](" + base + "/projects)", "- [Blog](" + base + "/blog)", "- [Contact](" + base + "/contact)", "- [Privacy](" + base + "/privacy)");
+  out.push("- [Home](" + base + "/)", "- [About](" + base + "/about)", "- [Projects](" + base + "/projects)", "- [Blog](" + base + "/blog)", "- [Shop 1](" + base + "/shop)", "- [Shop 2](" + base + "/shop2)", "- [Developers](" + base + "/developers)", "- [Contact](" + base + "/contact)", "- [Privacy](" + base + "/privacy)");
+  out.push("", "## For agents", "");
+  out.push("- MCP: POST " + base + "/mcp (JSON-RPC 2.0; get_profile, list_links, get_link, get_contact, get_sections)");
+  out.push("- OpenAPI 3.1: " + base + "/openapi.json");
+  out.push("- API catalog (RFC 9727): " + base + "/.well-known/api-catalog");
+  out.push("- NLWeb /ask (JSON or SSE): POST " + base + "/ask");
+  out.push("- Sandbox: POST " + base + "/api/sandbox/echo (writes nothing); agent skills: " + base + "/.well-known/agent-skills/index.json");
   out.push("", "## Facts", "");
   out.push("- Full name: " + name + " (" + (tr(SEO.fullName, "fa") || name) + ")");
   if (tr(SEO.jobTitle, lang)) out.push("- Role: " + tr(SEO.jobTitle, lang));
