@@ -607,8 +607,10 @@ function renderNotFound(path, lang) {
     css: PROSE_CSS + A11Y_CSS + NF_CSS
   });
 }
-// the home page only runs inline scripts/styles of its own and talks to its own origin
-var PAGE_CSP = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self'; media-src 'self' data: blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'";
+// the home page runs inline scripts/styles of its own and talks to its own origin.
+// Cloudflare Web Analytics injects its beacon at the edge, so the two insights
+// hosts are allowed: the script itself and the RUM endpoint it posts to.
+var PAGE_CSP = "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https://cloudflareinsights.com; media-src 'self' data: blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'";
 function withSecurityHeaders(request, res) {
   let h;
   try {
