@@ -10,11 +10,11 @@
 
 | مورد | مقدار |
 |---|---|
-| نام نمایشی | عرشیا محبی (AsliCode) |
-| انگلیسی | Arshia Mohebi (AsliCode) |
+| نام نمایشی | عرشیا محبی (DevParsi) |
+| انگلیسی | Arshia Mohebi (DevParsi) |
 | دامنهٔ اصلی | `https://arshia.rrast.ir` |
 | شخص | عرشیا محبی، برنامه‌نویس Go در تیم Argneshin |
-| نام کاری | AsliCode |
+| نام کاری | DevParsi |
 | زبان‌ها | فارسی (`fa-IR`، پیش‌فرض، RTL) و انگلیسی (`en`، LTR) |
 
 عبارت اضافی «لینک‌ها و پروژه‌های کد» دیگر بخشی از عنوان، عنوان Open Graph یا اطلاعات هویتی نیست. عنوان در همه‌جا نام شخص و نام کاری است.
@@ -25,7 +25,7 @@
 
 | # | دسته | محل | تعداد |
 |---|---|---|---|
-| ۱ | AsliCode و شکل‌های نوشتاری | موجودیت `aslicode` | [فهرست کامل](keywords.fa.md) |
+| ۱ | DevParsi و شکل‌های نوشتاری | موجودیت `aslicode` | [فهرست کامل](keywords.fa.md) |
 | ۲ | Gamaj / گمج | موجودیت `gamaj` | [فهرست کامل](keywords.fa.md) |
 | ۳ | Arshia Mohebi / عرشیا محبی | موجودیت `arshia` | [فهرست کامل](keywords.fa.md) |
 | ۴ | Argneshin / ارگنشین | موجودیت `argneshin` | [فهرست کامل](keywords.fa.md) |
@@ -56,14 +56,14 @@
 
 | صفحه | عنوان | Canonical و hreflang | توضیح | داده ساختاریافته | نسخهٔ Markdown |
 |---|---|---|---|---|---|
-| `/` | عرشیا محبی (AsliCode) | دارد + `fa-IR` / `en` / `x-default` | دارد | `ProfilePage`، `Person`، `WebSite`، `Organization` (Argneshin)، `ImageObject`، `FAQPage` | `/index.md` |
+| `/` | عرشیا محبی (DevParsi) | دارد + `fa-IR` / `en` / `x-default` | دارد | `ProfilePage`، `Person`، `WebSite`، `Organization` (Argneshin)، `ImageObject`، `FAQPage` | `/index.md` |
 | `/about` | درباره — نام | دارد | دارد | `ProfilePage` و `FAQPage` | `/about.md` |
 | `/projects` | پروژه‌ها — نام | دارد | دارد | `CollectionPage`، `ItemList`، `SoftwareSourceCode`، `BreadcrumbList` | `/projects.md` |
 | `/blog` | نوشته‌ها — نام | دارد | دارد | `Blog`، `CollectionPage`، `BreadcrumbList` | `/blog.md` |
 | `/blog/<slug>` | عنوان نوشته | دارد | دارد | `BlogPosting`، `BreadcrumbList` | `/blog/<slug>.md` |
 | `/shop` | فروشگاه — نام | دارد | دارد | `CollectionPage`، `ItemList`، `Product` و `Offer` فقط برای محصول واقعی، `BreadcrumbList` | `/shop.md` |
 | `/pricing` | قیمت‌ها — نام | دارد | دارد | `CollectionPage`، `ItemList`، قیمت واقعی، `BreadcrumbList` | `/pricing.md` |
-| `/entities` | موجودیت‌ها — AsliCode | دارد | دارد | `CollectionPage`، `DefinedTermSet`، `DefinedTerm`، `BreadcrumbList` | `/entities.md` |
+| `/entities` | موجودیت‌ها — DevParsi | دارد | دارد | `CollectionPage`، `DefinedTermSet`، `DefinedTerm`، `BreadcrumbList` | `/entities.md` |
 | `/developers` | سطح توسعه‌دهنده | دارد | دارد | `CollectionPage`، `BreadcrumbList` | `/developers.md` |
 | `/contact`، `/privacy` | عنوان صفحه | دارد | دارد | `CollectionPage`، `BreadcrumbList` | نسخهٔ `.md` |
 

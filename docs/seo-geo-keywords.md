@@ -8,11 +8,11 @@ This document records what the site actually ships for search engines and answer
 
 | Item | Value |
 |---|---|
-| Display name | عرشیا محبی (AsliCode) |
-| English | Arshia Mohebi (AsliCode) |
+| Display name | عرشیا محبی (DevParsi) |
+| English | Arshia Mohebi (DevParsi) |
 | Canonical origin | `https://arshia.rrast.ir` |
 | Person | Arshia Mohebi, Go developer in the Argneshin team |
-| Working name | AsliCode |
+| Working name | DevParsi |
 | Languages | Persian (`fa-IR`, default, RTL) and English (`en`, LTR) |
 
 The old extra title line «لینک‌ها و پروژه‌های کد» is not part of the title, Open Graph title or identity data any more. The title everywhere is the name and the working name.
@@ -23,7 +23,7 @@ The lexicon has **5 entities** and **17 topic groups**. Together with the entity
 
 | # | Category | Where it lives | Terms |
 |---|---|---|---|
-| 1 | AsliCode and its written forms | entity `aslicode` | see [keywords.md](keywords.md#aslicode-اصلی-کد) |
+| 1 | DevParsi and its written forms | entity `aslicode` | see [keywords.md](keywords.md#aslicode-اصلی-کد) |
 | 2 | Gamaj / گمج | entity `gamaj` | see [keywords.md](keywords.md#gamaj-گمج) |
 | 3 | Arshia Mohebi / عرشیا محبی | entity `arshia` | see [keywords.md](keywords.md#arshia-mohebi-عرشیا-محبی) |
 | 4 | Argneshin / ارگنشین | entity `argneshin` | see [keywords.md](keywords.md#argneshin-ارگنشین) |
@@ -54,14 +54,14 @@ The terms are used in visible copy, headings, the entity page, structured data, 
 
 | Page | Title | Canonical + hreflang | Description | Structured data | Markdown twin |
 |---|---|---|---|---|---|
-| `/` | عرشیا محبی (AsliCode) | yes + `fa-IR` / `en` / `x-default` | yes | `ProfilePage`, `Person`, `WebSite`, `Organization` (Argneshin), `ImageObject`, `FAQPage` | `/index.md` |
+| `/` | عرشیا محبی (DevParsi) | yes + `fa-IR` / `en` / `x-default` | yes | `ProfilePage`, `Person`, `WebSite`, `Organization` (Argneshin), `ImageObject`, `FAQPage` | `/index.md` |
 | `/about` | About — name | yes | yes | `ProfilePage` + `FAQPage` graph | `/about.md` |
 | `/projects` | Projects — name | yes | yes | `CollectionPage`, `ItemList`, `SoftwareSourceCode`, `BreadcrumbList` | `/projects.md` |
 | `/blog` | Writing — name | yes | yes | `Blog`, `CollectionPage`, `BreadcrumbList` | `/blog.md` |
 | `/blog/<slug>` | post title | yes | yes | `BlogPosting`, `BreadcrumbList` | `/blog/<slug>.md` |
 | `/shop` | Shop — name | yes | yes | `CollectionPage`, `ItemList`, `Product` + `Offer` for real products, `BreadcrumbList` | `/shop.md` |
 | `/pricing` | Pricing — name | yes | yes | `CollectionPage`, `ItemList`, real prices, `BreadcrumbList` | `/pricing.md` |
-| `/entities` | Entities — AsliCode | yes | yes | `CollectionPage`, `DefinedTermSet`, `DefinedTerm`, `BreadcrumbList` | `/entities.md` |
+| `/entities` | Entities — DevParsi | yes | yes | `CollectionPage`, `DefinedTermSet`, `DefinedTerm`, `BreadcrumbList` | `/entities.md` |
 | `/developers` | Developer surface | yes | yes | `CollectionPage`, `BreadcrumbList` | `/developers.md` |
 | `/contact`, `/privacy` | page title | yes | yes | `CollectionPage`, `BreadcrumbList` | `.md` twin |
 

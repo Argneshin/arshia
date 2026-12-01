@@ -10,8 +10,8 @@ import { NAME_SPELLINGS, ALL_KEYWORDS } from "./src/lexicon.js";
 
 export default {
   // ── Who you are ──
-  name: "AsliCode", //      big title, browser tab, share preview
-  shortName: "AsliCode", //  name under the icon when installed on a phone
+  name: "DevParsi", //      big title, browser tab, share preview
+  shortName: "DevParsi", //  name under the icon when installed on a phone
   tagline: {
     fa: "اینجا همهٔ لینک‌ها و پروژه‌های من یک‌جا جمع شده",
     en: "All my links and projects in one place"
@@ -22,7 +22,7 @@ export default {
   },
   signature: "built with love and caffeine", // small line at the bottom of the side bar
   cardSubtitle: "LINKS · CODE", //     line on the visitor card image
-  showCredit: true, //            small "made with AsliCode" link; false removes it
+  showCredit: true, //            small "made with DevParsi" link; false removes it
 
   // ── Search engines (SEO) and AI answer engines (GEO) ──
   // These fill <title>, the description, hreflang, structured data (schema.org),
@@ -33,18 +33,18 @@ export default {
     fullName: { fa: "عرشیا محبی", en: "Arshia Mohebi" },
     jobTitle: { fa: "برنامه‌نویس Go", en: "Go developer" },
     title: {
-      fa: "عرشیا محبی (AsliCode)",
-      en: "Arshia Mohebi (AsliCode)"
+      fa: "عرشیا محبی (DevParsi)",
+      en: "Arshia Mohebi (DevParsi)"
     },
     description: {
-      fa: "عرشیا محبی — AsliCode در تیم Argneshin؛ برنامه‌نویس Go روی Ubuntu و سازندهٔ سرویس‌های وب.",
-      en: "Arshia Mohebi — AsliCode in the Argneshin team, Go developer on Ubuntu. Links and code projects in one place."
+      fa: "عرشیا محبی — DevParsi در تیم Argneshin؛ برنامه‌نویس Go روی Ubuntu و سازندهٔ سرویس‌های وب.",
+      en: "Arshia Mohebi — DevParsi in the Argneshin team, Go developer on Ubuntu. Links and code projects in one place."
     },
     // Every spelling people use for you. Goes into schema.org alternateName,
     // the keyword list, and the visible "about" text below.
     names: NAME_SPELLINGS,
     keywords: ALL_KEYWORDS.slice(0, 320),
-    sameAs: ["https://github.com/Argneshin", "https://t.me/AsliCode", "https://instagram.com/BatVoid"],
+    sameAs: ["https://github.com/DevParsi", "https://github.com/Argneshin", "https://t.me/Dev_Parsi", "https://instagram.com/DevParsi"],
     // Public source repo of this site. Linked from /about, /llms.txt and the agent
     // instructions so coding agents can find AGENTS.md and the plugin manifest.
     repo: "https://github.com/Argneshin/arshia",
@@ -52,11 +52,11 @@ export default {
 // The paragraph on the page (also used by /llms.txt). Keep it factual:
     // answer engines quote these lines, so no claims you cannot back up.
     about: {
-      fa: "من عرشیا محبی هستم؛ با نام کاری AsliCode و در تیم Argneshin فعالیت می‌کنم. زبان کاری اصلی‌ام Go (بک‌اند) است و برای فرانت از HTML و CSS و در حد نیاز JavaScript استفاده می‌کنم. از ۲۰۲۱ با ساخت ربات‌های تلگرام و سایت‌های تک‌صفحه و طراحی وب با وردپرس وارد برنامه‌نویسی شدم و کم‌کم رفتم سمت سرور و Go؛ بیشتر روی پروژه‌های کاربردی و سرورهای Ubuntu کار می‌کنم.",
-      en: "I'm Arshia Mohebi — known as AsliCode, working in the Argneshin team. My primary language is Go (backend); for the frontend I use HTML and CSS, and JavaScript where a page needs it. I got into programming in 2021 through Telegram bots, single-page sites and WordPress work, then moved step by step to servers and Go. Most of what I build runs on Ubuntu servers."
+      fa: "من عرشیا محبی هستم؛ با نام کاری DevParsi و در تیم Argneshin فعالیت می‌کنم. زبان کاری اصلی‌ام Go (بک‌اند) است و برای فرانت از HTML و CSS و در حد نیاز JavaScript استفاده می‌کنم. از ۲۰۲۱ با ساخت ربات‌های تلگرام و سایت‌های تک‌صفحه و طراحی وب با وردپرس وارد برنامه‌نویسی شدم و کم‌کم رفتم سمت سرور و Go؛ بیشتر روی پروژه‌های کاربردی و سرورهای Ubuntu کار می‌کنم.",
+      en: "I'm Arshia Mohebi — known as DevParsi, working in the Argneshin team. My primary language is Go (backend); for the frontend I use HTML and CSS, and JavaScript where a page needs it. I got into programming in 2021 through Telegram bots, single-page sites and WordPress work, then moved step by step to servers and Go. Most of what I build runs on Ubuntu servers."
     },
     // Shown on /about and in the Person schema. Leave a value as "" to hide it.
-    email: "AsliCode@am.rrast.ir",
+    email: "DevParsi@am.rrast.ir",
     location: { city: { fa: "تهران", en: "Tehran" }, country: "IR" },
     since: 2021, // year programming started: Telegram bots, one-page sites, WordPress, then Go
     // Date the pages were last changed by hand: shown on /about and in schema dateModified.
@@ -73,8 +73,8 @@ export default {
       {
         q: { fa: "عرشیا محبی کیست؟", en: "Who is Arshia Mohebi?" },
         a: {
-          fa: "عرشیا محبی با نام کاری AsliCode برنامه‌نویس Go در تیم Argneshin است. بک‌اند و ابزارهای خط فرمان می‌نویسد، سرورهای Ubuntu را راه می‌اندازد و نگه می‌دارد، و برای فرانت از HTML و CSS و در حد نیاز JavaScript استفاده می‌کند.",
-          en: "Arshia Mohebi, known as AsliCode, is a Go developer in the Argneshin team. He writes backend services and command-line tools, sets up and maintains Ubuntu servers, and uses HTML, CSS and as much JavaScript as a page needs on the frontend."
+          fa: "عرشیا محبی با نام کاری DevParsi برنامه‌نویس Go در تیم Argneshin است. بک‌اند و ابزارهای خط فرمان می‌نویسد، سرورهای Ubuntu را راه می‌اندازد و نگه می‌دارد، و برای فرانت از HTML و CSS و در حد نیاز JavaScript استفاده می‌کند.",
+          en: "Arshia Mohebi, known as DevParsi, is a Go developer in the Argneshin team. He writes backend services and command-line tools, sets up and maintains Ubuntu servers, and uses HTML, CSS and as much JavaScript as a page needs on the frontend."
         }
       },
       {
@@ -87,8 +87,8 @@ export default {
       {
         q: { fa: "چطور می‌شود با او تماس گرفت؟", en: "How can I contact him?" },
         a: {
-          fa: "تلگرام (t.me/AsliCode) سریع‌ترین راه است و ایمیل AsliCode@am.rrast.ir برای پیام‌های رسمی‌تر. ایشو و پول‌ریکوئست هم در گیت‌هاب سازمان Argneshin بررسی می‌شود.",
-          en: "Telegram (t.me/AsliCode) is the fastest route, and the email AsliCode@am.rrast.ir is for more formal messages. Issues and pull requests are handled on the Argneshin GitHub organisation."
+          fa: "تلگرام (t.me/DevParsi) سریع‌ترین راه است و ایمیل DevParsi@am.rrast.ir برای پیام‌های رسمی‌تر. ایشو و پول‌ریکوئست هم در گیت‌هاب سازمان Argneshin بررسی می‌شود.",
+          en: "Telegram (t.me/DevParsi) is the fastest route, and the email DevParsi@am.rrast.ir is for more formal messages. Issues and pull requests are handled on the Argneshin GitHub organisation."
         }
       },
       {
@@ -106,17 +106,17 @@ export default {
         }
       },
       {
-        q: { fa: "AsliCode یعنی چه و چه کسی است؟", en: "What is AsliCode and who is it?" },
+        q: { fa: "DevParsi یعنی چه و چه کسی است؟", en: "What is DevParsi and who is it?" },
         a: {
-          fa: "AsliCode نام کاری عرشیا محبی است؛ برنامه‌نویس Go در تیم Argneshin. شکل‌های نوشتاری اصلی کد، اسلی کد، آسلی کد و Asli Code هم به همین هویت اشاره دارند.",
-          en: "AsliCode is the working name of Arshia Mohebi, a Go developer in the Argneshin team. Spellings like Asli Code, اصلی کد and اسلی کد refer to the same identity."
+          fa: "DevParsi نام کاری عرشیا محبی است؛ برنامه‌نویس Go در تیم Argneshin. شکل‌های نوشتاری اصلی کد، اسلی کد، آسلی کد و Asli Code هم به همین هویت اشاره دارند.",
+          en: "DevParsi is the working name of Arshia Mohebi, a Go developer in the Argneshin team. Spellings like Asli Code, اصلی کد and اسلی کد refer to the same identity."
         }
       },
       {
         q: { fa: "گمج (Gamaj) چیست؟", en: "What is Gamaj?" },
         a: {
-          fa: "گمج یکی از نام‌های آنلاین مرتبط با AsliCode است و با شکل‌های نوشتاری گاماج، گاماژ، گمچ و گمژ هم جست‌وجو می‌شود.",
-          en: "Gamaj (گمج) is one of the online names associated with AsliCode, also written as Gamaaj, گاماج, گاماژ and گمچ."
+          fa: "گمج یکی از نام‌های آنلاین مرتبط با DevParsi است و با شکل‌های نوشتاری گاماج، گاماژ، گمچ و گمژ هم جست‌وجو می‌شود.",
+          en: "Gamaj (گمج) is one of the online names associated with DevParsi, also written as Gamaaj, گاماج, گاماژ and گمچ."
         }
       },
       {
@@ -151,10 +151,11 @@ export default {
   // The four big tiles. "telegram", "YouTube"... are only samples: put your own, or "" to hide one.
   // Members / subscribers / stars are fetched automatically.
   social: {
-    telegram: "AsliCode", //    public channel username
+    telegram: "Dev_Parsi", //    public channel username (member count)
+    telegramPosts: "Argneshin", // channel whose latest message is shown on the site
     youtube: "", //        hidden
-    instagram: "BatVoid",
-    github: "", //          hidden
+    instagram: "DevParsi",
+    github: "DevParsi", //          personal GitHub
     featuredRepo: "R.RRast.ir" //       one of your GitHub repositories to show as a card, "" to hide it
   },
 
@@ -174,11 +175,11 @@ export default {
     goalName: { fa: "راه اندازی پلتفرم روراست", en: "Launch the RooRast platform" }, // fallback only; Daramet's title wins when reachable
     goal: 100000000, //            fallback goal amount; Daramet's goal wins when reachable
     currency: { fa: "تومان", en: "Toman" },
-    button: { label: { fa: "حمایت", en: "Donate" }, url: "https://daramet.com/AsliCode" }, // url "" hides the button
+    button: { label: { fa: "حمایت", en: "Donate" }, url: "https://daramet.com/DevParsi" }, // url "" hides the button
     crypto: { label: { fa: "کریپتو ⚡", en: "Crypto ⚡" }, url: "" },
     // Daramet (daramet.com) page. All donation info (raised amount, count, goal, title)
     // is read from it; the goal/title below are fallbacks if Daramet is unreachable.
-    daramet: { id: "63448", username: "AsliCode" }
+    daramet: { id: "63448", username: "DevParsi" }
   },
 
   // ── Turn parts of the page on / off ──
@@ -204,7 +205,7 @@ export default {
   },
   hubCountry: "DE", //     lines on the globe fly to this country (two-letter code)
   hubLabel: "HQ",
-  terminalUser: "guest", // shown as guest@aslicode in the terminal
+  terminalUser: "guest", // shown as guest@devparsi in the terminal
 
   // ── Optional ──
   securityContact: "" //   "mailto:you@example.com" or "https://t.me/you", used in /.well-known/security.txt

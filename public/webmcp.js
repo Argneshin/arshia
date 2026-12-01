@@ -55,7 +55,7 @@
     annotations: { readOnlyHint: true },
     execute: function (args) {
       var l = (args && args.language) || pageLang();
-      var out = ["# " + (S.name || "AsliCode")];
+      var out = ["# " + (S.name || "DevParsi")];
       var role = pick(A.role, l);
       if (role) out.push("Role: " + role);
       var about = pick(A.about, l);

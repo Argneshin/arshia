@@ -1,4 +1,4 @@
-// AsliCode — Copyright (c) 2026 AsliCode. PolyForm Noncommercial 1.0.0, see LICENSE.md and LICENSE-PERMISSIONS.md
+// DevParsi — Copyright (c) 2026 DevParsi. PolyForm Noncommercial 1.0.0, see LICENSE.md and LICENSE-PERMISSIONS.md
 // One Cloudflare Worker. Settings live in ../site.config.js
 import SITE from "../site.config.js";
 import HTML from "./home.html";
@@ -34,6 +34,7 @@ var SOCIAL = SITE.social || {};
 var YOUTUBE_HANDLE = SOCIAL.youtube || "";
 var GITHUB_USER = SOCIAL.github || "";
 var TELEGRAM_CHANNEL = SOCIAL.telegram || "";
+var TELEGRAM_POSTS_CHANNEL = (SOCIAL && SOCIAL.telegramPosts) || TELEGRAM_CHANNEL || "";
 var GITHUB_FEATURED = GITHUB_USER ? SOCIAL.featuredRepo || "" : "";
 var DONATE = SITE.donate || {};
 var DONATE_ON = !!DONATE.enabled;
@@ -344,6 +345,11 @@ var worker_default = {
         page = page.replace("window.DONATE=null", () => "window.DONATE=" + scriptJson(donateMem.data));
       }
     }
+    // Populate window.AD from KV so the ad banner reflects admin settings.
+    try {
+      const ad = await getAd(env);
+      page = page.replace("window.AD=null", () => "window.AD=" + scriptJson(ad));
+    } catch (e) { }
     return new Response(page, {
       headers: {
         "content-type": "text/html; charset=UTF-8",
@@ -3558,7 +3564,7 @@ function handleSchemaMap(url) {
 function handleSchemaFeed(url) {
   const base = seoBase(url);
   const nodes = [
-    { "@context": "https://schema.org", "@type": "Person", "@id": base + "/#person", name: "Arshia Mohebi", alternateName: ["AsliCode", "عرشیا محبی", "Argneshin", "Arg Neshin"], url: base + "/", sameAs: seoSameAs() },
+    { "@context": "https://schema.org", "@type": "Person", "@id": base + "/#person", name: "Arshia Mohebi", alternateName: ["DevParsi", "عرشیا محبی", "Argneshin", "Arg Neshin"], url: base + "/", sameAs: seoSameAs() },
     { "@context": "https://schema.org", "@type": "WebSite", "@id": base + "/#site", name: SITE.name, url: base + "/", inLanguage: ["fa-IR", "en"], publisher: { "@id": base + "/#person" } },
     { "@context": "https://schema.org", "@type": "ProfilePage", "@id": base + "/#page", url: base + "/", mainEntity: { "@id": base + "/#person" }, inLanguage: "fa-IR" },
     { "@context": "https://schema.org", "@type": "CollectionPage", "@id": base + "/shop#page", url: base + "/shop", name: "Shop — " + SITE.name, description: "Digital products and services priced in Toman, paid by NoaPay invoice or on each product's own store page.", inLanguage: ["fa-IR", "en"], isPartOf: { "@id": base + "/#site" }, about: { "@id": base + "/#person" } }
@@ -3638,8 +3644,8 @@ function handleLlms(url) {
   out += "\n## Work and writing\n\n";
   out += "- Projects: " + base + "/projects (markdown: " + base + "/projects.md)\n";
   out += "- Blog: " + base + "/blog (markdown: " + base + "/blog.md, feed: " + base + "/blog/feed.xml)\n";
-  out += "- Shop: " + base + "/shop (markdown: " + base + "/shop.md) — products created by the owner, invoice or redirect checkout, custom amount; Daramet products at https://daramet.com/AsliCode/products\n";
-  out += "- Entities and alternate names: " + base + "/entities (markdown: " + base + "/entities.md, raw list: " + base + "/keywords.txt) — AsliCode, Arshia Mohebi, Gamaj, Argneshin, RooRast and every written form\n";
+  out += "- Shop: " + base + "/shop (markdown: " + base + "/shop.md) — products created by the owner, invoice or redirect checkout, custom amount; Daramet products at https://daramet.com/DevParsi/products\n";
+  out += "- Entities and alternate names: " + base + "/entities (markdown: " + base + "/entities.md, raw list: " + base + "/keywords.txt) — DevParsi, Arshia Mohebi, Gamaj, Argneshin, RooRast and every written form\n";
   out += "\n## Notes\n\n- One page, two languages: the default is Persian; `?lang=en` shows the English version.\n- The donation totals on the page are public and updated from daramet.com.\n- Machine-readable files: " + base + "/.well-known/ard.json (ARD catalog), " + base + "/sitemap.xml and the schema map " + base + "/schemamap.xml (JSONL feed: " + base + "/feeds/schema.jsonl).\n";
   return new Response(out, { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "public, max-age=3600" } });
 }
@@ -3666,14 +3672,14 @@ function mdTwin(pathname) {
 var PAGES = {
   about: {
     nav: { fa: "درباره", en: "About" },
-    title: { fa: "دربارهٔ عرشیا محبی (AsliCode)", en: "About Arshia Mohebi (AsliCode)" },
+    title: { fa: "دربارهٔ عرشیا محبی (DevParsi)", en: "About Arshia Mohebi (DevParsi)" },
     desc: {
-      fa: "عرشیا محبی، با نام کاری AsliCode؛ برنامه‌نویس Go در تیم Argneshin، ساکن تهران، روی سرورهای Ubuntu و Cloudflare Workers.",
-      en: "Arshia Mohebi, known as AsliCode: a Go developer in the Argneshin team, based in Tehran, working on Ubuntu servers and Cloudflare Workers."
+      fa: "عرشیا محبی، با نام کاری DevParsi؛ برنامه‌نویس Go در تیم Argneshin، ساکن تهران، روی سرورهای Ubuntu و Cloudflare Workers.",
+      en: "Arshia Mohebi, known as DevParsi: a Go developer in the Argneshin team, based in Tehran, working on Ubuntu servers and Cloudflare Workers."
     },
     body: {
       fa: [
-        "من عرشیا محبی هستم و با نام کاری AsliCode شناخته می‌شوم؛ برنامه‌نویس Go در تیم Argneshin و ساکن تهران. زبان کاری اصلی‌ام Go است و بیشتر بک‌اند، ابزار خط فرمان و سرویس‌هایی می‌نویسم که روی سرورهای Ubuntu اجرا می‌شوند.",
+        "من عرشیا محبی هستم و با نام کاری DevParsi شناخته می‌شوم؛ برنامه‌نویس Go در تیم Argneshin و ساکن تهران. زبان کاری اصلی‌ام Go است و بیشتر بک‌اند، ابزار خط فرمان و سرویس‌هایی می‌نویسم که روی سرورهای Ubuntu اجرا می‌شوند.",
         "برای فرانت از HTML و CSS استفاده می‌کنم و JavaScript را فقط تا جایی که صفحه واقعاً لازم دارد می‌نویسم: نه فریم‌ورک سنگین، نه باندل بزرگ. همین سایت نمونه‌اش است؛ صفحه‌های متنی سمت سرور ساخته می‌شوند و JavaScript فقط برای بخش‌های تعاملی می‌آید.",
         "از ۲۰۲۱ با برنامه‌نویسی آشنا شدم و کم‌کم واردش شدم: اول با ساختن ربات تلگرام، بعد سایت‌های تک‌صفحه و طراحی وب با وردپرس. همان‌جا بود که کار با سرور را یاد گرفتم و از آن به بعد رفتم سمت Go و بک‌اند. حالا بیشتر وقتم صرف چیزهایی می‌شود که واقعاً استفاده می‌شوند: APIهای کوچک، ربات‌ها، اتوماسیون سرور و ابزارهایی که یک کار مشخص را درست انجام می‌دهند. پروژه‌های عمومی در صفحهٔ پروژه‌ها فهرست شده‌اند و نوشته‌های فنی‌ام در بخش نوشته‌ها است.",
         "پشتهٔ کاری‌ام کوچک و مشخص است: Go، لینوکس و Ubuntu، Cloudflare Workers و KV، و HTML/CSS/JavaScript برای وب. اگر پروژه‌ای ابزار دیگری بخواهد، یاد می‌گیرم؛ ولی چیزی را که بلد نیستم ادعا نمی‌کنم.",
@@ -3681,7 +3687,7 @@ var PAGES = {
         "هر چیزی که در این سایت نوشته شده واقعی و قابل بررسی است: لینک‌ها باز می‌شوند، کد عمومی در گیت‌هاب است و ادعای بزرگ‌تر از کار انجام‌شده اینجا پیدا نمی‌کنید. برای تماس، تلگرام سریع‌ترین راه است و ایمیل برای پیام‌های رسمی‌تر؛ صفحهٔ تماس همهٔ راه‌ها را دارد."
       ],
       en: [
-        "I'm Arshia Mohebi, known online as AsliCode: a Go developer in the Argneshin team, based in Tehran. My main working language is Go, and most of what I write is backend services, command-line tools and small services that run on Ubuntu servers.",
+        "I'm Arshia Mohebi, known online as DevParsi: a Go developer in the Argneshin team, based in Tehran. My main working language is Go, and most of what I write is backend services, command-line tools and small services that run on Ubuntu servers.",
         "On the frontend I use HTML and CSS, and I add JavaScript only where a page actually needs it: no heavy framework, no large bundle. This site is the example. Its text pages are rendered on the server, and JavaScript is there for the interactive parts.",
         "I got into programming in 2021 and worked my way in gradually: first building Telegram bots, then single-page sites and web design with WordPress. That is where I learned to work with servers, and from there I moved to Go and backend work. Most of my time now goes into things that are actually used: small APIs, bots, server automation and tools that do one job properly. The public ones are listed on the Projects page, and my technical notes are under Writing.",
         "My stack is small and specific: Go, Linux and Ubuntu, Cloudflare Workers and KV, and HTML/CSS/JavaScript for the web. If a project needs something else I learn it, but I don't claim to know what I don't.",
@@ -3692,31 +3698,31 @@ var PAGES = {
   },
   contact: {
     nav: { fa: "تماس", en: "Contact" },
-    title: { fa: "تماس با عرشیا محبی (AsliCode)", en: "Contact Arshia Mohebi (AsliCode)" },
+    title: { fa: "تماس با عرشیا محبی (DevParsi)", en: "Contact Arshia Mohebi (DevParsi)" },
     desc: {
-      fa: "راه‌های تماس با عرشیا محبی (AsliCode): تلگرام، اینستاگرام و گیت‌هاب.",
-      en: "How to reach Arshia Mohebi (AsliCode): Telegram, Instagram and GitHub."
+      fa: "راه‌های تماس با عرشیا محبی (DevParsi): تلگرام، اینستاگرام و گیت‌هاب.",
+      en: "How to reach Arshia Mohebi (DevParsi): Telegram, Instagram and GitHub."
     },
     body: {
       fa: [
         "تلگرام سریع‌ترین راه تماس با من است: پیام مستقیم می‌فرستید و همان‌جا جواب می‌گیرید. کانال عمومی‌ام هم روی همین اکانت است.",
-        "اینستاگرام: instagram.com/BatVoid — پیام مستقیم را می‌خوانم، ولی برای کارهای فنی و پروژه‌ها تلگرام مطمئن‌تر است.",
+        "اینستاگرام: instagram.com/DevParsi — پیام مستقیم را می‌خوانم، ولی برای کارهای فنی و پروژه‌ها تلگرام مطمئن‌تر است.",
         "گیت‌هاب: github.com/Argneshin — برای مسائل مربوط به کد، ایشو باز کنید یا پول‌ریکوئست بفرستید؛ همان‌جا پیگیری می‌شود.",
         "دفترچهٔ مهمان همین سایت هم باز است. اگر پیامی دارید که اشکالی ندارد عمومی باشد، همان‌جا بنویسید تا بقیه هم ببینند.",
-        "ایمیل: AsliCode@am.rrast.ir — برای پیام‌های رسمی‌تر یا وقتی فایل و متن بلند است. معمولاً در چند روز پاسخ می‌دهم و فارسی یا انگلیسی هر کدام برایتان راحت‌تر بود همان را بنویسید."
+        "ایمیل: DevParsi@am.rrast.ir — برای پیام‌های رسمی‌تر یا وقتی فایل و متن بلند است. معمولاً در چند روز پاسخ می‌دهم و فارسی یا انگلیسی هر کدام برایتان راحت‌تر بود همان را بنویسید."
       ],
       en: [
         "Telegram is the fastest way to reach me: send a direct message and you get an answer there. My public channel is on the same account.",
-        "Instagram: instagram.com/BatVoid — I read direct messages there, but for technical work and projects Telegram is more reliable.",
+        "Instagram: instagram.com/DevParsi — I read direct messages there, but for technical work and projects Telegram is more reliable.",
         "GitHub: github.com/Argneshin — for anything about code, open an issue or send a pull request and it gets tracked there.",
         "The guestbook on this site is open too. If your message is fine to be public, write it there so other visitors can see it.",
-        "Email: AsliCode@am.rrast.ir — for more formal messages, or when there are files and a long text. I usually reply within a few days; write in Persian or English, whichever you prefer."
+        "Email: DevParsi@am.rrast.ir — for more formal messages, or when there are files and a long text. I usually reply within a few days; write in Persian or English, whichever you prefer."
       ]
     }
   },
   privacy: {
     nav: { fa: "حریم خصوصی", en: "Privacy" },
-    title: { fa: "حریم خصوصی — AsliCode", en: "Privacy — AsliCode" },
+    title: { fa: "حریم خصوصی — DevParsi", en: "Privacy — DevParsi" },
     desc: {
       fa: "این سایت چه داده‌ای ذخیره می‌کند و چه چیزی ذخیره نمی‌کند: بدون کوکی، بدون ترکر تبلیغاتی.",
       en: "What this site stores and what it does not: no cookies, no advertising trackers."
@@ -3742,7 +3748,7 @@ var PAGES = {
   },
   pricing: {
     nav: { fa: "قیمت‌ها", en: "Pricing" },
-    title: { fa: "قیمت‌ها — عرشیا محبی (AsliCode)", en: "Pricing — Arshia Mohebi (AsliCode)" },
+    title: { fa: "قیمت‌ها — عرشیا محبی (DevParsi)", en: "Pricing — Arshia Mohebi (DevParsi)" },
     desc: {
       fa: "قیمت محصولات فروشگاه و فروشگاه دارمت، به‌همراه پرداخت مبلغ دلخواه؛ بدون اشتراک، بدون کلید API و بدون هزینهٔ پنهان.",
       en: "Prices for the shop and the Daramet shop, plus custom-amount payment; no subscription, no API key, no hidden fees."
@@ -3751,7 +3757,7 @@ var PAGES = {
       fa: [
         "این سایت اشتراک، پلن و هزینهٔ ماهانه ندارد. همهٔ صفحه‌ها و APIهای عمومی رایگان‌اند و نه کلید می‌خواهند نه ثبت‌نام.",
         "فروشگاه — محصولات این سایت: هر محصول را مدیر سایت با نام، توضیح، قیمت به تومان و فیلدهای خرید خودش می‌سازد. دو حالت پرداخت دارد: ساخت فاکتور امن NoaPay با فرم همین صفحه، یا هدایت مستقیم به صفحهٔ پرداخت محصول در فروشگاه دیگر. هیچ محصولی از سایت دیگری خوانده یا کپی نمی‌شود.",
-        "فروشگاه دارمت: محصولات دارمت در صفحهٔ https://daramet.com/AsliCode/products است و خرید و پرداخت همان‌جا انجام می‌شود؛ این سایت چیزی به قیمت اضافه نمی‌کند.",
+        "فروشگاه دارمت: محصولات دارمت در صفحهٔ https://daramet.com/DevParsi/products است و خرید و پرداخت همان‌جا انجام می‌شود؛ این سایت چیزی به قیمت اضافه نمی‌کند.",
         "پرداخت مبلغ دلخواه: دکمهٔ گوشهٔ صفحهٔ فروشگاه را می‌زنید، مبلغ را خودتان انتخاب می‌کنید (حداقل ۱٬۰۰۰ تومان) و فیلدهایی را که مدیر سایت تعیین کرده پر می‌کنید. این سایت کارمزد اضافه‌ای نمی‌گیرد؛ کارمزد احتمالی مربوط به خود درگاه است.",
         "حمایت: دکمهٔ حمایت اختیاری است و مبلغ را خودتان انتخاب می‌کنید. پیشرفت هدف از دارمت خوانده می‌شود و در صفحهٔ اصلی نشان داده می‌شود.",
         "کار سفارشی: قیمت پروژهٔ اختصاصی به دامنهٔ کار بستگی دارد؛ از تلگرام یا ایمیل توضیح بدهید تا برآورد بگیرید."
@@ -3759,7 +3765,7 @@ var PAGES = {
       en: [
         "This site has no subscription, plan or monthly fee. Every page and every public API is free, with no key and no signup.",
         "Shop — products on this site: the owner creates each product with its name, description, price in Toman and its own checkout fields. It has two payment modes: a secure NoaPay invoice built from this page, or a direct redirect to that product's payment page on another store. No product is read or copied from another site.",
-        "Daramet shop: Daramet products live at https://daramet.com/AsliCode/products, where checkout and payment happen; this site adds nothing to the price.",
+        "Daramet shop: Daramet products live at https://daramet.com/DevParsi/products, where checkout and payment happen; this site adds nothing to the price.",
         "Custom amount: use the corner button on the shop page, choose the amount (minimum 1,000 Toman) and fill in the fields the owner defined. This site takes no extra fee; any fee belongs to the payment provider.",
         "Support: the support button is optional and you choose the amount. Progress is read from Daramet and shown on the home page.",
         "Custom work: the price of a dedicated project depends on its scope; describe it on Telegram or by email for an estimate."
@@ -3994,7 +4000,7 @@ function pricingData(base, lang) {
   const customUrl = base + "/shop?custom=1" + (lang === DEFAULT_LANG ? "" : "&lang=" + lang);
   const projectsUrl = pageUrlFor(base, "projects", lang);
   const contactUrl = pageUrlFor(base, "contact", lang);
-  const darametUrl = DM_LINK ? DM_LINK + "/products" : "https://daramet.com/AsliCode/products";
+  const darametUrl = DM_LINK ? DM_LINK + "/products" : "https://daramet.com/DevParsi/products";
   return {
     badges: [S("بدون اشتراک", "No subscription"), S("بدون کلید API", "No API key"), S("بدون هزینهٔ پنهان", "No hidden fees")],
     cards: [
@@ -4042,11 +4048,11 @@ function pricingData(base, lang) {
     faq: fa ? [
       ["آیا اشتراک یا هزینهٔ ماهانه دارم؟", "نه. صفحه‌ها و APIهای عمومی رایگان‌اند و فقط محصولی که بخرید هزینه دارد."],
       ["کارمزد پرداخت را چه کسی می‌گیرد؟", "این سایت کارمزد اضافه‌ای نمی‌گیرد؛ کارمزد احتمالی مربوط به خود درگاه پرداخت است."],
-      ["محصولات دارمت را از کجا بخرم؟", "از daramet.com/AsliCode/products؛ پرداخت و پشتیبانی سفارش همان‌جا انجام می‌شود."]
+      ["محصولات دارمت را از کجا بخرم؟", "از daramet.com/DevParsi/products؛ پرداخت و پشتیبانی سفارش همان‌جا انجام می‌شود."]
     ] : [
       ["Is there a subscription or monthly fee?", "No. Pages and public APIs are free; only a product you buy has a price."],
       ["Who takes the payment fee?", "This site takes no extra fee; any fee belongs to the payment provider itself."],
-      ["Where do I buy the Daramet products?", "At daramet.com/AsliCode/products; payment and order support happen there."]
+      ["Where do I buy the Daramet products?", "At daramet.com/DevParsi/products; payment and order support happen there."]
     ],
     cta: { text: S("کار سفارشی؟ قیمتش به دامنهٔ کار بستگی دارد.", "Custom work? Its price depends on the scope."), label: S("توضیح بدهید و برآورد بگیرید", "Describe it and get an estimate"), href: contactUrl }
   };
@@ -4120,7 +4126,7 @@ function renderProsePage(slug, base, lang) {
     name: lang === "fa" ? "پرداخت مبلغ دلخواه" : "Custom amount payment",
     description: lang === "fa" ? "پرداخت هر مبلغی با فاکتور امن NoaPay از دکمهٔ گوشهٔ صفحهٔ فروشگاه." : "Pay any amount by secure NoaPay invoice from the corner button on the shop page.",
     url: base + "/shop",
-    brand: { "@type": "Brand", name: "AsliCode" },
+    brand: { "@type": "Brand", name: "DevParsi" },
     offers: {
       "@type": "Offer",
       price: "1000",
@@ -4189,6 +4195,21 @@ function renderProseMarkdown(slug, base, lang) {
 // you add an item in the panel and it is live on the page, the markdown twin and
 // the feed at the same time.
 var CONTENT_KEY = "content:v1";
+var AD_KEY = "ad:v1";
+function normAd(raw) {
+  const c = raw && typeof raw === "object" ? raw : {};
+  return {
+    enabled: !!c.enabled,
+    text: { fa: String((c.text && c.text.fa) || "").slice(0, 200), en: String((c.text && c.text.en) || "").slice(0, 200) },
+    url: /^https?:\/\/[^\s]+$/i.test(String(c.url || "")) ? String(c.url) : "",
+    color: /^[\d, ]+$/.test(String(c.color || "")) ? String(c.color) : "79,191,146"
+  };
+}
+async function getAd(env) {
+  if (!env || !env.STATS_KV) return { enabled: false, text: { fa: "", en: "" }, url: "", color: "79,191,146" };
+  try { return normAd(await env.STATS_KV.get(AD_KEY, "json")); } catch (e) { return { enabled: false, text: { fa: "", en: "" }, url: "", color: "79,191,146" }; }
+}
+async function saveAd(env, data) { if (!env || !env.STATS_KV) throw new Error("KV not configured"); await env.STATS_KV.put(AD_KEY, JSON.stringify(normAd(data))); }
 var CONTENT_EMPTY = { projects: [], posts: [] };
 // A restore is a two-step operation: upload -> preview (stored for 15 minutes)
 // -> explicit confirm. The state that is replaced is always kept first, so a
@@ -4215,12 +4236,12 @@ var NAV_LABELS = {
   privacy: { fa: "حریم خصوصی", en: "Privacy" }
 };
 var T = {
-  projectsTitle: { fa: "پروژه‌ها — عرشیا محبی (AsliCode)", en: "Projects — Arshia Mohebi (AsliCode)" },
-  projectsDesc: { fa: "پروژه‌های عمومی عرشیا محبی (AsliCode): بک‌اند Go، ابزارهای خط فرمان و سرویس‌های Ubuntu و Cloudflare Workers.", en: "Public work by Arshia Mohebi (AsliCode): Go backends, command-line tools and services on Ubuntu and Cloudflare Workers." },
+  projectsTitle: { fa: "پروژه‌ها — عرشیا محبی (DevParsi)", en: "Projects — Arshia Mohebi (DevParsi)" },
+  projectsDesc: { fa: "پروژه‌های عمومی عرشیا محبی (DevParsi): بک‌اند Go، ابزارهای خط فرمان و سرویس‌های Ubuntu و Cloudflare Workers.", en: "Public work by Arshia Mohebi (DevParsi): Go backends, command-line tools and services on Ubuntu and Cloudflare Workers." },
   projectsLead: { fa: "هر چیزی که اینجا فهرست شده عمومی است و لینکش قابل بررسی. کارهای خصوصی یا منتشرنشده اینجا نمی‌آیند؛ اگر چیزی نیست، یعنی هنوز منتشر نشده.", en: "Everything listed here is public and the link can be checked. Private or unpublished work is not listed: if something is missing, it has not been published yet." },
   projectsEmpty: { fa: "هنوز پروژه‌ای در این صفحه منتشر نشده است. کد عمومی من در سازمان گیت‌هاب Argneshin است و هر پروژه‌ای که منتشر شود، اول اینجا اضافه می‌شود.", en: "No project has been published on this page yet. My public code lives in the Argneshin GitHub organisation, and any project I publish is added here first." },
-  blogTitle: { fa: "نوشته‌ها — عرشیا محبی (AsliCode)", en: "Writing — Arshia Mohebi (AsliCode)" },
-  blogDesc: { fa: "نوشته‌های فنی عرشیا محبی (AsliCode) دربارهٔ Go، Ubuntu، Cloudflare Workers و کارهای واقعی.", en: "Technical writing by Arshia Mohebi (AsliCode) about Go, Ubuntu, Cloudflare Workers and work actually done." },
+  blogTitle: { fa: "نوشته‌ها — عرشیا محبی (DevParsi)", en: "Writing — Arshia Mohebi (DevParsi)" },
+  blogDesc: { fa: "نوشته‌های فنی عرشیا محبی (DevParsi) دربارهٔ Go، Ubuntu، Cloudflare Workers و کارهای واقعی.", en: "Technical writing by Arshia Mohebi (DevParsi) about Go, Ubuntu, Cloudflare Workers and work actually done." },
   blogLead: { fa: "هر نوشته از کاری می‌آید که واقعاً انجام شده: چه چیزی خراب بود، چه کاری کردم و چه چیزی یاد گرفتم. کوتاه و بدون مقدمه‌چینی.", en: "Every post comes from work actually done: what was broken, what I changed, and what I learned. Short posts, no throat-clearing." },
   blogEmpty: { fa: "هنوز نوشته‌ای منتشر نشده است. اولین نوشته دربارهٔ اجرای Go روی سرور Ubuntu خواهد بود.", en: "No post yet. The first one will be about running Go on an Ubuntu server." },
   updated: { fa: "آخرین بروزرسانی", en: "Last updated" },
@@ -4801,10 +4822,10 @@ async function handleShopPage(request, url, env) {
   const error = ((url.searchParams.get("error")) || "").trim();
   const customOpen = url.searchParams.get("custom") === "1";
   let order = key ? await refreshNoaPayOrder(env, key, cfg) : null;
-  const title = S("فروشگاه — عرشیا محبی (AsliCode)", "Shop — Arshia Mohebi (AsliCode)");
+  const title = S("فروشگاه — عرشیا محبی (DevParsi)", "Shop — Arshia Mohebi (DevParsi)");
   const desc = S(
-    "محصولات دیجیتال و خدمات AsliCode با قیمت به تومان؛ پرداخت امن با فاکتور یا رفتن به صفحهٔ فروشگاه محصول.",
-    "AsliCode digital products and services priced in Toman; pay securely with an invoice or open the product's own store page."
+    "محصولات دیجیتال و خدمات DevParsi با قیمت به تومان؛ پرداخت امن با فاکتور یا رفتن به صفحهٔ فروشگاه محصول.",
+    "DevParsi digital products and services priced in Toman; pay securely with an invoice or open the product's own store page."
   );
   let body = achInline();
   const pricingUrl = base + "/pricing" + (lang === DEFAULT_LANG ? "" : "?lang=" + lang);
@@ -4879,13 +4900,13 @@ async function handleShopPage(request, url, env) {
       body += "<h2>" + escHtml(S("هنوز محصولی در فروشگاه این سایت منتشر نشده", "No product has been published on this site's shop yet")) + "</h2>" +
         '<p>' + escHtml(S("محصولات تازه به‌زودی اینجا نمایش داده می‌شوند.", "New products will appear here soon.")) + "</p>";
     }
-    body += '<p class="np-actions"><a class="act" href="https://daramet.com/AsliCode/products" target="_blank" rel="noopener">' +
+    body += '<p class="np-actions"><a class="act" href="https://daramet.com/DevParsi/products" target="_blank" rel="noopener">' +
       escHtml(S("دیدن محصولات در دارمت (سایت جدا)", "View products on Daramet (separate site)")) + "</a>" +
       '<a class="act shop-alt" href="' + escHtml(pricingUrl) + '">' + escHtml(S("قیمت‌ها در این سایت", "Prices on this site")) + "</a></p>" +
       "</section>";
   }
   if (products.length) {
-    body += '<p class="shop-daramet"><a class="act" href="https://daramet.com/AsliCode/products" target="_blank" rel="noopener">' +
+    body += '<p class="shop-daramet"><a class="act" href="https://daramet.com/DevParsi/products" target="_blank" rel="noopener">' +
       escHtml(S("محصولات بیشتر در فروشگاه دارمت (سایت جدا) ←", "More products on the Daramet shop (separate site) →")) + "</a></p>" +
       '<p class="muted small">' + escHtml(S("پرداخت و پشتیبانی سفارش‌های دارمت در خود دارمت انجام می‌شود.", "Daramet orders and their support are handled on Daramet.")) + "</p>";
   }
@@ -4945,7 +4966,7 @@ async function handleShopMarkdown(url, env) {
   const shop = catalog.shop;
   const products = shop.products.filter((p) => p.active);
   const catalogFailed = catalog.status === "error" || catalog.status === "unavailable";
-  const out = ["# " + S("فروشگاه — عرشیا محبی (AsliCode)", "Shop — Arshia Mohebi (AsliCode)"), ""];
+  const out = ["# " + S("فروشگاه — عرشیا محبی (DevParsi)", "Shop — Arshia Mohebi (DevParsi)"), ""];
   out.push(S("محصولات با قیمت به تومان. پرداخت با فاکتور امن یا صفحهٔ فروشگاه محصول.", "Products are priced in Toman. Pay with a secure invoice or on the product's own store page."), "");
   // The HTML page links the price page in the same place; the twin keeps the CTA.
   out.push("[" + S("همهٔ قیمت‌ها در یک صفحه", "All prices on one page") + "](" + base + "/pricing" + (lang === DEFAULT_LANG ? "" : "?lang=" + lang) + ")", "");
@@ -4963,14 +4984,14 @@ async function handleShopMarkdown(url, env) {
     out.push("", "- " + S("پرداخت", "Checkout") + ": " + (p.mode === "redirect" ? p.url : base + "/shop#" + p.id), "");
   }
   out.push(S("## پرداخت مبلغ دلخواه", "## Custom amount"), "", S("از دکمهٔ گوشهٔ صفحهٔ فروشگاه می‌توانید هر مبلغی را با فاکتور پرداخت کنید.", "The corner button on the shop page lets you pay any amount by invoice."), "");
-  out.push(S("فروشگاه دارمت: https://daramet.com/AsliCode/products", "Daramet shop: https://daramet.com/AsliCode/products"), "");
+  out.push(S("فروشگاه دارمت: https://daramet.com/DevParsi/products", "Daramet shop: https://daramet.com/DevParsi/products"), "");
   return new Response(out.join("\n"), { headers: { "content-type": "text/markdown; charset=utf-8", "cache-control": "public, max-age=300", vary: "Accept" } });
 }
 // ── /entities, /entities.md and /keywords.txt ───────────────────────────────
 // The site is found under several written forms of the same five names, plus the
 // topics the work is about. This page states them openly, one section per entity
 // and one per topic group, so a reader (or an answer engine) can tell that
-// "اسلی کد", "Asli Code" and "AsliCode" are one identity and not five people.
+// "اسلی کد", "Asli Code" and "DevParsi" are one identity and not five people.
 function entLabel(obj, lang) { return tr(obj, lang) || tr(obj, "en") || ""; }
 function entSpellings(e) {
   return e.terms.filter((t) => t !== e.name.fa && t !== e.name.en);
@@ -4981,10 +5002,10 @@ function entTermCloud(list, cls) {
 function handleEntitiesPage(url) {
   const lang = pageLang(url), base = seoBase(url);
   const S = (fa, en) => (lang === "fa" ? fa : en);
-  const title = S("موجودیت‌ها و شکل‌های نوشتاری — AsliCode", "Entities and alternate names — AsliCode");
+  const title = S("موجودیت‌ها و شکل‌های نوشتاری — DevParsi", "Entities and alternate names — DevParsi");
   const desc = S(
-    "پنج موجودیت اصلی این سایت — AsliCode، عرشیا محبی، گمج، ارگنشین و روراست — همراه با همهٔ شکل‌های نوشتاری و موضوع‌هایی که در آن‌ها کار می‌کنم.",
-    "The five central entities of this site — AsliCode, Arshia Mohebi, Gamaj, Argneshin and RooRast — with every written form and the topics the work covers."
+    "پنج موجودیت اصلی این سایت — DevParsi، عرشیا محبی، گمج، ارگنشین و روراست — همراه با همهٔ شکل‌های نوشتاری و موضوع‌هایی که در آن‌ها کار می‌کنم.",
+    "The five central entities of this site — DevParsi, Arshia Mohebi, Gamaj, Argneshin and RooRast — with every written form and the topics the work covers."
   );
   let body = "<p>" + escHtml(S(
     "این صفحه همان چیزی است که یک جست‌وجو یا دستیار هوش مصنوعی باید بداند: کدام نام‌ها به یک هویت اشاره می‌کنند، کدام شکل‌های نوشتاری همین نام هستند، و این سایت دربارهٔ چه موضوع‌هایی حرف می‌زند. نام رسمی، نام فارسی و شکل‌های غلط رایج همه این‌جا آمده‌اند تا جایی برای اشتباه نماند.",
@@ -5018,7 +5039,7 @@ function handleEntitiesPage(url) {
   const terms = {
     "@type": "DefinedTermSet",
     "@id": base + "/entities#terms",
-    name: "AsliCode entities",
+    name: "DevParsi entities",
     description: "The names this site is published under, their written forms and the topics they cover.",
     hasDefinedTerm: ENTITIES.map((e) => ({
       "@type": "DefinedTerm",
@@ -5051,10 +5072,10 @@ function handleEntitiesMarkdown(url) {
   const lang = pageLang(url), base = seoBase(url);
   const S = (fa, en) => (lang === "fa" ? fa : en);
   // Every sentence here is the sentence the HTML page shows, from the same literals.
-  const title = S("موجودیت‌ها و شکل‌های نوشتاری — AsliCode", "Entities and alternate names — AsliCode");
+  const title = S("موجودیت‌ها و شکل‌های نوشتاری — DevParsi", "Entities and alternate names — DevParsi");
   const desc = S(
-    "پنج موجودیت اصلی این سایت — AsliCode، عرشیا محبی، گمج، ارگنشین و روراست — همراه با همهٔ شکل‌های نوشتاری و موضوع‌هایی که در آن‌ها کار می‌کنم.",
-    "The five central entities of this site — AsliCode, Arshia Mohebi, Gamaj, Argneshin and RooRast — with every written form and the topics the work covers."
+    "پنج موجودیت اصلی این سایت — DevParsi، عرشیا محبی، گمج، ارگنشین و روراست — همراه با همهٔ شکل‌های نوشتاری و موضوع‌هایی که در آن‌ها کار می‌کنم.",
+    "The five central entities of this site — DevParsi, Arshia Mohebi, Gamaj, Argneshin and RooRast — with every written form and the topics the work covers."
   );
   const out = ["---", "title: " + JSON.stringify(title), "description: " + JSON.stringify(desc), "canonical: " + base + "/entities", "language: " + lang, "---", "", "# " + title, "", "> " + desc, ""];
   out.push(S(
@@ -5903,7 +5924,7 @@ async function handleAdminContent(request, env) {
   const url = new URL(request.url);
   const lang = url.searchParams.get("lang") === "en" ? "en" : "fa";
   const L = (fa, en) => admT(lang, fa, en);
-  const tab = ["overview", "products", "custom", "projects", "posts", "payments", "guestbook", "backup", "help"].indexOf(url.searchParams.get("tab")) !== -1 ? url.searchParams.get("tab") : "overview";
+  const tab = ["overview", "products", "custom", "projects", "posts", "payments", "guestbook", "backup", "ads", "help"].indexOf(url.searchParams.get("tab")) !== -1 ? url.searchParams.get("tab") : "overview";
   const c = await getContent(env);
   const shop = await getShop(env);
   const cfg = await noapayConfig(env);
@@ -5945,6 +5966,7 @@ async function handleAdminContent(request, env) {
     tabLink("payments", L("پرداخت‌ها", "Payments")) +
     tabLink("guestbook", L("یادگاری‌ها", "Guestbook"), gb.length) +
     tabLink("backup", L("پشتیبان‌گیری", "Backup")) +
+    tabLink("ads", L("تبلیغات", "Ads")) +
     tabLink("help", L("راهنما", "Help")) +
     "</nav>";
   let panel = "";
@@ -5961,7 +5983,7 @@ async function handleAdminContent(request, env) {
       (dm ? '<p class="m-0-0-4"><b>' + escHtml(dm.title || DONATE_TITLE) + "</b></p>" +
         '<div class="donate-track"><span class="donate-fill" data-w="' + pct + '%"></span></div><style nonce="{{CSP_NONCE}}">.donate-fill[data-w="' + pct + '%"]{width:' + pct + '%}</style>' +
         '<p class="adm-note" dir="ltr" class="ta-start">' + pct + "% · " + escHtml(shopPriceLabel(current)) + " / " + escHtml(shopPriceLabel(goal)) + " " + escHtml(L("تومان", "Toman")) + " · " + escHtml(String(dm.count || 0)) + " " + escHtml(L("حمایت", "donations")) + "</p>" +
-        '<p class="adm-note"><a href="' + escHtml(dm.link || "https://daramet.com/AsliCode") + '" target="_blank" rel="noopener">daramet.com</a></p>'
+        '<p class="adm-note"><a href="' + escHtml(dm.link || "https://daramet.com/DevParsi") + '" target="_blank" rel="noopener">daramet.com</a></p>'
         : '<p class="adm-note" class="c-warn">' + escHtml(L("دارمت الان پاسخ نداد؛ آخرین مقدار ذخیره‌شده روی سایت نمایش داده می‌شود.", "Daramet did not answer; the last saved value is shown on the site.")) + "</p>") +
       "</div>";
     panel += '<div class="adm-box"><h2>' + escHtml(L("میان‌برهای سایت", "Site shortcuts")) + "</h2><p class=\"adm-note adm-shortcuts\">" +
@@ -6073,6 +6095,16 @@ async function handleAdminContent(request, env) {
           '<ul class="adm-list">' + (inLast.results || []).map((r) => '<li class="adm-item"><div class="grow"><b dir="ltr" class="fs-82">' + escHtml(String(r.endpoint || "")) + '</b><span class="sub">' + (r.disabled ? escHtml(L("غیرفعال", "disabled")) : escHtml(L("کد پاسخ: ", "HTTP: ") + String(r.status || 0)) + (r.error ? " · " + escHtml(String(r.error)) : "")) + "</span></div><span class=\"adm-badge " + (r.ok ? "live" : "draft") + '">' + escHtml(r.ok ? "OK" : "FAIL") + "</span></li>").join("") + "</ul>"
         : '<p class="adm-note">' + escHtml(L("هنوز از این پنل چیزی برای IndexNow ارسال نشده است.", "Nothing has been submitted to IndexNow from this panel yet.")) + "</p>") +
       "</div>";
+  } else if (tab === "ads") {
+    const ad = await getAd(env);
+    panel += '<div class="adm-box"><h2>' + escHtml(L("بنر تبلیغات", "Ad banner")) + '</h2><p class="hint">' + escHtml(L("یک بنر کوچک متحرک در پایین صفحه نمایش داده می‌شود. خالی گذاشتن متن یعنی غیرفعال.", "A small animated banner is shown at the bottom of the page. Empty text means disabled.")) + "</p>" +
+      '<form method="post" action="/api/content" class="adm-form"><input type="hidden" name="action" value="ad.save"><input type="hidden" name="tab" value="ads"><input type="hidden" name="lang" value="' + escHtml(lang) + '">' +
+      '<div class="checks"><label><input type="checkbox" name="adEnabled" value="yes"' + (ad.enabled ? " checked" : "") + "> " + escHtml(L("فعال", "Enabled")) + "</label></div>" +
+      admInput("adTextFa", L("متن فارسی", "Persian text"), ad.text.fa) +
+      admInput("adTextEn", L("متن انگلیسی", "English text"), ad.text.en) +
+      admInput("adUrl", L("لینک (https://…)", "Link (https://…)"), ad.url, ' type="url"') +
+      admInput("adColor", L("رنگ RGB (مثلاً 79,191,146)", "RGB color (e.g. 79,191,146)"), ad.color) +
+      '<p class="mt-7"><button type="submit">' + escHtml(L("ذخیرهٔ تبلیغ", "Save ad")) + "</button></p></form></div>";
   } else if (tab === "help") {
     panel += '<div class="adm-box adm-help"><h2>' + escHtml(L("راهنمای پنل", "Panel guide")) + "</h2><ul>" +
       "<li>" + escHtml(L("محصولات: نام، قیمت تومان و فیلدهای فرم خرید را اینجا بسازید. دو حالت تحویل: ساخت فاکتور یا هدایت به صفحهٔ پرداخت محصول.", "Products: set the name, Toman price and checkout fields. Two delivery modes: create an invoice here, or redirect to the product's payment page.")) + "</li>" +
@@ -6136,10 +6168,10 @@ async function handleContentPost(request, env, ctx) {
   let shopChanged = false;
   const action = get("action");
   const lang = get("lang") === "en" ? "en" : "fa";
-  const allowedTab = ["overview", "products", "custom", "projects", "posts", "payments", "guestbook", "backup", "help"];
+  const allowedTab = ["overview", "products", "custom", "projects", "posts", "payments", "guestbook", "backup", "ads", "help"];
   const tabOfAction = (a) => {
     const p = String(a || "").split(".")[0];
-    return { product: "products", project: "projects", post: "posts", custom: "custom", noapay: "payments", guestbook: "guestbook", content: "backup" }[p] || "overview";
+    return { product: "products", project: "projects", post: "posts", custom: "custom", noapay: "payments", guestbook: "guestbook", content: "backup", ad: "ads" }[p] || "overview";
   };
   const tab = allowedTab.indexOf(get("tab")) !== -1 ? get("tab") : tabOfAction(action);
   const dest = (extra) => "/admin?tab=" + tab + (lang === "en" ? "&lang=en" : "") + extra;
@@ -6305,6 +6337,15 @@ async function handleContentPost(request, env, ctx) {
       if (newSecret) cfg.webhookSecret = newSecret;
       await saveNoaPayConfig(env, cfg);
       msg = "NoaPay config saved.";
+    } else if (action === "ad.save") {
+      const ad = {
+        enabled: get("adEnabled") === "yes",
+        text: { fa: get("adTextFa"), en: get("adTextEn") },
+        url: get("adUrl"),
+        color: get("adColor")
+      };
+      await saveAd(env, ad);
+      msg = "Ad saved.";
     } else if (action === "content.preview") {
       // Step one: validate the file and show exactly what would change. The
       // uploaded content waits in KV for 15 minutes; nothing public is touched.
@@ -6545,7 +6586,7 @@ function devCopy(lang) {
   const fa = lang === "fa";
   const S = (a, b) => (fa ? a : b);
   return {
-    title: S("درگاه توسعه‌دهنده — عرشیا محبی (AsliCode)", "Developer portal — Arshia Mohebi (AsliCode)"),
+    title: S("درگاه توسعه‌دهنده — عرشیا محبی (DevParsi)", "Developer portal — Arshia Mohebi (DevParsi)"),
     desc: S("APIهای عمومی arshia.rrast.ir: MCP، NLWeb /ask، OpenAPI، سندباکس. بدون کلید و بدون ثبت‌نام.", "Public APIs of arshia.rrast.ir: MCP, NLWeb /ask, OpenAPI and a sandbox. No key, no signup."),
     glanceHeading: S("یک نگاه", "At a glance"),
     glance: S("همهٔ مسیرهای زیر عمومی و فقط‌خواندنی‌اند (جز ثبت یادگاری). نه کلید API می‌خواهند، نه ثبت‌نام، نه پرداخت. سایت روی Cloudflare Workers اجرا می‌شود و پاسخ‌ها JSON استاندارد دارند.", "Every route below is public and read-only (except posting a guestbook message). No API key, no signup and no payment. The site runs on Cloudflare Workers and answers with standard JSON."),
@@ -6674,7 +6715,7 @@ function handleAuthMd(url) {
     "## Exchange", "",
     "Not applicable. The site issues no access token and has no token endpoint, so there is no `access_token` to exchange for.", "",
     "## Use the access_token", "",
-    "Not applicable. Call the endpoints directly; every response includes `x-api-version: 1` and `RateLimit-*` headers so an agent can throttle itself. The admin area is the only surface that answers `401` with `WWW-Authenticate: Basic realm=\"AsliCode admin\"`.", "",
+    "Not applicable. Call the endpoints directly; every response includes `x-api-version: 1` and `RateLimit-*` headers so an agent can throttle itself. The admin area is the only surface that answers `401` with `WWW-Authenticate: Basic realm=\"DevParsi admin\"`.", "",
     "## Permissions", "",
     "There are no OAuth scopes to request: public endpoints are unscoped and read-only, and `POST /api/guestbook` / `POST /api/sandbox/echo` need no scope either. The only credential on the site is the admin HTTP Basic scheme (`AdminBasic` in `/openapi.json`), which grants the site owner full access to `/admin/*`; it is not issued to agents and has no scope list. No endpoint grants partial or delegated access.", "",
     "## Errors", "",
@@ -6691,18 +6732,18 @@ function handleAgentCard(url) {
   const base = seoBase(url);
   const card = {
     protocolVersion: "0.3.0",
-    name: "AsliCode — Arshia Mohebi",
-    description: "Public profile, links, projects and writing by Arshia Mohebi (AsliCode), readable through MCP and NLWeb /ask. Read-only, no authentication.",
+    name: "DevParsi — Arshia Mohebi",
+    description: "Public profile, links, projects and writing by Arshia Mohebi (DevParsi), readable through MCP and NLWeb /ask. Read-only, no authentication.",
     url: base + "/",
     preferredTransport: "JSONRPC",
     version: "1.0.0",
-    provider: { organization: "AsliCode", url: base + "/" },
+    provider: { organization: "DevParsi", url: base + "/" },
     capabilities: { streaming: false, pushNotifications: false },
     defaultInputModes: ["text/plain"],
     defaultOutputModes: ["application/json"],
     skills: [
       { id: "site-search", name: "Site search", description: "Keyword search over the site pages, published projects and posts in Persian and English (NLWeb v0.55).", tags: ["search", "nlweb", "content"], examples: ["who is Arshia Mohebi?", "which projects use Go?"] },
-      { id: "profile", name: "Profile facts", description: "Read published facts about Arshia Mohebi, official links and contact channels, without guessing.", tags: ["profile", "links", "contact"], examples: ["Where can I find AsliCode on Telegram?"] }
+      { id: "profile", name: "Profile facts", description: "Read published facts about Arshia Mohebi, official links and contact channels, without guessing.", tags: ["profile", "links", "contact"], examples: ["Where can I find DevParsi on Telegram?"] }
     ],
     documentationUrl: base + "/developers",
     additionalInterfaces: [{ url: base + "/mcp", transport: "JSONRPC" }]
@@ -6715,12 +6756,12 @@ function openapiDoc(base) {
   return {
     openapi: "3.1.0",
     info: {
-      title: "AsliCode — Arshia Mohebi public API",
+      title: "DevParsi — Arshia Mohebi public API",
       version: "1.0.0",
       summary: "Read-only public API, MCP server and NLWeb /ask endpoint of arshia.rrast.ir.",
       description: "Public, read-only endpoints plus guestbook posting. No authentication, no API key, no signup. Admin routes and payment processing are deliberately not part of this API.\n\nVersioning: this is API version 1. Every response carries `x-api-version: 1`; send `x-api-version: 1` to pin it. Additive changes ship without a new version, and a breaking change gets a new path prefix with both served for at least 90 days. Deprecation policy: a deprecated response carries a `Deprecation` header with the date and a `Sunset` header with the last supported date, both announced at least 90 days ahead in `/developers.md`.\n\nRate limits: every response carries `RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset` and `RateLimit-Policy`; a `429` also carries `Retry-After`. Limits are per IP: 30/min on `/ask`, 60/min on the sandbox, 90/min on the rest of `/api/`.",
       termsOfService: base + "/privacy",
-      contact: { name: "Arshia Mohebi (AsliCode)", url: base + "/contact" },
+      contact: { name: "Arshia Mohebi (DevParsi)", url: base + "/contact" },
       license: { name: "PolyForm Noncommercial 1.0.0", url: base + "/privacy" }
     },
     servers: [{ url: base, description: "Production" }],
@@ -6842,7 +6883,7 @@ function handleApiCatalog(url) {
   });
 }
 var AGENT_SKILLS = [
-  { name: "aslicode-site-guide", path: "/skills/aslicode-site-guide.md", text: SKILL_SITE_GUIDE, description: "Read-only facts about Arshia Mohebi (AsliCode): who he is, official links, contact channels and where the machine-readable files live. Use the MCP tools at /mcp or /index.md." },
+  { name: "aslicode-site-guide", path: "/skills/aslicode-site-guide.md", text: SKILL_SITE_GUIDE, description: "Read-only facts about Arshia Mohebi (DevParsi): who he is, official links, contact channels and where the machine-readable files live. Use the MCP tools at /mcp or /index.md." },
   { name: "aslicode-shop", path: "/skills/aslicode-shop.md", text: SKILL_SHOP, description: "How the shop on arshia.rrast.ir works: products from the admin panel, invoice or redirect checkout, custom amount, and what an agent may safely do. No public payment API." }
 ];
 // The digest is taken from the same committed text the asset serves, so it can
@@ -6883,7 +6924,7 @@ function handleSandboxPage(url) {
     "<p><a href=\"" + escHtml(base) + "/developers\">" + (fa ? "بازگشت به درگاه توسعه‌دهنده" : "Back to the developer portal") + "</a></p>"
   ].join("\n");
   const canonical = base + "/sandbox" + (lang === DEFAULT_LANG ? "" : "?lang=" + lang);
-  const title = fa ? "سندباکس — عرشیا محبی (AsliCode)" : "Sandbox — Arshia Mohebi (AsliCode)";
+  const title = fa ? "سندباکس — عرشیا محبی (DevParsi)" : "Sandbox — Arshia Mohebi (DevParsi)";
   const desc = fa ? "محیط تمرینی امن برای تست API این سایت؛ هیچ داده‌ای تغییر نمی‌کند." : "A safe practice environment for this site's API; no data is changed.";
   return devHtml(url, {
     title, desc, body, canonical,
@@ -6922,7 +6963,7 @@ async function askEntries(env, base, lang) {
     ["/projects", lang === "fa" ? "پروژه‌های عرشیا محبی" : "Projects by Arshia Mohebi", lang === "fa" ? "پروژه‌های عمومی، کد و لینک مخزن‌ها" : "Public projects, code and repository links"],
     ["/blog", lang === "fa" ? "نوشته‌های فنی" : "Technical writing", lang === "fa" ? "یادداشت‌های فنی دربارهٔ Go، لینوکس و وب" : "Technical notes about Go, Linux and the web"],
     ["/shop", lang === "fa" ? "فروشگاه" : "Shop", lang === "fa" ? "محصولات با قیمت تومان، خرید با فاکتور یا صفحهٔ پرداخت محصول، و پرداخت مبلغ دلخواه" : "Products priced in Toman, invoice or redirect checkout, and custom-amount payment"],
-    ["/entities", lang === "fa" ? "موجودیت‌ها و نام‌های جایگزین" : "Entities and alternate names", lang === "fa" ? "AsliCode، عرشیا محبی، گمج، ارگنشین، روراست و شکل‌های نوشتاری" : "AsliCode, Arshia Mohebi, Gamaj, Argneshin, RooRast and their spellings"],
+    ["/entities", lang === "fa" ? "موجودیت‌ها و نام‌های جایگزین" : "Entities and alternate names", lang === "fa" ? "DevParsi، عرشیا محبی، گمج، ارگنشین، روراست و شکل‌های نوشتاری" : "DevParsi, Arshia Mohebi, Gamaj, Argneshin, RooRast and their spellings"],
     ["/developers", lang === "fa" ? "درگاه توسعه‌دهنده" : "Developer portal", lang === "fa" ? "MCP، OpenAPI، /ask و سندباکس" : "MCP, OpenAPI, /ask and the sandbox"]
   ];
   for (const p of staticPages) out.push({ type: "WebPage", url: base + p[0], name: p[1], description: p[2], body: p[2] });
@@ -7049,9 +7090,9 @@ function handleMarkdownHome(request, url) {
 function agentInstructions(base) {
   return [
     "# When to use this site", "",
-    "This is the personal site of Arshia Mohebi, who works as AsliCode in the Argneshin team.", "",
+    "This is the personal site of Arshia Mohebi, who works as DevParsi in the Argneshin team.", "",
     "## Use it when", "",
-    "- A question is about Arshia Mohebi / AsliCode himself: who he is, what he works with, or how to reach him.",
+    "- A question is about Arshia Mohebi / DevParsi himself: who he is, what he works with, or how to reach him.",
     "- You need his official links (Telegram, Instagram, GitHub) instead of a scraped copy.",
     "- You are citing him as a Go developer working on Ubuntu servers and Cloudflare Workers, and you want the primary source.",
     "- You need his published projects or his technical writing, not a scraped copy.",
@@ -7090,31 +7131,31 @@ function agentCatalogEntries(base) {
   return [
       {
         identifier: "urn:air:arshia.rrast.ir:site:aslicode",
-        displayName: "AsliCode — Arshia Mohebi",
+        displayName: "DevParsi — Arshia Mohebi",
         type: "text/html",
         url: base + "/",
-        description: "Personal link page of Arshia Mohebi (AsliCode), a Go developer in the Argneshin team: profile, official links and contact channels.",
+        description: "Personal link page of Arshia Mohebi (DevParsi), a Go developer in the Argneshin team: profile, official links and contact channels.",
         capabilities: ["profile", "links", "contact"],
-        representativeQueries: ["who is Arshia Mohebi", "AsliCode links and projects", "how do I contact AsliCode on Telegram"],
+        representativeQueries: ["who is Arshia Mohebi", "DevParsi links and projects", "how do I contact DevParsi on Telegram"],
         trustManifest: { identity: base }
       },
       {
         identifier: "urn:air:arshia.rrast.ir:docs:index",
-        displayName: "AsliCode site in markdown",
+        displayName: "DevParsi site in markdown",
         type: "text/markdown",
         url: base + "/index.md",
         description: "The whole site as one markdown file: about, links, contact page and machine-readable file list.",
-        representativeQueries: ["read arshia.rrast.ir as markdown", "AsliCode site summary for an agent"],
+        representativeQueries: ["read arshia.rrast.ir as markdown", "DevParsi site summary for an agent"],
         trustManifest: { identity: base }
       },
       {
         identifier: "urn:air:arshia.rrast.ir:mcp:site",
-        displayName: "AsliCode MCP server",
+        displayName: "DevParsi MCP server",
         type: "application/mcp-server-card+json",
         url: base + "/mcp/server-card",
         description: "Read-only MCP server (Streamable HTTP at /mcp) with tools for the profile, official links, contact channels and the site's markdown sections.",
         capabilities: ["tools"],
-        representativeQueries: ["mcp server for arshia.rrast.ir", "agent tools for the AsliCode site"],
+        representativeQueries: ["mcp server for arshia.rrast.ir", "agent tools for the DevParsi site"],
         trustManifest: { identity: base }
       }
   ];
@@ -7134,8 +7175,8 @@ function handleArd(url) {
 // POST /mcp speaks JSON-RPC 2.0. Every tool answers from what the pages already
 // show; nothing here writes, and there is no session to keep.
 var MCP_PROTOCOL = "2025-06-18";
-var MCP_SERVER = { name: "aslicode-site", title: "AsliCode — Arshia Mohebi", version: "1.0.0" };
-var MCP_INSTRUCTIONS = "Read-only facts from arshia.rrast.ir, the personal site of Arshia Mohebi (AsliCode), a Go developer in the Argneshin team. " +
+var MCP_SERVER = { name: "aslicode-site", title: "DevParsi — Arshia Mohebi", version: "1.0.0" };
+var MCP_INSTRUCTIONS = "Read-only facts from arshia.rrast.ir, the personal site of Arshia Mohebi (DevParsi), a Go developer in the Argneshin team. " +
   "get_profile says who he is and what he works with, list_links and get_link give his official links, get_contact gives his Telegram, Instagram and contact page, " +
   "and get_sections points at the about, contact and privacy pages, each also served as markdown. " +
   "Nothing here changes state, no address, phone number or price is published, and the server speaks only for Arshia Mohebi.";
@@ -7144,7 +7185,7 @@ var MCP_READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint
 var MCP_TOOLS = [
   {
     name: "get_profile",
-    description: "Who this site is about: full name, what Arshia Mohebi (AsliCode) does, a short about text, the names he is known by and the topics he works with. Start here.",
+    description: "Who this site is about: full name, what Arshia Mohebi (DevParsi) does, a short about text, the names he is known by and the topics he works with. Start here.",
     inputSchema: { type: "object", properties: { language: MCP_LANG_ARG }, required: [], additionalProperties: false },
     outputSchema: {
       type: "object",
@@ -7446,7 +7487,7 @@ function handleMcpDiscovery(url) {
         type: "streamable-http",
         url: base + "/mcp",
         name: MCP_SERVER.title,
-        description: "Read-only facts about Arshia Mohebi (AsliCode): profile, links, contact channels and markdown sections.",
+        description: "Read-only facts about Arshia Mohebi (DevParsi): profile, links, contact channels and markdown sections.",
         serverCard: base + "/mcp/server-card"
       }
     }
@@ -7486,7 +7527,7 @@ function handleManifest() {
 var CACHE_TTL_MS = 30 * 60 * 1e3;
 var RETRY_MS = 5 * 60 * 1e3;
 // The accounts are part of the key, so changing one in site.config.js never shows old numbers
-var KV_KEY = "stats:v5:" + [YOUTUBE_HANDLE, GITHUB_USER, GITHUB_FEATURED, TELEGRAM_CHANNEL].join("|").slice(0, 400);
+var KV_KEY = "stats:v5:" + [YOUTUBE_HANDLE, GITHUB_USER, GITHUB_FEATURED, TELEGRAM_CHANNEL, TELEGRAM_POSTS_CHANNEL].join("|").slice(0, 400);
 var SOURCES = ["youtube", "github", "telegram", "videos", "repo", "posts"];
 var OPTIONAL = new Set(["repo", "posts"]);
 var SEC = SITE.sections || {};
@@ -7496,7 +7537,7 @@ var SOURCE_ON = {
   videos: !!YOUTUBE_HANDLE && SEC.videos !== false,
   github: !!GITHUB_USER,
   telegram: !!TELEGRAM_CHANNEL,
-  posts: !!TELEGRAM_CHANNEL && SEC.posts !== false,
+  posts: !!TELEGRAM_POSTS_CHANNEL && SEC.posts !== false,
   repo: !!GITHUB_FEATURED && SEC.project !== false
 };
 function mergeStats(fresh, cached) {
@@ -7902,7 +7943,7 @@ function cleanTgText(h) {
   return chars.length > 180 ? chars.slice(0, 177).join("").trimEnd() + "…" : s;
 }
 async function fetchTelegramPosts() {
-  const res = await fetch("https://t.me/s/" + TELEGRAM_CHANNEL, {
+  const res = await fetch("https://t.me/s/" + TELEGRAM_POSTS_CHANNEL, {
     headers: { "User-Agent": UA, "Accept-Language": "en-US,en;q=0.9" }
   });
   if (!res.ok) throw new Error("HTTP " + res.status);
@@ -7920,7 +7961,7 @@ async function fetchTelegramPosts() {
     posts.push({ n: parseInt(idm[1], 10), text, date, views });
   }
   if (!posts.length) throw new Error("no posts found");
-  return posts.slice(-3).reverse();
+  return posts.slice(-1).reverse();
 }
 function handleOverlay(request, url) {
   if (!DONATE_ON && !Object.keys(LINKS).length) return notFoundResponse("/overlay");

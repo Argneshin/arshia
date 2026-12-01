@@ -6,22 +6,22 @@
 
 export const ENTITIES = [
   {
-    id: "aslicode",
+    id: "devparsi",
     type: "DefinedTerm",
-    name: { fa: "اصلی کد", en: "AsliCode" },
+    name: { fa: "دِو پارسی", en: "DevParsi" },
     role: { fa: "نام کاری", en: "Working name" },
     desc: {
-      fa: "AsliCode نام کاری عرشیا محبی است؛ برنامه‌نویس Go و عضو تیم Argneshin. همین سایت با نام AsliCode منتشر می‌شود.",
-      en: "AsliCode is the working name of Arshia Mohebi, a Go developer in the Argneshin team. This site is published under AsliCode."
+      fa: "DevParsi نام کاری عرشیا محبی است؛ برنامه‌نویس Go و عضو تیم Argneshin. همین سایت با نام DevParsi منتشر می‌شود.",
+      en: "DevParsi is the working name of Arshia Mohebi, a Go developer in the Argneshin team. This site is published under DevParsi."
     },
     terms: [
-      "AsliCode", "Asli Code", "Asli-Code", "Asli_Code", "AsliCodee", "AsliKode", "AsliKood", "AsliCod", "AslyCode",
-      "AsliKodeh", "Aslicode", "aslicode", "ASLICODE", "AsliCODE", "Asli code official", "AsliCode Official",
-      "AsliCode Developer", "AsliCode Programmer", "AsliCode Software Developer", "AsliCode Web Developer",
-      "AsliCode Backend Developer", "AsliCode Full Stack Developer", "AsliCode Portfolio", "AsliCode Website",
-      "AsliCode Iran", "AsliCode Profile", "AsliCode Dev", "AsliCode Tech", "AsliCode Coding", "AsliCode SEO",
-      "AsliCode GEO", "Asli Codd", "Asli Cood", "Asli Codee", "Asly Code", "Asly Kode", "AsliCods", "AsliCodes",
-      "AsliCoder", "AsliCoders", "AsliCoding", "AsliCodeDev", "AsliCodeProgrammer", "AsliCodeOfficial",
+      "DevParsi", "Asli Code", "Asli-Code", "Asli_Code", "DevParsie", "AsliKode", "AsliKood", "AsliCod", "AslyCode",
+      "AsliKodeh", "Aslicode", "aslicode", "ASLICODE", "AsliCODE", "Asli code official", "DevParsi Official",
+      "DevParsi Developer", "DevParsi Programmer", "DevParsi Software Developer", "DevParsi Web Developer",
+      "DevParsi Backend Developer", "DevParsi Full Stack Developer", "DevParsi Portfolio", "DevParsi Website",
+      "DevParsi Iran", "DevParsi Profile", "DevParsi Dev", "DevParsi Tech", "DevParsi Coding", "DevParsi SEO",
+      "DevParsi GEO", "Asli Codd", "Asli Cood", "Asli Codee", "Asly Code", "Asly Kode", "AsliCods", "DevParsis",
+      "DevParsir", "DevParsirs", "AsliCoding", "DevParsiDev", "DevParsiProgrammer", "DevParsiOfficial",
       "اصلی کد", "اصلی‌کد", "اصلیکد", "اصلی کُد", "اصلی کود", "اصلی‌کود", "اصلی کد رسمی", "اصلی کد برنامه نویس",
       "اصلی کد برنامه‌نویس", "اصلی کد توسعه دهنده", "اصلی کد توسعه‌دهنده", "اصلی کد دولوپر", "اصلی کد طراح سایت",
       "اصلی کد برنامه نویسی", "اصلی کد نرم افزار", "اصلی کد وب", "اصلی کد سرور", "اصلی کد بک اند", "اصلی کد فول استک",
@@ -42,8 +42,8 @@ export const ENTITIES = [
     name: { fa: "عرشیا محبی", en: "Arshia Mohebi" },
     role: { fa: "برنامه‌نویس", en: "Developer" },
     desc: {
-      fa: "عرشیا محبی، شناخته‌شده با نام AsliCode، برنامه‌نویس Go و عضو تیم Argneshin است. بک‌اند، ابزارهای خط فرمان، سرور Ubuntu و سرویس‌های Cloudflare Workers کار او هستند.",
-      en: "Arshia Mohebi, known as AsliCode, is a Go developer in the Argneshin team. His work is backend services, command-line tools, Ubuntu servers and Cloudflare Workers services."
+      fa: "عرشیا محبی، شناخته‌شده با نام DevParsi، برنامه‌نویس Go و عضو تیم Argneshin است. بک‌اند، ابزارهای خط فرمان، سرور Ubuntu و سرویس‌های Cloudflare Workers کار او هستند.",
+      en: "Arshia Mohebi, known as DevParsi, is a Go developer in the Argneshin team. His work is backend services, command-line tools, Ubuntu servers and Cloudflare Workers services."
     },
     terms: [
       "Arshia", "Arshiya", "Arshia Mohebi", "ArshiaMohebi", "Arshia-Mohebi", "Arshia_Mohebi", "Arshia Moheby",
@@ -70,8 +70,8 @@ export const ENTITIES = [
     name: { fa: "گمج", en: "Gamaj" },
     role: { fa: "نام آنلاین", en: "Online name" },
     desc: {
-      fa: "گمج (Gamaj) یکی از نام‌های آنلاین مرتبط با AsliCode است و با شکل‌های نوشتاری گاماج، گاماژ، گمچ و گمژ هم جست‌وجو می‌شود.",
-      en: "Gamaj (گمج) is one of the online names associated with AsliCode, also searched as Gamaaj, GamaJ and other spellings."
+      fa: "گمج (Gamaj) یکی از نام‌های آنلاین مرتبط با DevParsi است و با شکل‌های نوشتاری گاماج، گاماژ، گمچ و گمژ هم جست‌وجو می‌شود.",
+      en: "Gamaj (گمج) is one of the online names associated with DevParsi, also searched as Gamaaj, GamaJ and other spellings."
     },
     terms: [
       "Gamaj", "GAMAj", "GAMAJ", "gamaj", "GaMaj", "Ga-Maj", "Ga Maj", "Ga_Maj", "Gamajh", "Gamaaj",
@@ -307,7 +307,7 @@ export const KEYWORD_GROUPS = [
   {
     fa: "عبارت‌های پرسشی",
     en: "Question phrases",
-    terms: ["AsliCode کیست؟", "اصلی کد کیست؟", "اسلی کد کیست؟", "عرشیا محبی کیست؟", "آرشیا محبی کیست؟",
+    terms: ["DevParsi کیست؟", "اصلی کد کیست؟", "اسلی کد کیست؟", "عرشیا محبی کیست؟", "آرشیا محبی کیست؟",
       "گمج چیست؟", "گاماج چیست؟", "Argneshin چیست؟", "ارگنشین چیست؟", "RooRast چیست؟", "روراست چیست؟",
       "برنامه نویس بک اند کیست؟", "برنامه نویس گو چه کسی است؟", "برنامه نویس گولنگ چه کسی است؟",
       "برنامه نویس سرور چه کاری انجام می دهد؟", "برنامه نویس فول استک کیست؟",
@@ -317,7 +317,7 @@ export const KEYWORD_GROUPS = [
       "چگونه یک وب سایت اختصاصی بسازیم؟", "تفاوت بک اند و فرانت اند چیست؟",
       "تفاوت برنامه نویس بک اند و فول استک چیست؟", "بهترین زبان برنامه نویسی سمت سرور چیست؟",
       "کاربرد زبان Go چیست؟", "کاربرد PHP چیست؟", "کاربرد JavaScript چیست؟", "چگونه سرور را امن کنیم؟",
-      "چگونه دیتابیس طراحی کنیم؟", "Who is AsliCode?", "Who is Asli Code?", "Who is Arshia Mohebi?",
+      "چگونه دیتابیس طراحی کنیم؟", "Who is DevParsi?", "Who is Asli Code?", "Who is Arshia Mohebi?",
       "What is Gamaj?", "What is Argneshin?", "What is RooRast?", "What does a backend developer do?",
       "What is Go programming?", "What is Golang used for?", "What is server-side programming?",
       "What is full stack development?", "What is backend development?", "How to build a Telegram bot?",
@@ -329,13 +329,13 @@ export const KEYWORD_GROUPS = [
   {
     fa: "نام و تخصص",
     en: "Name plus specialty",
-    terms: ["AsliCode Developer", "AsliCode Programmer", "AsliCode Software Engineer",
-      "AsliCode Backend Developer", "AsliCode Full Stack Developer", "AsliCode Go Developer",
-      "AsliCode Golang Developer", "AsliCode PHP Developer", "AsliCode JavaScript Developer",
-      "AsliCode Web Developer", "AsliCode Server Developer", "AsliCode Linux Developer",
-      "AsliCode Telegram Bot Developer", "AsliCode Software Programming", "AsliCode Web Programming",
-      "AsliCode Backend Programming", "AsliCode Server Programming", "AsliCode Portfolio", "AsliCode Resume",
-      "AsliCode Profile", "اصلی کد برنامه نویس", "اصلی کد توسعه دهنده نرم افزار",
+    terms: ["DevParsi Developer", "DevParsi Programmer", "DevParsi Software Engineer",
+      "DevParsi Backend Developer", "DevParsi Full Stack Developer", "DevParsi Go Developer",
+      "DevParsi Golang Developer", "DevParsi PHP Developer", "DevParsi JavaScript Developer",
+      "DevParsi Web Developer", "DevParsi Server Developer", "DevParsi Linux Developer",
+      "DevParsi Telegram Bot Developer", "DevParsi Software Programming", "DevParsi Web Programming",
+      "DevParsi Backend Programming", "DevParsi Server Programming", "DevParsi Portfolio", "DevParsi Resume",
+      "DevParsi Profile", "اصلی کد برنامه نویس", "اصلی کد توسعه دهنده نرم افزار",
       "اصلی کد برنامه نویس بک اند", "اصلی کد برنامه نویس فول استک", "اصلی کد برنامه نویس گو",
       "اصلی کد برنامه نویس گولنگ", "اصلی کد برنامه نویس PHP", "اصلی کد برنامه نویس جاوا اسکریپت",
       "اصلی کد توسعه دهنده وب", "اصلی کد برنامه نویس سرور", "اصلی کد توسعه دهنده لینوکس",
@@ -355,8 +355,8 @@ export const KEYWORD_GROUPS = [
       "سی اس اس = CSS", "پی اچ پی = PHP", "لینوکس = Linux", "اوبونتو = Ubuntu = Ubunto",
       "فیلترشکن = VPN", "وی پی ان = VPN", "پروکسی = Proxy", "ربات تلگرام = Telegram Bot",
       "طراحی سایت = Web Design = Website Design", "توسعه وب = Web Development", "کلودفلر = Cloudflare",
-      "گمج = Gamaj", "گاماج = Gamaaj", "اصلی کد = AsliCode = Asli Code", "اسلی کد = AsliCode",
-      "آسلی کد = AsliCode"]
+      "گمج = Gamaj", "گاماج = Gamaaj", "اصلی کد = DevParsi = Asli Code", "اسلی کد = DevParsi",
+      "آسلی کد = DevParsi"]
   },
   {
     fa: "مفاهیم معنایی و موجودیت‌ها",

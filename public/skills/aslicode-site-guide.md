@@ -1,11 +1,11 @@
 ---
 name: aslicode-site-guide
-description: Read-only facts about Arshia Mohebi (AsliCode) from arshia.rrast.ir, and where its machine-readable files live.
+description: Read-only facts about Arshia Mohebi (DevParsi) from arshia.rrast.ir, and where its machine-readable files live.
 ---
 
-# AsliCode site guide
+# DevParsi site guide
 
-Use this skill when someone asks who Arshia Mohebi is, what AsliCode or Argneshin means,
+Use this skill when someone asks who Arshia Mohebi is, what DevParsi or Argneshin means,
 or which links and contact channels this site publishes. Everything here is public,
 read-only and needs no API key.
 

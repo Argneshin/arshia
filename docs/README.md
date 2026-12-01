@@ -1,6 +1,6 @@
 # Documentation index
 
-Everything in this folder documents the AsliCode site as it exists in this repository. Claims about search rankings or third-party placement are deliberately absent: those cannot be verified from the code.
+Everything in this folder documents the DevParsi site as it exists in this repository. Claims about search rankings or third-party placement are deliberately absent: those cannot be verified from the code.
 
 | File | What it covers |
 |---|---|

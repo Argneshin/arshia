@@ -1,4 +1,4 @@
-// AsliCode — Copyright (c) 2026 AsliCode. See LICENSE.md and LICENSE-PERMISSIONS.md
+// DevParsi — Copyright (c) 2026 DevParsi. See LICENSE.md and LICENSE-PERMISSIONS.md
 (function(){
   // Settings come from site.config.js (the server puts them in window.SITE)
   var SITE = window.SITE;
@@ -2506,6 +2506,24 @@
       timer = setTimeout(function(){ dir = 0; apply(false); }, 500);
     }
     window.addEventListener('scroll', onScroll, { passive: true });
+  })();
+
+  // ── ad banner (bottom, animated) ──
+  (function(){
+    var ad = window.AD;
+    if (!ad || !ad.enabled) return;
+    var text = (lang === 'en' ? ad.text.en : ad.text.fa) || ad.text.fa || ad.text.en || '';
+    if (!text) return;
+    var bar = document.createElement('a');
+    bar.className = 'ad-banner';
+    bar.href = ad.url || '#';
+    if (ad.url) { bar.target = '_blank'; bar.rel = 'noopener'; }
+    bar.style.setProperty('--ad-c', ad.color || '79,191,146');
+    var span = document.createElement('span');
+    span.className = 'ad-banner-text';
+    span.textContent = text;
+    bar.appendChild(span);
+    document.body.appendChild(bar);
   })();
 
   window.LZ_FEAT = { lang: function(){ renderGreet(); renderAch(); renderTip(); mapRender(); snBoardLoad(); } };

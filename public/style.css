@@ -1,4 +1,4 @@
-/* AsliCode — Copyright (c) 2026 AsliCode. See LICENSE.md and LICENSE-PERMISSIONS.md */
+/* DevParsi — Copyright (c) 2026 DevParsi. See LICENSE.md and LICENSE-PERMISSIONS.md */
 :root{
   --bg: #f4faf6;
   --accent-1: #3f9e78;
@@ -1846,3 +1846,28 @@ main:focus{ outline:none; }
 [data-inset="75%"] { inset-inline-start: 75%; }
 
 .gb-note { text-align: center; color: var(--muted); }
+
+/* ── Ad banner (bottom, animated) ── */
+.ad-banner {
+  position: fixed;
+  inset-inline: 0;
+  bottom: 0;
+  z-index: 90;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 16px;
+  text-decoration: none;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+  background: linear-gradient(90deg, rgba(var(--ad-c, 79,191,146), .92), rgba(var(--ad-c, 79,191,146), .72));
+  backdrop-filter: blur(6px);
+  box-shadow: 0 -4px 18px rgba(0,0,0,.25);
+  animation: adSlideUp .45s ease-out both, adPulse 3.2s ease-in-out 1s infinite;
+}
+.ad-banner-text { display: inline-block; animation: adMarquee 12s linear infinite; white-space: nowrap; }
+@keyframes adSlideUp { from { transform: translateY(100%); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+@keyframes adPulse { 0%,100% { filter: brightness(1); } 50% { filter: brightness(1.12); } }
+@keyframes adMarquee { 0% { transform: translateX(0); } 50% { transform: translateX(4px); } 100% { transform: translateX(0); } }

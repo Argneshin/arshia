@@ -1,8 +1,8 @@
 <div align="center">
 
-<img src="public/logo.png" width="96" alt="AsliCode" />
+<img src="public/logo.png" width="96" alt="DevParsi" />
 
-# AsliCode
+# DevParsi
 
 **Your own animated link page. Free, on Cloudflare, with one config file.**
 
@@ -64,7 +64,7 @@ The NoaPay API key and webhook secret are edited at `/admin?tab=payments` and st
 
 ### SEO, structured data and keyword coverage
 
-The site has a sitemap, `robots.txt`, `llms.txt`, `index.md`, per-page `.md` twins, a schema map, JSON-LD, an OpenAPI document and an agent card. `/entities`, `/entities.md` and `/keywords.txt` are generated from one source, [`src/lexicon.js`](src/lexicon.js): 1,224 unique terms across 17 topic groups and 5 entities (the person, AsliCode, GAMAG, Argneshin and Roorast), including Persian and English spellings.
+The site has a sitemap, `robots.txt`, `llms.txt`, `index.md`, per-page `.md` twins, a schema map, JSON-LD, an OpenAPI document and an agent card. `/entities`, `/entities.md` and `/keywords.txt` are generated from one source, [`src/lexicon.js`](src/lexicon.js): 1,224 unique terms across 17 topic groups and 5 entities (the person, DevParsi, GAMAG, Argneshin and Roorast), including Persian and English spellings.
 
 What was actually done with those words, what was not, and every term are in [docs/keywords.md](docs/keywords.md). The short honest version: the terms are used in visible copy, entity pages, structured data and machine-readable files; no ranking, Search Console coverage or third-party placement is claimed here.
 
@@ -205,4 +205,4 @@ Free to use and change, **not for sale**: [PolyForm Noncommercial 1.0.0](LICENSE
 
 - ✅ Run it for yourself, your channel or your own business
 - ✅ Change anything, and share your version for free with the license files kept
-- ⛔ Selling it, or charging for its setup, hosting or customisation. Only AsliCode may sell it
+- ⛔ Selling it, or charging for its setup, hosting or customisation. Only DevParsi may sell it

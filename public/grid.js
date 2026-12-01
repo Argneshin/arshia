@@ -1,4 +1,4 @@
-// AsliCode — Copyright (c) 2026 AsliCode. See LICENSE.md and LICENSE-PERMISSIONS.md
+// DevParsi — Copyright (c) 2026 DevParsi. See LICENSE.md and LICENSE-PERMISSIONS.md
 (function(){
   var canvas = document.getElementById('kinetic-grid');
   var ctx = canvas.getContext('2d');

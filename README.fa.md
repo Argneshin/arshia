@@ -1,8 +1,8 @@
 <div dir="rtl" align="center">
 
-<img src="public/logo.png" width="96" alt="AsliCode" />
+<img src="public/logo.png" width="96" alt="DevParsi" />
 
-# AsliCode
+# DevParsi
 
 **صفحه‌ی لینک شخصی خودت؛ متحرک، رایگان، روی کلودفلر و فقط با یک فایل تنظیمات.**
 
@@ -66,7 +66,7 @@
 
 ### سئو، داده ساختاریافته و پوشش کلیدواژه
 
-سایت سایت‌مپ، `robots.txt`، `llms.txt`، `index.md`، نسخهٔ `.md` صفحه‌ها، schema map، JSON-LD، سند OpenAPI و agent card دارد. `/entities`، `/entities.md` و `/keywords.txt` از یک منبع ساخته می‌شوند: [`src/lexicon.js`](src/lexicon.js) با ۱٬۲۲۴ کلمهٔ یکتا در ۱۷ گروه موضوعی و ۵ موجودیت (شخص، AsliCode، GAMAG، Argneshin و Roorast)، شامل شکل‌های فارسی و انگلیسی.
+سایت سایت‌مپ، `robots.txt`، `llms.txt`، `index.md`، نسخهٔ `.md` صفحه‌ها، schema map، JSON-LD، سند OpenAPI و agent card دارد. `/entities`، `/entities.md` و `/keywords.txt` از یک منبع ساخته می‌شوند: [`src/lexicon.js`](src/lexicon.js) با ۱٬۲۲۴ کلمهٔ یکتا در ۱۷ گروه موضوعی و ۵ موجودیت (شخص، DevParsi، GAMAG، Argneshin و Roorast)، شامل شکل‌های فارسی و انگلیسی.
 
 اینکه دقیقاً روی چه کلماتی کار شد، چه کاری شد و چه کاری **نشد**، با فهرست کامل همهٔ کلمه‌ها در [docs/keywords.fa.md](docs/keywords.fa.md) آمده است. خلاصهٔ صادقانه: کلمه‌ها در متن دیده‌شدنی، صفحهٔ موجودیت‌ها، داده ساختاریافته و فایل‌های ماشین‌خوان استفاده شده‌اند؛ اینجا هیچ رتبه، پوشش سرچ کنسول یا حضور در سایت سوم را ادعا نمی‌کنیم.
 
@@ -221,6 +221,6 @@ git merge upstream/main --allow-unrelated-histories
 
 - ✅ استفاده برای خودت، کانالت یا کسب‌وکار خودت
 - ✅ تغییر هر جای کد و انتشار رایگان نسخه‌ی خودت، با نگه داشتن فایل‌های لایسنس
-- ⛔ فروش پروژه، یا پول گرفتن برای نصب، میزبانی و سفارشی‌سازی. فقط AsliCode می‌تونه بفروشه
+- ⛔ فروش پروژه، یا پول گرفتن برای نصب، میزبانی و سفارشی‌سازی. فقط DevParsi می‌تونه بفروشه
 
 </div>
