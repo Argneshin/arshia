@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex,nofollow" />
 <title>{{name}} · Overlay</title>
 <link rel="stylesheet" href="/fonts.css" />
-<style>
+<style nonce="{{CSP_NONCE}}">
   *{ box-sizing: border-box; }
   [hidden]{ display:none !important; }
   html{ font-size: calc(16px * var(--scale, 1)); }
@@ -48,6 +48,9 @@
   .fill::before{ content:""; position:absolute; inset:0; background:repeating-linear-gradient(115deg,rgba(255,255,255,.22) 0 10px,transparent 10px 20px); background-size:28px 100%; animation:stripes 1.2s linear infinite; }
   .fill::after{ content:""; position:absolute; inset-block:0; inset-inline-end:0; width:14px; background:rgba(255,255,255,.8); filter:blur(6px); }
   .tick{ position:absolute; top:.4rem; bottom:.4rem; width:1px; background:rgba(31,94,70,.18); }
+  .tick[data-inset="25%"]{ inset-inline-start: 25%; }
+  .tick[data-inset="50%"]{ inset-inline-start: 50%; }
+  .tick[data-inset="75%"]{ inset-inline-start: 75%; }
   .tpct{ position:absolute; inset:0; display:flex; align-items:center; justify-content:center; direction:ltr; font:700 .88rem 'JetBrains Mono',monospace; text-shadow:0 1px 4px rgba(255,255,255,.8); color: #123b2c; }
 
   .podium{ display:grid; grid-template-columns:1fr 1fr; gap:.6rem; margin-top:.15rem; }
@@ -201,7 +204,7 @@
     <div class="goalname" data-part="goal"><b id="goalLbl">هدف:</b><span id="gname">{{title}}</span></div>
     <div class="tank" id="tank" data-part="goal">
       <div class="fill" id="dfill"></div>
-      <i class="tick" style="inset-inline-start:25%"></i><i class="tick" style="inset-inline-start:50%"></i><i class="tick" style="inset-inline-start:75%"></i>
+      <i class="tick" data-inset="25%"></i><i class="tick" data-inset="50%"></i><i class="tick" data-inset="75%"></i>
       <span class="tpct" id="dpct">0%</span>
     </div>
     <div class="podium" id="podium" data-part="top"></div>
@@ -226,8 +229,12 @@
 
 </div>
 
-<script>
+<script nonce="{{CSP_NONCE}}">
 (function(){
+  window.CSP_NONCE = "{{CSP_NONCE}}";
+  var _dynCss = null, _dynRules = {};
+  function dynCss(){ if(!_dynCss){ _dynCss = document.createElement('style'); _dynCss.nonce = window.CSP_NONCE || ''; document.head.appendChild(_dynCss); } return _dynCss; }
+  function ensureRule(sel, decl){ var key = sel + '{' + decl + '}'; if (_dynRules[key]) return; _dynRules[key] = 1; try { dynCss().sheet.insertRule(key, dynCss().sheet.cssRules.length); } catch(e){} }
   var Q = new URLSearchParams(location.search);
   var lang = Q.get('lang') === 'en' ? 'en' : 'fa';
   var root = document.documentElement;
@@ -296,13 +303,15 @@
       if (!d) return;
       var box = document.createElement('div');
       box.className = 'pod p' + (i + 1);
-      box.style.animationDelay = (i * 0.12) + 's';
+      box.setAttribute('data-animdelay', (i * 0.12).toFixed(2) + 's');
+      ensureRule('.pod[data-animdelay="' + (i * 0.12).toFixed(2) + 's"]', 'animation-delay: ' + (i * 0.12).toFixed(2) + 's');
       if (i === 0) {
         SPARKS.forEach(function(q){
           var s1 = document.createElement('i');
           s1.className = 'spark'; s1.textContent = '✦';
-          s1.style.setProperty('--x', q[0]); s1.style.setProperty('--y', q[1]);
-          s1.style.setProperty('--d', q[2]); s1.style.setProperty('--sz', q[3]);
+          s1.setAttribute('data-x', q[0]); s1.setAttribute('data-y', q[1]);
+          s1.setAttribute('data-d', q[2]); s1.setAttribute('data-sz', q[3]);
+          ensureRule('.spark[data-x="' + q[0] + '"][data-y="' + q[1] + '"][data-d="' + q[2] + '"][data-sz="' + q[3] + '"]', '--x:' + q[0] + ';--y:' + q[1] + ';--d:' + q[2] + ';--sz:' + q[3]);
           box.appendChild(s1);
         });
       }
@@ -473,7 +482,8 @@
   function paintLink(){
     var it = ITEMS[li];
     var box = el('links');
-    box.style.setProperty('--c', it.c);
+    box.setAttribute('data-c', it.c);
+    ensureRule('.links[data-c="' + it.c + '"]', '--c:' + it.c);
     el('lqr').innerHTML = QRS[it.k] || '';
     el('lname').textContent = lang === 'fa' ? it.fa : it.en;
     el('lurl').textContent = HOST + '/' + it.k;

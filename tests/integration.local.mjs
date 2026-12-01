@@ -46,6 +46,11 @@ const paidEvent = (token, total, extra = {}) => Object.assign({ event: "payment.
 async function main() {
   const home = await fetch(BASE + "/");
   check("home page answers 200", home.status === 200, String(home.status));
+  const csp = home.headers.get("content-security-policy") || "";
+  const scriptSrc = (csp.match(/script-src ([^;]*)/) || [])[1] || "";
+  const styleSrc = (csp.match(/style-src ([^;]*)/) || [])[1] || "";
+  check("CSP script-src does not allow unsafe-inline", !scriptSrc.includes("unsafe-inline"), scriptSrc);
+  check("CSP style-src does not allow unsafe-inline", !styleSrc.includes("unsafe-inline"), styleSrc);
   for (const p of ["/shop", "/pricing", "/blog", "/blog/feed.xml", "/sitemap.xml", "/llms.txt", "/entities", "/developers"]) {
     const r = await fetch(BASE + p);
     check("route " + p + " answers 200", r.status === 200, String(r.status));

@@ -371,7 +371,12 @@ function copyChip(text) {
 }
 var GO_ARROW = '<svg class="qgo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>';
 function extraLinksHtml(lang) {
-  return EXTRA_LINKS.map((l) => '<a class="qrow" style="--c:' + (/^[\d, ]+$/.test(l.color || "") ? l.color : "79,191,146") + '" href="' + (/^http/i.test(l.url) ? "/go/" + l.id : escHtml(l.url)) + '" target="_blank" rel="noopener"><span class="icon-wrap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">' + (Object.prototype.hasOwnProperty.call(ICONS, l.icon) ? ICONS[l.icon] : ICONS.globe) + '</svg></span><span class="label" data-i18n="link_' + l.id + '">' + escHtml(tr(l.label, lang) || l.id) + "</span>" + (l.handle ? copyChip(l.handle) : GO_ARROW) + "</a>").join("\n        ");
+  return EXTRA_LINKS.map((l) => '<a class="qrow" data-c="' + (/^[\d, ]+$/.test(l.color || "") ? l.color : "79,191,146") + '" href="' + (/^http/i.test(l.url) ? "/go/" + l.id : escHtml(l.url)) + '" target="_blank" rel="noopener"><span class="icon-wrap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">' + (Object.prototype.hasOwnProperty.call(ICONS, l.icon) ? ICONS[l.icon] : ICONS.globe) + '</svg></span><span class="label" data-i18n="link_' + l.id + '">' + escHtml(tr(l.label, lang) || l.id) + "</span>" + (l.handle ? copyChip(l.handle) : GO_ARROW) + "</a>").join("\n        ");
+}
+function extraLinksCss() {
+  const colors = new Set(EXTRA_LINKS.map((l) => (/^[\d, ]+$/.test(l.color || "") ? l.color : "79,191,146")));
+  colors.add("79,191,146");
+  return [...colors].map((c) => '.qrow[data-c="' + c + '"]{--c:' + c + '}').join('');
 }
 // Names of the parts that are off; the page hides them with CSS (.off-<name>)
 function offParts() {
@@ -579,6 +584,7 @@ function renderHome(origin, lang, qr) {
     donateButton: escHtml(DONATE.button ? tr(DONATE.button.label, lang) : ""),
     cryptoButton: escHtml(DONATE.crypto ? tr(DONATE.crypto.label, lang) : ""),
     extraLinks: extraLinksHtml(lang),
+    extraLinksCss: extraLinksCss(),
     jsonLd: scriptJson(jsonLd),
     site: scriptJson(clientSite()),
     qr
@@ -643,11 +649,14 @@ function renderNotFound(path, lang) {
     css: PROSE_CSS + A11Y_CSS + NF_CSS
   });
 }
-// the home page runs inline scripts/styles of its own and talks to its own origin.
-// Cloudflare Web Analytics injects its beacon at the edge, so the two insights
-// hosts are allowed: the script itself and the RUM endpoint it posts to.
-var PAGE_CSP = "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https://cloudflareinsights.com; media-src 'self' data: blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'";
-function withSecurityHeaders(request, res) {
+// Both script-src and style-src now use a per-request nonce (added in
+// withSecurityHeaders); neither needs 'unsafe-inline'. All inline style="…"
+// attributes have been converted to classes/data attributes, and all <style>
+// elements carry the nonce. Cloudflare Web Analytics injects its beacon at the
+// edge, so the two insights hosts are allowed: the script itself and the RUM
+// endpoint it posts to.
+var PAGE_CSP = "default-src 'self'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https://cloudflareinsights.com; media-src 'self' data: blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'";
+async function withSecurityHeaders(request, res) {
   let h;
   try {
     h = new Headers(res.headers);
@@ -660,10 +669,28 @@ function withSecurityHeaders(request, res) {
   h.set("permissions-policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=()");
   h.set("strict-transport-security", "max-age=31536000");
   if (path !== "/overlay") h.set("x-frame-options", "SAMEORIGIN");
-  if (path !== "/overlay" && (h.get("content-type") || "").indexOf("text/html") === 0) h.set("content-security-policy", PAGE_CSP);
+  const isHtml = (h.get("content-type") || "").indexOf("text/html") === 0;
+  let body = res.body;
+  if (isHtml && path !== "/overlay") {
+    const nonce = (typeof crypto !== "undefined" && crypto.randomUUID) ? crypto.randomUUID().replace(/-/g, "") : (Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2));
+    const csp = PAGE_CSP
+      .replace("script-src 'self' https://static.cloudflareinsights.com", "script-src 'self' 'nonce-" + nonce + "' https://static.cloudflareinsights.com")
+      .replace("style-src 'self'", "style-src 'self' 'nonce-" + nonce + "'");
+    h.set("content-security-policy", csp);
+    try {
+      const text = await res.text();
+      body = text.split("{{CSP_NONCE}}").join(nonce);
+      h.delete("content-length");
+      h.delete("etag");
+    } catch (e) {
+      body = res.body;
+    }
+  }
   // RFC 8288 discovery: an agent learns where the sitemap, the markdown twin and
   // the machine-readable catalogs are before it parses a single page.
-  if (!h.has("link") && (h.get("content-type") || "").indexOf("text/html") === 0) {
+  // RFC 8288 discovery: an agent learns where the sitemap, the markdown twin and
+  // the machine-readable catalogs are before it parses a single page.
+  if (!h.has("link") && isHtml) {
     const base = SEO_SITE || new URL(request.url).origin;
     const twin = mdTwin(path);
     const parts = ['<' + base + '/sitemap.xml>; rel="sitemap"; type="application/xml"'];
@@ -672,11 +699,11 @@ function withSecurityHeaders(request, res) {
     parts.push('<' + base + '/.well-known/ard.json>; rel="ard"; type="application/json"');
     h.set("link", parts.join(", "));
   }
-  return new Response(res.body, { status: res.status, statusText: res.statusText, headers: h });
+  return new Response(body, { status: res.status, statusText: res.statusText, headers: h });
 }
 var baseFetch = worker_default.fetch;
 worker_default.fetch = async function(request, env, ctx) {
-  return withSecurityHeaders(request, await baseFetch.call(worker_default, request, env, ctx));
+  return await withSecurityHeaders(request, await baseFetch.call(worker_default, request, env, ctx));
 };
 
 async function meInfo(request, env) {
@@ -1123,11 +1150,42 @@ async function memo(key, ttlMs, fn) {
 function withTimeout(p, ms) {
   return Promise.race([p, new Promise((resolve) => setTimeout(() => resolve(void 0), ms))]);
 }
-// KV has no atomic append. This queue removes same-isolate races for the
-// read-modify-write lists (guestbook, snake); two isolates can still write at
-// the same time, which is why every list write is merge-safe and bounded.
+// Cross-isolate lock for the read-modify-write lists (guestbook, snake).
+// The in-isolate Map below is only a fallback for environments where the
+// Durable Object binding is not present (e.g. unit tests); the real lock is
+// the `LOCK_DO` Durable Object, whose single instance serialises writers
+// across every isolate, so concurrent posts can no longer drop each other.
 var kvLocks = new Map();
-async function withKvLock(key, fn) {
+async function withKvLock(env, key, fn) {
+  const ns = env && env.LOCK_DO;
+  if (ns) {
+    try {
+      const id = ns.idFromName("global");
+      const stub = ns.get(id);
+      const acqRes = await stub.fetch("https://lock/acquire", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ key: String(key || "global") })
+      });
+      if (acqRes.ok) {
+        const { token } = await acqRes.json();
+        try {
+          return await fn();
+        } finally {
+          try {
+            await stub.fetch("https://lock/release", {
+              method: "POST",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({ token })
+            });
+          } catch (e) {
+          }
+        }
+      }
+    } catch (e) {
+    }
+  }
+  // Fallback: in-isolate queue (single isolate only).
   const tail = kvLocks.get(key) || Promise.resolve();
   let release;
   const mine = new Promise((r) => { release = r; });
@@ -1443,6 +1501,7 @@ function countryLabel(code) {
   return flag + name;
 }
 function renderStatsHtml(total, days, titles, sincePaths) {
+  const _hVals = new Set(), _pVals = new Set(), _wVals = new Set();
   const dayList = (n) => Array.from({ length: n }, (_, i) => new Date(Date.now() - i * 864e5).toISOString().slice(0, 10));
   const val = (d, k) => days[d] && days[d][k] || 0;
   const sum = (n, k) => dayList(n).reduce((s, d) => s + val(d, k), 0);
@@ -1455,7 +1514,7 @@ function renderStatsHtml(total, days, titles, sincePaths) {
   const clicks = last14.map(clicksOf);
   const max = Math.max(1, ...views, ...clicks);
   const bars = last14.map(
-    (d, i) => '<div class="day" title="' + d + ": " + views[i] + " views, " + clicks[i] + ' clicks"><div class="b v" style="height:' + Math.round(views[i] / max * 100) + '%"></div><div class="b c" style="height:' + Math.round(clicks[i] / max * 100) + '%"></div><span>' + d.slice(5) + "</span></div>"
+    (d, i) => { const hv = Math.round(views[i] / max * 100), hc = Math.round(clicks[i] / max * 100); _hVals.add(hv); _hVals.add(hc); return '<div class="day" title="' + d + ": " + views[i] + " views, " + clicks[i] + ' clicks"><div class="b v" data-h="' + hv + '%"></div><div class="b c" data-h="' + hc + '%"></div><span>' + d.slice(5) + "</span></div>"; }
   ).join("");
   const topRows = (prefix, nameOf) => {
     const keys = new Set(Object.keys(total).filter((k) => k.startsWith(prefix)));
@@ -1464,7 +1523,7 @@ function renderStatsHtml(total, days, titles, sincePaths) {
     const grand = list.reduce((s, r) => s + r.all, 0) || 1;
     if (!list.length) return '<tr><td colspan="3" class="empty">No data yet</td></tr>';
     return list.map(
-      (r) => '<tr><td class="bar" style="--p:' + Math.round(r.all / grand * 100) + '%">' + escHtml(r.name) + "</td><td>" + r.all + "</td><td>" + r.d30 + "</td></tr>"
+      (r) => { const pv = Math.round(r.all / grand * 100); _pVals.add(pv); return '<tr><td class="bar" data-p="' + pv + '%">' + escHtml(r.name) + "</td><td>" + r.all + "</td><td>" + r.d30 + "</td></tr>"; }
     ).join("");
   };
   // Per page and per post. The key is the path, so both language variants of a
@@ -1477,26 +1536,27 @@ function renderStatsHtml(total, days, titles, sincePaths) {
   }).sort((a, b) => b.d30 - a.d30 || b.all - a.all);
   const pageMax = Math.max(1, ...paths.map((p) => p.all));
   const pageTable = paths.length ? paths.slice(0, 20).map(
-    (p) => '<tr><td class="bar" style="--p:' + Math.round(p.all / pageMax * 100) + '%"><a href="' + escHtml(p.path) + '" title="' + escHtml(p.path) + '">' + escHtml(p.name) + "</a></td><td>" + p.all + "</td><td>" + p.d7 + "</td><td>" + p.d30 + "</td></tr>"
+    (p) => { const pv = Math.round(p.all / pageMax * 100); _pVals.add(pv); return '<tr><td class="bar" data-p="' + pv + '%"><a href="' + escHtml(p.path) + '" title="' + escHtml(p.path) + '">' + escHtml(p.name) + "</a></td><td>" + p.all + "</td><td>" + p.d7 + "</td><td>" + p.d30 + "</td></tr>"; }
   ).join("") : '<tr><td colspan="4" class="empty">No page views yet</td></tr>';
   const topPages = paths.slice(0, 10).sort((a, b) => b.d30 - a.d30);
   const chartMax = Math.max(1, ...topPages.map((p) => p.d30));
   const pageChart = topPages.length ? topPages.map(
-    (p) => '<div class="hbar" title="' + escHtml(p.path) + ": " + p.d30 + ' views in 30 days"><span class="lbl">' + escHtml(p.name) + '</span><span class="track"><i style="width:' + Math.max(2, Math.round(p.d30 / chartMax * 100)) + '%"></i></span><b>' + p.d30 + "</b></div>"
+    (p) => { const wv = Math.max(2, Math.round(p.d30 / chartMax * 100)); _wVals.add(wv); return '<div class="hbar" title="' + escHtml(p.path) + ": " + p.d30 + ' views in 30 days"><span class="lbl">' + escHtml(p.name) + '</span><span class="track"><i data-w="' + wv + '%"></i></span><b>' + p.d30 + "</b></div>"; }
   ).join("") : '<p class="empty">No page views yet.</p>';
   // The day per-page counting started, so the numbers are not read as the full history.
   const pages = "<h2>Views by page</h2><div class=\"hbars\">" + pageChart + "</div>" +
     '<table><thead><tr><th>Page or post</th><th>Total</th><th>7 days</th><th>30 days</th></tr></thead><tbody>' + pageTable + "</tbody></table>" +
     (sincePaths ? '<p class="note">Per-page counting starts on ' + escHtml(sincePaths) + "; the page-view total above also holds the views from before that day.</p>" : "");
   const breakdown = "<h2>Traffic sources</h2><table><thead><tr><th></th><th>Total</th><th>30 days</th></tr></thead><tbody>" + topRows("s:", (n) => n) + "</tbody></table><h2>Countries</h2><table><thead><tr><th></th><th>Total</th><th>30 days</th></tr></thead><tbody>" + topRows("c:", countryLabel) + "</tbody></table>";
-  return '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>' + escHtml(SITE.name) + ' · stats</title><style>body{margin:0;background:#f4faf6;color:#1f322b;font:15px/1.6 system-ui,sans-serif;padding:24px}main{max-width:640px;margin:0 auto}h1{font-size:1.3rem;margin:0 0 4px}p{color:#4f6a5d;margin:0 0 20px;font-size:.85rem}table{width:100%;border-collapse:collapse;background:#ffffff;border:1px solid rgba(31,94,70,.14);border-radius:14px;overflow:hidden}th,td{padding:10px 14px;text-align:right;border-bottom:1px solid rgba(31,94,70,.1)}th:first-child,td:first-child{text-align:left}th{color:#4f6a5d;font-weight:500;font-size:.8rem}tr:last-child td{border-bottom:0}td:not(:first-child){font-variant-numeric:tabular-nums;font-weight:600}.chart{display:flex;gap:6px;align-items:flex-end;height:140px;margin:22px 0 6px;padding:14px;background:#ffffff;border:1px solid rgba(31,94,70,.14);border-radius:14px}.day{flex:1;height:100%;display:flex;align-items:flex-end;gap:2px;position:relative}.b{flex:1;border-radius:3px 3px 0 0;min-height:2px}.v{background:#4aa87f}.c{background:#3f9e78}.day span{position:absolute;bottom:-20px;left:50%;transform:translateX(-50%);font-size:.6rem;color:#4f6a5d}.legend{font-size:.8rem;color:#4f6a5d;margin-top:26px}.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin:0 6px 0 12px}h2{font-size:.95rem;margin:30px 0 10px;color:#4f6a5d}.empty{text-align:center!important;color:#4f6a5d;font-weight:400!important}td.bar{background:linear-gradient(90deg,rgba(122,196,160,.28) var(--p),transparent var(--p))}td.bar a{color:#1f322b;text-decoration:none}td.bar a:hover{text-decoration:underline}.hbars{background:#ffffff;border:1px solid rgba(31,94,70,.14);border-radius:14px;padding:14px 16px;display:grid;gap:8px}.hbar{display:flex;align-items:center;gap:10px;font-size:.78rem;min-width:0}.hbar .lbl{flex:0 0 40%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.hbar .track{flex:1;height:10px;background:rgba(31,94,70,.1);border-radius:5px;overflow:hidden}.hbar .track i{display:block;height:100%;background:#4aa87f;border-radius:5px}.hbar b{flex:0 0 40px;text-align:right;font-variant-numeric:tabular-nums;color:#4f6a5d}.hbars p.empty{margin:0}.note{font-size:.75rem;margin:8px 2px 0}</style></head><body><main><h1>' + escHtml(SITE.name) + ' · stats</h1><p>Private. Counts are batched and approximate; bots are excluded. No IP addresses, cookies or visitor IDs are stored, only aggregate counters: a page view adds one to its path, its source and its country. Both languages of a page count as the same path.</p><table><thead><tr><th></th><th>Total</th><th>7 days</th><th>30 days</th></tr></thead><tbody>' + rows + '</tbody></table><div class="chart">' + bars + '</div><div class="legend"><i style="background:#4aa87f"></i>Page views<i style="background:#3f9e78"></i>Link clicks (last 14 days)</div>' + pages + breakdown + "</main></body></html>";
+  const dynCss = [..._hVals].map((v) => '.b[data-h="' + v + '"]{height:' + v + '}').join('') + [..._pVals].map((v) => 'td.bar[data-p="' + v + '"]{--p:' + v + '}').join('') + [..._wVals].map((v) => '.track i[data-w="' + v + '"]{width:' + v + '}').join('');
+  return '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>' + escHtml(SITE.name) + ' · stats</title><style nonce="{{CSP_NONCE}}">body{margin:0;background:#f4faf6;color:#1f322b;font:15px/1.6 system-ui,sans-serif;padding:24px}main{max-width:640px;margin:0 auto}h1{font-size:1.3rem;margin:0 0 4px}p{color:#4f6a5d;margin:0 0 20px;font-size:.85rem}table{width:100%;border-collapse:collapse;background:#ffffff;border:1px solid rgba(31,94,70,.14);border-radius:14px;overflow:hidden}th,td{padding:10px 14px;text-align:right;border-bottom:1px solid rgba(31,94,70,.1)}th:first-child,td:first-child{text-align:left}th{color:#4f6a5d;font-weight:500;font-size:.8rem}tr:last-child td{border-bottom:0}td:not(:first-child){font-variant-numeric:tabular-nums;font-weight:600}.chart{display:flex;gap:6px;align-items:flex-end;height:140px;margin:22px 0 6px;padding:14px;background:#ffffff;border:1px solid rgba(31,94,70,.14);border-radius:14px}.day{flex:1;height:100%;display:flex;align-items:flex-end;gap:2px;position:relative}.b{flex:1;border-radius:3px 3px 0 0;min-height:2px}.v{background:#4aa87f}.c{background:#3f9e78}.day span{position:absolute;bottom:-20px;left:50%;transform:translateX(-50%);font-size:.6rem;color:#4f6a5d}.legend{font-size:.8rem;color:#4f6a5d;margin-top:26px}.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin:0 6px 0 12px}h2{font-size:.95rem;margin:30px 0 10px;color:#4f6a5d}.empty{text-align:center!important;color:#4f6a5d;font-weight:400!important}td.bar{background:linear-gradient(90deg,rgba(122,196,160,.28) var(--p),transparent var(--p))}td.bar a{color:#1f322b;text-decoration:none}td.bar a:hover{text-decoration:underline}.hbars{background:#ffffff;border:1px solid rgba(31,94,70,.14);border-radius:14px;padding:14px 16px;display:grid;gap:8px}.hbar{display:flex;align-items:center;gap:10px;font-size:.78rem;min-width:0}.hbar .lbl{flex:0 0 40%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.hbar .track{flex:1;height:10px;background:rgba(31,94,70,.1);border-radius:5px;overflow:hidden}.hbar .track i{display:block;height:100%;background:#4aa87f;border-radius:5px}.hbar b{flex:0 0 40px;text-align:right;font-variant-numeric:tabular-nums;color:#4f6a5d}.hbars p.empty{margin:0}.note{font-size:.75rem;margin:8px 2px 0}' + dynCss + '</style></head><body><main><h1>' + escHtml(SITE.name) + ' · stats</h1><p>Private. Counts are batched and approximate; bots are excluded. No IP addresses, cookies or visitor IDs are stored, only aggregate counters: a page view adds one to its path, its source and its country. Both languages of a page count as the same path.</p><table><thead><tr><th></th><th>Total</th><th>7 days</th><th>30 days</th></tr></thead><tbody>' + rows + '</tbody></table><div class="chart">' + bars + '</div><div class="legend"><i class="v"></i>Page views<i class="c"></i>Link clicks (last 14 days)</div>' + pages + breakdown + "</main></body></html>";
 }
 async function handleStatsPage(request, env) {
   const headers = { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-robots-tag": "noindex" };
   const pass = getEnv(env, "STATS_PASSWORD");
   if (!pass) {
     return new Response(
-      "<!DOCTYPE html><meta charset=utf-8><body style='font:16px system-ui;padding:24px;background:#f4faf6;color:#1f322b'><h2>Stats page is disabled</h2><p>Add a <b>Secret</b> named <code>STATS_PASSWORD</code> (10 characters or more) to the Worker, deploy, then reload this page.</p>",
+      "<!DOCTYPE html><meta charset=utf-8><style nonce=\"{{CSP_NONCE}}\">body{font:16px system-ui;padding:24px;background:#f4faf6;color:#1f322b}</style><body><h2>Stats page is disabled</h2><p>Add a <b>Secret</b> named <code>STATS_PASSWORD</code> (10 characters or more) to the Worker, deploy, then reload this page.</p>",
       { status: 503, headers }
     );
   }
@@ -1665,7 +1725,7 @@ async function handleSnake(request, env, ctx, url) {
   const lower = name.toLowerCase();
   // One writer at a time per isolate, and the board is re-read inside the lock
   // so a concurrent submission cannot drop another player's score.
-  const stored = await withKvLock("snake", async () => {
+  const stored = await withKvLock(env, "snake", async () => {
     const rec = await loadSnake(env);
     if (rec.ids.indexOf(sid) !== -1) return { duplicate: true };
     rec.ids = rec.ids.concat(sid).slice(-200);
@@ -3093,7 +3153,7 @@ async function handlePostGuestbook(request, env, ctx) {
     if (!text) return new Response(JSON.stringify({ error: "Message cannot be empty" }), { status: 400 });
     // Serialized inside the isolate and re-read inside the lock, so two visitors
     // posting together do not overwrite each other's message.
-    const msgId = await withKvLock("gb", async () => {
+    const msgId = await withKvLock(env, "gb", async () => {
       let msgs = (await env.STATS_KV.get(GUESTBOOK_KEY, "json")) || [];
       if (!Array.isArray(msgs)) msgs = [];
       const id = Date.now().toString() + Math.floor(Math.random() * 1e3);
@@ -3127,7 +3187,7 @@ async function handleDeleteGuestbook(request, env) {
     const data = await request.json();
     const id = data.id;
     if (!id) return new Response("Missing id", { status: 400 });
-    await withKvLock("gb", async () => {
+    await withKvLock(env, "gb", async () => {
       let msgs = (await env.STATS_KV.get(GUESTBOOK_KEY, "json")) || [];
       if (!Array.isArray(msgs)) msgs = [];
       await env.STATS_KV.put(GUESTBOOK_KEY, JSON.stringify(msgs.filter((m) => m.id !== id)));
@@ -4237,7 +4297,7 @@ function renderRestorePlan(plan, lang) {
   const parts = [
     '<!DOCTYPE html><html lang="' + escHtml(lang) + '" dir="' + (lang === "fa" ? "rtl" : "ltr") + '"><head><meta charset="utf-8">',
     '<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">',
-    '<title>' + escHtml(title) + ' · ' + escHtml(SITE.name) + '</title><style>' + PROSE_CSS + ADMIN_CSS + '</style></head>',
+    '<title>' + escHtml(title) + ' · ' + escHtml(SITE.name) + '</title><style nonce="{{CSP_NONCE}}">' + PROSE_CSS + ADMIN_CSS + '</style></head>',
     '<body class="adm"><main class="adm-wrap"><div class="adm-head"><h1>' + escHtml(title) + '</h1><p>',
     escHtml(L("هیچ چیزی هنوز تغییر نکرده است. با تأیید، ابتدا از وضعیت فعلی یک نسخه نگه داشته می‌شود و بعد این تغییرها اعمال می‌شوند.", "Nothing has changed yet. On confirmation the current state is saved first, then these changes are applied.")),
     '</p></div><div class="adm-box"><h2>' + escHtml(L("تغییرهای فایل", "Changes in the file")) + '</h2>',
@@ -4362,7 +4422,7 @@ function docShell(o) {
   const hreflang = LANGS.map((l) => '<link rel="alternate" hreflang="' + escHtml(seoLangTag(l)) + '" href="' + escHtml(urlFor(l)) + '" />').join("") +
     '<link rel="alternate" hreflang="x-default" href="' + escHtml(urlFor(DEFAULT_LANG)) + '" />';
   const graph = (o.graph || []).slice();
-  const jsonLd = graph.length ? '<script type="application/ld+json">' + scriptJson({ "@context": "https://schema.org", "@graph": graph }) + "</script>\n" : "";
+  const jsonLd = graph.length ? '<script type="application/ld+json" nonce="{{CSP_NONCE}}">' + scriptJson({ "@context": "https://schema.org", "@graph": graph }) + "</script>\n" : "";
   const ogType = o.article ? "article" : "website";
   const articleMeta = o.article && o.published ? '<meta property="article:published_time" content="' + escHtml(o.published) + '" />\n<meta property="article:author" content="' + escHtml(tr(SEO.fullName, lang) || SITE.name) + '" />\n' : "";
   const eyebrow = o.eyebrow || (o.current && NAV_LABELS[o.current] ? tr(NAV_LABELS[o.current], lang) : "");
@@ -4384,7 +4444,7 @@ function docShell(o) {
     '<meta property="og:site_name" content="' + escHtml(SITE.name) + '" />\n' +
     '<meta property="og:locale" content="' + (lang === "fa" ? "fa_IR" : "en_US") + '" />\n' + articleMeta +
     '<meta name="twitter:card" content="summary_large_image" />\n<meta name="twitter:title" content="' + escHtml(o.title) + '" />\n<meta name="twitter:description" content="' + escHtml(o.desc) + '" />\n<meta name="twitter:image" content="' + escHtml(base + "/og.png") + '" />\n' +
-    (o.head || "") + "<style>" + PROSE_CSS + A11Y_CSS + "</style>\n" + jsonLd + "</head>\n<body>\n" +
+    (o.head || "") + "<style nonce=\"{{CSP_NONCE}}\">" + PROSE_CSS + A11Y_CSS + "</style>\n" + jsonLd + "</head>\n<body>\n" +
     '<a class="skip" href="#main">' + escHtml(skipLabel(lang)) + "</a>\n<div class=\"wrap\">\n" +
     '<header class="top"><a class="brand" href="' + escHtml(homeFor(lang)) + '"><img src="/logo.png" alt="" width="40" height="40" />' + escHtml(SITE.name) + '</a><div class="lang">' + langSwitch + "</div></header>\n" +
     '<nav class="pills">' + nav + "</nav>\n" +
@@ -4484,12 +4544,12 @@ async function handleProjectsPage(request, url, env) {
 // Achievements live in localStorage so a purchase on /shop still counts when
 // the visitor comes back to the home page. No account, no webhook, no server write.
 function achInline() {
-  return '<script>function lzAch(id,fromServer){var SERVER_VERIFIED=["shop1-invoice","shop1-buy"];if(SERVER_VERIFIED.indexOf(id)!==-1&&!fromServer)return;try{var a=JSON.parse(localStorage.getItem("lz_ach")||"[]");if(a.indexOf(id)===-1){a.push(id);localStorage.setItem("lz_ach",JSON.stringify(a));}}catch(e){}}' +
+  return '<script nonce="{{CSP_NONCE}}">function lzAch(id,fromServer){var SERVER_VERIFIED=["shop1-invoice","shop1-buy"];if(SERVER_VERIFIED.indexOf(id)!==-1&&!fromServer)return;try{var a=JSON.parse(localStorage.getItem("lz_ach")||"[]");if(a.indexOf(id)===-1){a.push(id);localStorage.setItem("lz_ach",JSON.stringify(a));}}catch(e){}}' +
     'document.addEventListener("click",function(e){var a=e.target&&e.target.closest?e.target.closest(\'a[href^="https://daramet.com/"],a[href^="https://www.daramet.com/"]\'):null;if(a)lzAch("daramet-shop");});' +
-    'function lzSubmit(f){var b=f.querySelector(\'button[type="submit"]\');if(!b)return true;if(b.getAttribute("aria-busy")==="true")return false;b.setAttribute("aria-busy","true");b.disabled=true;setTimeout(function(){b.disabled=false;b.removeAttribute("aria-busy");},15000);return true;}</script>';
+    'function lzSubmit(f){var b=f.querySelector(\'button[type="submit"]\');if(!b)return true;if(b.getAttribute("aria-busy")==="true")return false;b.setAttribute("aria-busy","true");b.disabled=true;setTimeout(function(){b.disabled=false;b.removeAttribute("aria-busy");},15000);return true;}document.addEventListener("submit",function(e){var f=e.target;if(f&&f.classList&&f.classList.contains("shop-form")){if(!lzSubmit(f))e.preventDefault();}});</script>';
 }
 function achUnlockInline(id) {
-  return "<script>lzAch(" + JSON.stringify(id) + ")</script>";
+  return "<script nonce=\"{{CSP_NONCE}}\">lzAch(" + JSON.stringify(id) + ")</script>";
 }
 // ── Shop: the catalogue is written in /admin and stored in KV ───────────────
 // A product is either paid with a NoaPay invoice created here, or the buy
@@ -4773,7 +4833,7 @@ async function handleShopPage(request, url, env) {
       body += '<p class="muted">' + escHtml(S("مبلغی کسر نشده یا پرداخت برگشت خورده است. می‌توانید دوباره سفارش بدهید.", "Nothing was charged or the payment was returned. You can order again.")) + "</p>";
     }
     body += '<p class="back"><a href="' + escHtml(base + "/shop" + (lang === DEFAULT_LANG ? "" : "?lang=" + lang)) + '">' + escHtml(S("بازگشت به فروشگاه", "Back to the shop")) + "</a></p></section>";
-    body += '<script>(function(){var r=' + JSON.stringify(ref) + ';if(!r)return;fetch("/api/achievements?ref="+encodeURIComponent(r),{cache:"no-store"}).then(function(x){return x.json();}).then(function(j){if(j&&Array.isArray(j.achievements))j.achievements.forEach(function(id){if(typeof lzAch==="function")lzAch(id,true);});}).catch(function(){});})();</script>';
+    body += '<script nonce="{{CSP_NONCE}}">(function(){var r=' + JSON.stringify(ref) + ';if(!r)return;fetch("/api/achievements?ref="+encodeURIComponent(r),{cache:"no-store"}).then(function(x){return x.json();}).then(function(j){if(j&&Array.isArray(j.achievements))j.achievements.forEach(function(id){if(typeof lzAch==="function")lzAch(id,true);});}).catch(function(){});})();</script>';
   }
   if (products.length) {
     body += '<div class="shop-grid">';
@@ -4793,7 +4853,7 @@ async function handleShopPage(request, url, env) {
       } else {
         const fid = "buy-" + p.id;
         body += '<details class="buy-box"><summary>' + escHtml(S("خرید و ساخت فاکتور", "Buy and create an invoice")) + "</summary>" +
-          '<form method="post" action="/api/shop/order" class="shop-form" onsubmit="return lzSubmit(this)">' +
+          '<form method="post" action="/api/shop/order" class="shop-form">' +
           '<input type="hidden" name="product" value="' + escHtml(p.id) + '">' +
           '<input type="hidden" name="lang" value="' + escHtml(lang) + '">' +
           (p.fields.length ? p.fields.map((f) => shopFieldInput(f, lang, fid)).join("") : "") +
@@ -4829,7 +4889,7 @@ async function handleShopPage(request, url, env) {
     body += '<button type="button" class="shop-fab" id="customFab" aria-haspopup="dialog" aria-controls="customDialog">' +
       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>' + escHtml(cTitle) + "</span></button>" +
       '<dialog class="shop-dialog" id="customDialog" aria-labelledby="customTitle">' +
-      '<form method="post" action="/api/shop/custom" class="shop-form" onsubmit="return lzSubmit(this)">' +
+      '<form method="post" action="/api/shop/custom" class="shop-form">' +
       '<input type="hidden" name="lang" value="' + escHtml(lang) + '">' +
       '<div class="shop-dialog-head"><h2 id="customTitle" dir="auto">' + escHtml(cTitle) + '</h2><button type="button" class="shop-dialog-x" id="customClose" aria-label="' + escHtml(S("بستن", "Close")) + '">×</button></div>' +
       (cDesc ? '<p class="muted" dir="auto">' + escHtml(cDesc) + "</p>" : "") +
@@ -4838,7 +4898,7 @@ async function handleShopPage(request, url, env) {
       '<p class="shop-actions"><button type="submit">' + escHtml(S("ساخت فاکتور و پرداخت", "Create invoice and pay")) + "</button></p>" +
       '<p class="muted small">' + escHtml(S("پرداخت امن با NoaPay؛ حداقل مبلغ " + shopPriceLabel(shop.custom.min) + " تومان.", "Secure payment with NoaPay; minimum " + shopPriceLabel(shop.custom.min) + " Toman.")) + "</p>" +
       "</form></dialog>" +
-      '<script>(function(){var d=document.getElementById("customDialog"),b=document.getElementById("customFab"),x=document.getElementById("customClose");' +
+      '<script nonce="{{CSP_NONCE}}">(function(){var d=document.getElementById("customDialog"),b=document.getElementById("customFab"),x=document.getElementById("customClose");' +
       'function open(){try{lzAch("shop-custom");}catch(e){}if(d.showModal)d.showModal();else d.setAttribute("open","");var a=document.getElementById("customAmount");if(a)setTimeout(function(){a.focus();},30);}' +
       'function close(){if(d.close)d.close();else d.removeAttribute("open");b.focus();}' +
       'b.addEventListener("click",open);x.addEventListener("click",close);d.addEventListener("click",function(e){if(e.target===d)close();});' +
@@ -5734,6 +5794,23 @@ body.adm{padding:0;background:#eef6f1}
 .fe-presets button{border:1px solid #cfe2d8;background:#fff;color:var(--link);font:inherit;font-size:.76rem;font-weight:700;padding:.28rem .6rem;border-radius:999px;cursor:pointer}
 .adm-off{opacity:.5;pointer-events:none}
 .adm-note{font-size:.8rem;color:var(--muted);margin:.35rem 0 0;overflow-wrap:anywhere}
+/* CSP hardening: values formerly passed via inline style="…" attributes */
+.mt-55{margin-top:.55rem}
+.mt-7{margin-top:.7rem}
+.mt-8{margin-top:.8rem}
+.m-0{margin:0}
+.m-0-0-4{margin:0 0 .4rem}
+.m-2-0-0{margin:.2rem 0 0}
+.m-14-0-5{margin:1.4rem 0 .5rem}
+.pv-4-3{padding:.4rem .3rem;vertical-align:top}
+.fs-82{font-size:.82rem}
+.fw7-link{font-weight:700;color:var(--link)}
+.ta-start{text-align:start}
+.c-warn{color:#8a5a12}
+.flex-between{display:flex;align-items:center;justify-content:space-between;gap:.6rem;flex-wrap:wrap}
+.ws-pre{white-space:pre-wrap}
+.donate-track{height:10px;border-radius:999px;background:#e3efe8;overflow:hidden}
+.donate-fill{display:block;height:100%;background:linear-gradient(90deg,#4fbf92,#a5e6c8)}
 .adm-shortcuts{display:flex;flex-wrap:wrap;gap:.35rem .85rem;overflow-wrap:normal}
 .adm-shortcuts a{white-space:nowrap;direction:ltr;unicode-bidi:isolate}
 .adm-help{line-height:1.9;font-size:.88rem}
@@ -5798,7 +5875,7 @@ function adminProductForm(p, lang, isNew) {
     '<div class="row2">' + f("pNameFa", L("نام محصول (فارسی)", "Product name (Persian)"), p ? p.name.fa : "", " required") + f("pNameEn", L("نام محصول (انگلیسی)", "Product name (English)"), p ? p.name.en : "") + "</div>" +
     admArea("pDescFa", L("توضیح (فارسی)", "Description (Persian)"), p ? p.desc.fa : "") +
     admArea("pDescEn", L("توضیح (انگلیسی)", "Description (English)"), p ? p.desc.en : "") +
-    '<div class="row2">' + f("pPrice", L("قیمت (تومان)", "Price (Toman)"), p ? String(p.price || "") : "", ' type="number" min="0" step="1000" required') + '<div><label for="af-pActive" style="margin-top:.55rem">' + escHtml(L("وضعیت انتشار", "Visibility")) + '</label><div class="checks"><label><input id="af-pActive" type="checkbox" name="active" value="yes"' + (!p || p.active ? " checked" : "") + "> " + escHtml(L("فعال و قابل خرید", "Live and buyable")) + "</label></div></div></div>" +
+    '<div class="row2">' + f("pPrice", L("قیمت (تومان)", "Price (Toman)"), p ? String(p.price || "") : "", ' type="number" min="0" step="1000" required') + '<div><label for="af-pActive" class="mt-55">' + escHtml(L("وضعیت انتشار", "Visibility")) + '</label><div class="checks"><label><input id="af-pActive" type="checkbox" name="active" value="yes"' + (!p || p.active ? " checked" : "") + "> " + escHtml(L("فعال و قابل خرید", "Live and buyable")) + "</label></div></div></div>" +
     '<fieldset><legend>' + escHtml(L("شیوهٔ تحویل و پرداخت", "Delivery and payment")) + "</legend>" +
     '<div class="checks">' +
     '<label><input type="radio" name="mode" value="invoice"' + (mode === "invoice" ? " checked" : "") + "> " + escHtml(L("ساخت فاکتور (پرداخت در همین سایت)", "Create an invoice (pay on this site)")) + "</label>" +
@@ -5808,7 +5885,7 @@ function adminProductForm(p, lang, isNew) {
     '<p class="adm-note">' + escHtml(L("در حالت «هدایت»، فیلدهای فرم خرید غیرفعال می‌شوند و دکمهٔ خرید به همین آدرس می‌رود.", "In redirect mode the checkout fields are disabled and the buy button opens that URL.")) + "</p></fieldset>" +
     '<fieldset class="fields-wrap"><legend>' + escHtml(L("اطلاعاتی که هنگام خرید پرسیده می‌شود", "Details asked at checkout")) + "</legend>" +
     shopFieldsEditor(p ? p.fields : [], lang) + "</fieldset>" +
-    '<p style="margin-top:.8rem"><button type="submit">' + escHtml(isNew ? L("ساخت محصول", "Create product") : L("ذخیرهٔ تغییرات", "Save changes")) + "</button></p></form>";
+    '<p class="mt-8"><button type="submit">' + escHtml(isNew ? L("ساخت محصول", "Create product") : L("ذخیرهٔ تغییرات", "Save changes")) + "</button></p></form>";
 }
 async function handleAdminContent(request, env) {
   if (!getEnv(env, "STATS_PASSWORD")) {
@@ -5874,17 +5951,17 @@ async function handleAdminContent(request, env) {
       "</div>";
     panel += '<div class="adm-box"><h2>' + escHtml(L("حمایت از دارمت", "Daramet support")) + "</h2>" +
       '<p class="hint">' + escHtml(L("این عدد کاملاً خودکار از دارمت خوانده می‌شود؛ هیچ ورودی دستی ندارد و به این پنل وابسته نیست.", "This number is read from Daramet automatically. It has no manual entry and does not depend on this panel.")) + "</p>" +
-      (dm ? '<p style="margin:0 0 .4rem"><b>' + escHtml(dm.title || DONATE_TITLE) + "</b></p>" +
-        '<div style="height:10px;border-radius:999px;background:#e3efe8;overflow:hidden"><span style="display:block;height:100%;width:' + pct + '%;background:linear-gradient(90deg,#4fbf92,#a5e6c8)"></span></div>' +
-        '<p class="adm-note" dir="ltr" style="text-align:start">' + pct + "% · " + escHtml(shopPriceLabel(current)) + " / " + escHtml(shopPriceLabel(goal)) + " " + escHtml(L("تومان", "Toman")) + " · " + escHtml(String(dm.count || 0)) + " " + escHtml(L("حمایت", "donations")) + "</p>" +
+      (dm ? '<p class="m-0-0-4"><b>' + escHtml(dm.title || DONATE_TITLE) + "</b></p>" +
+        '<div class="donate-track"><span class="donate-fill" data-w="' + pct + '%"></span></div><style nonce="{{CSP_NONCE}}">.donate-fill[data-w="' + pct + '%"]{width:' + pct + '%}</style>' +
+        '<p class="adm-note" dir="ltr" class="ta-start">' + pct + "% · " + escHtml(shopPriceLabel(current)) + " / " + escHtml(shopPriceLabel(goal)) + " " + escHtml(L("تومان", "Toman")) + " · " + escHtml(String(dm.count || 0)) + " " + escHtml(L("حمایت", "donations")) + "</p>" +
         '<p class="adm-note"><a href="' + escHtml(dm.link || "https://daramet.com/AsliCode") + '" target="_blank" rel="noopener">daramet.com</a></p>'
-        : '<p class="adm-note" style="color:#8a5a12">' + escHtml(L("دارمت الان پاسخ نداد؛ آخرین مقدار ذخیره‌شده روی سایت نمایش داده می‌شود.", "Daramet did not answer; the last saved value is shown on the site.")) + "</p>") +
+        : '<p class="adm-note" class="c-warn">' + escHtml(L("دارمت الان پاسخ نداد؛ آخرین مقدار ذخیره‌شده روی سایت نمایش داده می‌شود.", "Daramet did not answer; the last saved value is shown on the site.")) + "</p>") +
       "</div>";
     panel += '<div class="adm-box"><h2>' + escHtml(L("میان‌برهای سایت", "Site shortcuts")) + "</h2><p class=\"adm-note adm-shortcuts\">" +
-      ['/', '/shop', '/projects', '/blog', '/pricing', '/entities', '/stats'].map((u) => '<a href="' + u + '" target="_blank" rel="noopener" style="font-weight:700;color:var(--link)">' + u + "</a>").join("") + "</p></div>";
+      ['/', '/shop', '/projects', '/blog', '/pricing', '/entities', '/stats'].map((u) => '<a href="' + u + '" target="_blank" rel="noopener" class="fw7-link">' + u + "</a>").join("") + "</p></div>";
     panel += '<div class="adm-box"><h2>' + escHtml(L("آخرین سفارش‌ها", "Latest orders")) + "</h2>" + (orderList.length ? '<div class="adm-list">' + orderList.slice(0, 5).map((o) => '<div class="adm-item"><div class="grow"><b>' + escHtml(o.product_name || o.desc || o.kind || o.ref) + '</b><span class="sub">' + escHtml(shopPriceLabel(o.total_toman || o.amount || 0)) + " " + escHtml(L("تومان", "Toman")) + " · " + escHtml(String(o.created || o.updated || "").slice(0, 16).replace("T", " ")) + '</span></div><div class="ops">' + admStatusBadge(o.status, lang) + "</div></div>").join("") + "</div>" : '<p class="adm-note">' + escHtml(L("هنوز سفارشی ثبت نشده است.", "No order yet.")) + "</p>") + "</div>";
   } else if (tab === "products") {
-    panel += '<div class="adm-box"><div style="display:flex;align-items:center;justify-content:space-between;gap:.6rem;flex-wrap:wrap"><div><h2 style="margin:0">' + escHtml(L("محصولات فروشگاه", "Shop products")) + '</h2><p class="hint" style="margin:.2rem 0 0">' + escHtml(L("هر محصول را اینجا بسازید؛ در صفحهٔ /shop با قیمت تومان نمایش داده می‌شود.", "Create each product here; it appears on /shop priced in Toman.")) + "</p></div></div></div>";
+    panel += '<div class="adm-box"><div class="flex-between"><div><h2 class="m-0">' + escHtml(L("محصولات فروشگاه", "Shop products")) + '</h2><p class="hint m-2-0-0">' + escHtml(L("هر محصول را اینجا بسازید؛ در صفحهٔ /shop با قیمت تومان نمایش داده می‌شود.", "Create each product here; it appears on /shop priced in Toman.")) + "</p></div></div></div>";
     if (shop.products.length) {
       panel += '<div class="adm-list">' + shop.products.map((p) => {
         const name = tr(p.name, lang) || tr(p.name, "en") || tr(p.name, "fa");
@@ -5892,7 +5969,7 @@ async function handleAdminContent(request, env) {
           '<span class="adm-badge ' + (p.active ? "live" : "draft") + '">' + escHtml(p.active ? L("فعال", "live") : L("غیرفعال", "hidden")) + "</span>" +
           '<a class="adm-btn ghost" href="#edit-' + escHtml(p.id) + '">' + escHtml(L("ویرایش", "Edit")) + "</a>" +
           '<form method="post" action="/api/content"><input type="hidden" name="action" value="product.toggle"><input type="hidden" name="id" value="' + escHtml(p.id) + '"><input type="hidden" name="tab" value="products"><input type="hidden" name="lang" value="' + escHtml(lang) + '"><button type="submit" class="adm-del">' + escHtml(p.active ? L("پنهان کن", "Hide") : L("نمایش بده", "Show")) + "</button></form>" +
-          '<form method="post" action="/api/content" onsubmit="return confirm(\'' + escHtml(L("این محصول حذف شود؟", "Delete this product?")) + '\')"><input type="hidden" name="action" value="product.del"><input type="hidden" name="id" value="' + escHtml(p.id) + '"><input type="hidden" name="tab" value="products"><input type="hidden" name="lang" value="' + escHtml(lang) + '"><button type="submit" class="adm-del">' + escHtml(L("حذف", "Delete")) + "</button></form>" +
+          '<form method="post" action="/api/content" data-confirm="' + escHtml(L("این محصول حذف شود؟", "Delete this product?")) + '"><input type="hidden" name="action" value="product.del"><input type="hidden" name="id" value="' + escHtml(p.id) + '"><input type="hidden" name="tab" value="products"><input type="hidden" name="lang" value="' + escHtml(lang) + '"><button type="submit" class="adm-del">' + escHtml(L("حذف", "Delete")) + "</button></form>" +
           "</div></div>";
       }).join("") + "</div>";
     } else {
@@ -5900,7 +5977,7 @@ async function handleAdminContent(request, env) {
     }
     panel += '<details class="adm-box" id="new-product"><summary>' + escHtml(L("ساخت محصول جدید", "Create a new product")) + "</summary>" + adminProductForm(null, lang, true) + "</details>";
     if (shop.products.length) {
-      panel += '<h3 style="margin:1.4rem 0 .5rem">' + escHtml(L("ویرایش محصولات", "Edit products")) + "</h3>";
+      panel += '<h3 class="m-14-0-5">' + escHtml(L("ویرایش محصولات", "Edit products")) + "</h3>";
       panel += shop.products.map((p) => '<details class="adm-box" id="edit-' + escHtml(p.id) + '"><summary>' + escHtml(tr(p.name, lang) || tr(p.name, "en") || p.id) + " — " + escHtml(shopPriceLabel(p.price)) + " " + escHtml(L("تومان", "Toman")) + "</summary>" + adminProductForm(p, lang, false) + "</details>").join("");
     }
   } else if (tab === "custom") {
@@ -5913,12 +5990,12 @@ async function handleAdminContent(request, env) {
       admArea("cDescFa", L("توضیح فارسی (اختیاری)", "Persian description (optional)"), cu.desc.fa) +
       admArea("cDescEn", L("توضیح انگلیسی (اختیاری)", "English description (optional)"), cu.desc.en) +
       "<fieldset><legend>" + escHtml(L("فیلدهای این فرم", "Fields in this form")) + "</legend>" + shopFieldsEditor(cu.fields, lang) + "</fieldset>" +
-      '<p style="margin-top:.8rem"><button type="submit">' + escHtml(L("ذخیرهٔ پرداخت دلخواه", "Save custom payment")) + "</button></p></form></div>";
+      '<p class="mt-8"><button type="submit">' + escHtml(L("ذخیرهٔ پرداخت دلخواه", "Save custom payment")) + "</button></p></form></div>";
   } else if (tab === "projects") {
-    const cell = 'style="padding:.4rem .3rem;vertical-align:top"';
+    const cell = 'class="pv-4-3"';
     panel += '<div class="adm-box"><h2>' + escHtml(L("پروژه‌ها", "Projects")) + "</h2>";
     panel += c.projects.length ? '<div class="adm-list">' + c.projects.map((p) => '<div class="adm-item"><div class="grow"><b dir="auto">' + escHtml(tr(p.title, lang) || tr(p.title, "en")) + '</b><span class="sub">' + escHtml(p.year || "") + " · " + escHtml(p.status === "draft" ? L("پیش‌نویس", "draft") : L("منتشرشده", "published")) + '</span></div><div class="ops"><a class="adm-btn ghost" href="#edit-' + escHtml(p.id) + '">' + escHtml(L("ویرایش", "Edit")) + "</a>" +
-      '<form method="post" action="/api/content" onsubmit="return confirm(\'' + escHtml(L("این پروژه حذف شود؟", "Delete this project?")) + '\')"><input type="hidden" name="action" value="project.del"><input type="hidden" name="id" value="' + escHtml(p.id) + '"><input type="hidden" name="tab" value="projects"><input type="hidden" name="lang" value="' + escHtml(lang) + '"><button type="submit" class="adm-del">' + escHtml(L("حذف", "Delete")) + "</button></form></div></div>").join("") + "</div>" : '<p class="adm-note">' + escHtml(L("هنوز پروژه‌ای ثبت نشده است.", "No project yet.")) + "</p>";
+      '<form method="post" action="/api/content" data-confirm="' + escHtml(L("این پروژه حذف شود؟", "Delete this project?")) + '"><input type="hidden" name="action" value="project.del"><input type="hidden" name="id" value="' + escHtml(p.id) + '"><input type="hidden" name="tab" value="projects"><input type="hidden" name="lang" value="' + escHtml(lang) + '"><button type="submit" class="adm-del">' + escHtml(L("حذف", "Delete")) + "</button></form></div></div>").join("") + "</div>" : '<p class="adm-note">' + escHtml(L("هنوز پروژه‌ای ثبت نشده است.", "No project yet.")) + "</p>";
     panel += "</div>";
     panel += '<details class="adm-box"><summary>' + escHtml(L("افزودن پروژه", "Add a project")) + '</summary><form method="post" action="/api/content" class="adm-form"><input type="hidden" name="action" value="project.add"><input type="hidden" name="tab" value="projects"><input type="hidden" name="lang" value="' + escHtml(lang) + '">' +
       admInput("pTitleEn", L("عنوان انگلیسی", "Title (English)"), "", " required") + admInput("pTitleFa", L("عنوان فارسی", "Title (Persian)"), "") +
@@ -5926,23 +6003,23 @@ async function handleAdminContent(request, env) {
       admInput("pUrl", L("لینک (https://…)", "Link (https://…)"), "", ' type="url"') + admInput("pTags", L("تگ‌ها با ویرگول", "Tags, comma separated"), "") +
       admInput("pYear", L("سال", "Year"), "", ' type="number" min="2000" max="2100"') +
       '<label for="af-pStatus">' + escHtml(L("وضعیت", "Status")) + '</label><select id="af-pStatus" name="pStatus"><option value="published">' + escHtml(L("منتشرشده", "Published")) + '</option><option value="draft">' + escHtml(L("پیش‌نویس", "Draft")) + "</option></select>" +
-      '<p style="margin-top:.7rem"><button type="submit">' + escHtml(L("ذخیرهٔ پروژه", "Save project")) + "</button></p></form></details>";
+      '<p class="mt-7"><button type="submit">' + escHtml(L("ذخیرهٔ پروژه", "Save project")) + "</button></p></form></details>";
     if (c.projects.length) {
-      panel += '<h3 style="margin:1.4rem 0 .5rem">' + escHtml(L("ویرایش پروژه‌ها", "Edit projects")) + "</h3>";
+      panel += '<h3 class="m-14-0-5">' + escHtml(L("ویرایش پروژه‌ها", "Edit projects")) + "</h3>";
       panel += c.projects.map((p) => '<details class="adm-box" id="edit-' + escHtml(p.id) + '"><summary>' + escHtml(tr(p.title, lang) || tr(p.title, "en")) + (p.status === "draft" ? " — " + escHtml(L("پیش‌نویس", "draft")) : "") + '</summary><form method="post" action="/api/content" class="adm-form"><input type="hidden" name="action" value="project.edit"><input type="hidden" name="id" value="' + escHtml(p.id) + '"><input type="hidden" name="tab" value="projects"><input type="hidden" name="lang" value="' + escHtml(lang) + '">' +
         admInput("pTitleEn", L("عنوان انگلیسی", "Title (English)"), p.title.en, " required") + admInput("pTitleFa", L("عنوان فارسی", "Title (Persian)"), p.title.fa) +
         admArea("pDescEn", L("توضیح انگلیسی", "Description (English)"), p.desc.en) + admArea("pDescFa", L("توضیح فارسی", "Description (Persian)"), p.desc.fa) +
         admInput("pUrl", L("لینک (https://…)", "Link (https://…)"), p.url, ' type="url"') + admInput("pTags", L("تگ‌ها با ویرگول", "Tags, comma separated"), p.tags.join(", ")) +
         admInput("pYear", L("سال", "Year"), p.year, ' type="number" min="2000" max="2100"') +
         '<label for="af-pStatus-' + escHtml(p.id) + '">' + escHtml(L("وضعیت", "Status")) + '</label><select id="af-pStatus-' + escHtml(p.id) + '" name="pStatus"><option value="published"' + (p.status === "draft" ? "" : " selected") + ">" + escHtml(L("منتشرشده", "Published")) + '</option><option value="draft"' + (p.status === "draft" ? " selected" : "") + ">" + escHtml(L("پیش‌نویس", "Draft")) + "</option></select>" +
-        '<p style="margin-top:.7rem"><button type="submit">' + escHtml(L("ذخیره", "Save")) + "</button></p></form></details>").join("");
+        '<p class="mt-7"><button type="submit">' + escHtml(L("ذخیره", "Save")) + "</button></p></form></details>").join("");
     }
   } else if (tab === "posts") {
     panel += '<div class="adm-box"><h2>' + escHtml(L("نوشته‌ها", "Posts")) + "</h2>";
     panel += c.posts.length ? '<div class="adm-list">' + c.posts.map((p) => '<div class="adm-item"><div class="grow"><b dir="auto">' + escHtml(tr(p.title, lang) || tr(p.title, "en")) + '</b><span class="sub">' + escHtml(p.date || "") + " · " + escHtml(p.status === "draft" ? L("پیش‌نویس", "draft") : L("منتشرشده", "published")) + '</span></div><div class="ops">' +
       (p.status === "draft" ? '<a class="adm-btn ghost" href="/blog/' + escHtml(p.slug) + '" target="_blank" rel="noopener">' + escHtml(L("پیش‌نمایش", "Preview")) + "</a>" : '<a class="adm-btn ghost" href="/blog/' + escHtml(p.slug) + '" target="_blank" rel="noopener">' + escHtml(L("دیدن", "View")) + "</a>") +
       '<a class="adm-btn ghost" href="#edit-' + escHtml(p.slug) + '">' + escHtml(L("ویرایش", "Edit")) + "</a>" +
-      '<form method="post" action="/api/content" onsubmit="return confirm(\'' + escHtml(L("این نوشته حذف شود؟", "Delete this post?")) + '\')"><input type="hidden" name="action" value="post.del"><input type="hidden" name="slug" value="' + escHtml(p.slug) + '"><input type="hidden" name="tab" value="posts"><input type="hidden" name="lang" value="' + escHtml(lang) + '"><button type="submit" class="adm-del">' + escHtml(L("حذف", "Delete")) + "</button></form></div></div>").join("") + "</div>" : '<p class="adm-note">' + escHtml(L("هنوز نوشته‌ای ثبت نشده است.", "No post yet.")) + "</p>";
+      '<form method="post" action="/api/content" data-confirm="' + escHtml(L("این نوشته حذف شود؟", "Delete this post?")) + '"><input type="hidden" name="action" value="post.del"><input type="hidden" name="slug" value="' + escHtml(p.slug) + '"><input type="hidden" name="tab" value="posts"><input type="hidden" name="lang" value="' + escHtml(lang) + '"><button type="submit" class="adm-del">' + escHtml(L("حذف", "Delete")) + "</button></form></div></div>").join("") + "</div>" : '<p class="adm-note">' + escHtml(L("هنوز نوشته‌ای ثبت نشده است.", "No post yet.")) + "</p>";
     panel += "</div>";
     panel += '<details class="adm-box"><summary>' + escHtml(L("نوشتن نوشتهٔ تازه", "Write a post")) + '</summary><form method="post" action="/api/content" class="adm-form"><input type="hidden" name="action" value="post.add"><input type="hidden" name="tab" value="posts"><input type="hidden" name="lang" value="' + escHtml(lang) + '">' +
       admInput("sTitleEn", L("عنوان انگلیسی", "Title (English)"), "", " required") + admInput("sTitleFa", L("عنوان فارسی", "Title (Persian)"), "") +
@@ -5952,16 +6029,16 @@ async function handleAdminContent(request, env) {
       admArea("sBodyEn", L("متن انگلیسی (## عنوان، - فهرست، **ضخیم**)", "Body (English). ## heading, - list, **bold**"), "") +
       admArea("sBodyFa", L("متن فارسی", "Body (Persian)"), "") +
       '<label for="af-sStatus">' + escHtml(L("وضعیت", "Status")) + '</label><select id="af-sStatus" name="sStatus"><option value="published">' + escHtml(L("منتشرشده", "Published")) + '</option><option value="draft">' + escHtml(L("پیش‌نویس", "Draft")) + "</option></select>" +
-      '<p style="margin-top:.7rem"><button type="submit">' + escHtml(L("ذخیرهٔ نوشته", "Save post")) + "</button></p></form></details>";
+      '<p class="mt-7"><button type="submit">' + escHtml(L("ذخیرهٔ نوشته", "Save post")) + "</button></p></form></details>";
     if (c.posts.length) {
-      panel += '<h3 style="margin:1.4rem 0 .5rem">' + escHtml(L("ویرایش نوشته‌ها", "Edit posts")) + "</h3>";
+      panel += '<h3 class="m-14-0-5">' + escHtml(L("ویرایش نوشته‌ها", "Edit posts")) + "</h3>";
       panel += c.posts.map((p) => '<details class="adm-box" id="edit-' + escHtml(p.slug) + '"><summary>' + escHtml(tr(p.title, lang) || tr(p.title, "en")) + " — " + escHtml(p.slug) + '</summary><form method="post" action="/api/content" class="adm-form"><input type="hidden" name="action" value="post.edit"><input type="hidden" name="slug" value="' + escHtml(p.slug) + '"><input type="hidden" name="tab" value="posts"><input type="hidden" name="lang" value="' + escHtml(lang) + '">' +
         admInput("sTitleEn", L("عنوان انگلیسی", "Title (English)"), p.title.en, " required") + admInput("sTitleFa", L("عنوان فارسی", "Title (Persian)"), p.title.fa) +
         admArea("sDescEn", L("خلاصهٔ انگلیسی", "Summary (English)"), p.desc.en) + admArea("sDescFa", L("خلاصهٔ فارسی", "Summary (Persian)"), p.desc.fa) +
         admInput("sDate", L("تاریخ", "Date"), p.date, ' type="date"') +
         admArea("sBodyEn", L("متن انگلیسی", "Body (English)"), p.body.en) + admArea("sBodyFa", L("متن فارسی", "Body (Persian)"), p.body.fa) +
         '<label for="af-sStatus-' + escHtml(p.slug) + '">' + escHtml(L("وضعیت", "Status")) + '</label><select id="af-sStatus-' + escHtml(p.slug) + '" name="sStatus"><option value="published"' + (p.status === "draft" ? "" : " selected") + ">" + escHtml(L("منتشرشده", "Published")) + '</option><option value="draft"' + (p.status === "draft" ? " selected" : "") + ">" + escHtml(L("پیش‌نویس", "Draft")) + "</option></select>" +
-        '<p style="margin-top:.7rem"><button type="submit">' + escHtml(L("ذخیره", "Save")) + "</button></p></form></details>").join("");
+        '<p class="mt-7"><button type="submit">' + escHtml(L("ذخیره", "Save")) + "</button></p></form></details>").join("");
     }
   } else if (tab === "payments") {
     panel += '<div class="adm-box"><h2>' + escHtml(L("درگاه پرداخت NoaPay", "NoaPay payment gateway")) + '</h2><p class="hint">' + escHtml(L("کلید فقط سمت سرور نگه داشته می‌شود و هیچ‌وقت در صفحه چاپ نمی‌شود. خالی گذاشتن کادر یعنی مقدار قبلی حفظ شود.", "The key stays server-side and is never printed in the page. Leave a box empty to keep the saved value.")) + "</p>" +
@@ -5969,10 +6046,10 @@ async function handleAdminContent(request, env) {
       admInput("npApiKey", L("کلید API", "API key"), "", ' type="password" autocomplete="new-password" placeholder="' + escHtml(cfg.apiKey ? L("ذخیره شده — برای تغییر مقدار تازه بگذارید", "Saved — type a new one to replace") : L("تنظیم نشده", "Not set")) + '"') +
       admInput("npWebhookSecret", L("کلید امضای وب‌هوک", "Webhook signing secret"), "", ' type="password" autocomplete="new-password" placeholder="' + escHtml(cfg.webhookSecret ? L("ذخیره شده — برای تغییر مقدار تازه بگذارید", "Saved — type a new one to replace") : L("تنظیم نشده", "Not set")) + '"') +
       '<p class="adm-note">' + escHtml(L("آدرس وب‌هوک:", "Webhook URL:")) + ' <code dir="ltr">' + escHtml((SEO_SITE || "https://" + "arshia.rrast.ir") + "/noapay/webhook") + "</code></p>" +
-      '<p style="margin-top:.7rem"><button type="submit">' + escHtml(L("ذخیرهٔ تنظیمات پرداخت", "Save payment settings")) + "</button></p></form></div>";
+      '<p class="mt-7"><button type="submit">' + escHtml(L("ذخیرهٔ تنظیمات پرداخت", "Save payment settings")) + "</button></p></form></div>";
     panel += '<div class="adm-box"><h2>' + escHtml(L("سفارش‌ها", "Orders")) + "</h2>" + (orderList.length ? '<div class="adm-list">' + orderList.map((o) => '<div class="adm-item"><div class="grow"><b dir="auto">' + escHtml(o.product_name || o.desc || o.key) + '</b><span class="sub">' + escHtml(o.kind === "shop" ? L("فروشگاه", "shop") : L("پرداخت دلخواه", "custom")) + " · " + escHtml(shopPriceLabel(o.total_toman || o.amount || 0)) + " " + escHtml(L("تومان", "Toman")) + " · " + escHtml(String(o.created || "").slice(0, 16).replace("T", " ")) + '</span></div><div class="ops">' + admStatusBadge(o.status, lang) + (o.invoice_token ? ' <a class="adm-btn ghost" href="https://noapay.org/invoice/' + escHtml(o.invoice_token) + '" target="_blank" rel="noopener">' + escHtml(L("فاکتور", "Invoice")) + "</a>" : "") + "</div></div>").join("") + "</div>" : '<p class="adm-note">' + escHtml(L("هنوز سفارشی ثبت نشده است.", "No order yet.")) + "</p>") + "</div>";
   } else if (tab === "guestbook") {
-    panel += '<div class="adm-box"><h2>' + escHtml(L("یادگاری‌ها", "Guestbook")) + "</h2>" + (gb.length ? '<div class="adm-list">' + gb.map((m) => '<div class="adm-item"><div class="grow"><b dir="auto">' + escHtml(m.name || L("ناشناس", "Anonymous")) + '</b><span class="sub" dir="auto" style="white-space:pre-wrap">' + escHtml(m.text || "") + " · " + escHtml(String(m.date || "").slice(0, 16).replace("T", " ")) + '</span></div><div class="ops"><form method="post" action="/api/content" onsubmit="return confirm(\'' + escHtml(L("این پیام حذف شود؟", "Delete this message?")) + '\')"><input type="hidden" name="action" value="guestbook.del"><input type="hidden" name="id" value="' + escHtml(m.id) + '"><input type="hidden" name="tab" value="guestbook"><input type="hidden" name="lang" value="' + escHtml(lang) + '"><button type="submit" class="adm-del">' + escHtml(L("حذف", "Delete")) + "</button></form></div></div>").join("") + "</div>" : '<p class="adm-note">' + escHtml(L("هنوز پیامی ثبت نشده است.", "No message yet.")) + "</p>") + "</div>";
+    panel += '<div class="adm-box"><h2>' + escHtml(L("یادگاری‌ها", "Guestbook")) + "</h2>" + (gb.length ? '<div class="adm-list">' + gb.map((m) => '<div class="adm-item"><div class="grow"><b dir="auto">' + escHtml(m.name || L("ناشناس", "Anonymous")) + '</b><span class="sub" dir="auto" class="ws-pre">' + escHtml(m.text || "") + " · " + escHtml(String(m.date || "").slice(0, 16).replace("T", " ")) + '</span></div><div class="ops"><form method="post" action="/api/content" data-confirm="' + escHtml(L("این پیام حذف شود؟", "Delete this message?")) + '"><input type="hidden" name="action" value="guestbook.del"><input type="hidden" name="id" value="' + escHtml(m.id) + '"><input type="hidden" name="tab" value="guestbook"><input type="hidden" name="lang" value="' + escHtml(lang) + '"><button type="submit" class="adm-del">' + escHtml(L("حذف", "Delete")) + "</button></form></div></div>").join("") + "</div>" : '<p class="adm-note">' + escHtml(L("هنوز پیامی ثبت نشده است.", "No message yet.")) + "</p>") + "</div>";
   } else if (tab === "backup") {
     panel += '<div class="adm-box"><h2>' + escHtml(L("پشتیبان‌گیری", "Backup")) + '</h2><p class="hint">' + escHtml(L("یک فایل JSON از پروژه‌ها، نوشته‌ها و محصولات فروشگاه بگیرید. این فایل شامل کلیدهای پرداخت نیست.", "Download one JSON file with projects, posts and shop products. It does not include payment keys.")) + "</p>" +
       '<p><a class="adm-btn" href="/admin/content.json" download>' + escHtml(L("دریافت فایل پشتیبان", "Download backup file")) + "</a></p>" +
@@ -5986,7 +6063,7 @@ async function handleAdminContent(request, env) {
     panel += '<div class="adm-box"><h2>' + escHtml(L("وضعیت IndexNow", "IndexNow status")) + "</h2>" +
       (inLast && inLast.at
         ? '<p class="adm-note">' + escHtml(L("آخرین ارسال: ", "Last submission: ") + String(inLast.at).slice(0, 19).replace("T", " ")) + " · " + escHtml(L("تعداد URL: ", "URLs: ") + String((inLast.urls || []).length)) + " · " + escHtml(L("ناموفق: ", "failed: ") + String((inLast.results || []).filter((r) => !r.ok).length)) + "</p>" +
-          '<ul class="adm-list">' + (inLast.results || []).map((r) => '<li class="adm-item"><div class="grow"><b dir="ltr" style="font-size:.82rem">' + escHtml(String(r.endpoint || "")) + '</b><span class="sub">' + (r.disabled ? escHtml(L("غیرفعال", "disabled")) : escHtml(L("کد پاسخ: ", "HTTP: ") + String(r.status || 0)) + (r.error ? " · " + escHtml(String(r.error)) : "")) + "</span></div><span class=\"adm-badge " + (r.ok ? "live" : "draft") + '">' + escHtml(r.ok ? "OK" : "FAIL") + "</span></li>").join("") + "</ul>"
+          '<ul class="adm-list">' + (inLast.results || []).map((r) => '<li class="adm-item"><div class="grow"><b dir="ltr" class="fs-82">' + escHtml(String(r.endpoint || "")) + '</b><span class="sub">' + (r.disabled ? escHtml(L("غیرفعال", "disabled")) : escHtml(L("کد پاسخ: ", "HTTP: ") + String(r.status || 0)) + (r.error ? " · " + escHtml(String(r.error)) : "")) + "</span></div><span class=\"adm-badge " + (r.ok ? "live" : "draft") + '">' + escHtml(r.ok ? "OK" : "FAIL") + "</span></li>").join("") + "</ul>"
         : '<p class="adm-note">' + escHtml(L("هنوز از این پنل چیزی برای IndexNow ارسال نشده است.", "Nothing has been submitted to IndexNow from this panel yet.")) + "</p>") +
       "</div>";
   } else if (tab === "help") {
@@ -5999,7 +6076,7 @@ async function handleAdminContent(request, env) {
       "<li>" + escHtml(L("این پنل با رمز STATS_PASSWORD محافظت می‌شود و در robots.txt بسته است.", "This panel is protected by STATS_PASSWORD and blocked in robots.txt.")) + "</li></ul></div>";
   }
   const html = "<!DOCTYPE html><html lang=\"" + escHtml(lang) + "\" dir=\"" + (lang === "fa" ? "rtl" : "ltr") + "\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">" +
-    '<meta name="robots" content="noindex,nofollow"><title>' + escHtml(L("پنل مدیریت", "Admin panel")) + " · " + escHtml(SITE.name) + "</title><style>" + PROSE_CSS + ADMIN_CSS + "</style></head><body class=\"adm\">" +
+    '<meta name="robots" content="noindex,nofollow"><title>' + escHtml(L("پنل مدیریت", "Admin panel")) + " · " + escHtml(SITE.name) + "</title><style nonce=\"{{CSP_NONCE}}\">" + PROSE_CSS + ADMIN_CSS + "</style></head><body class=\"adm\">" +
     '<header class="adm-top"><a class="adm-brand" href="/"><img src="/logo.png" alt="" width="34" height="34">' + escHtml(SITE.name) + " <small>" + escHtml(L("پنل مدیریت", "Admin")) + "</small></a>" +
     '<nav class="adm-links"><a href="/" target="_blank" rel="noopener">' + escHtml(L("مشاهدهٔ سایت", "View site")) + '</a><a href="/stats" target="_blank" rel="noopener">' + escHtml(L("آمار کامل", "Full stats")) + "</a>" +
     '<span class="lang"><a href="' + admUrl(tab, "fa") + '"' + (lang === "fa" ? ' aria-current="true"' : "") + ' lang="fa" hreflang="fa-IR">فارسی</a><a href="' + admUrl(tab, "en") + '"' + (lang === "en" ? ' aria-current="true"' : "") + ' lang="en" hreflang="en">English</a></span></nav></header>' +
@@ -6007,7 +6084,7 @@ async function handleAdminContent(request, env) {
     (msg ? '<div class="adm-banner' + (errMsg ? " warn" : "") + '">' + escHtml(msg) + "</div>" : "") +
     (indexnowMsg ? '<div class="adm-banner warn">' + escHtml(indexnowMsg) + "</div>" : "") +
     '<div class="adm-body">' + tabs + '<section class="adm-panel" aria-label="' + escHtml(L("محتوای بخش", "Section content")) + '">' + panel + "</section></div></main>" +
-    "<script>(function(){" +
+    "<script nonce=\"{{CSP_NONCE}}\">(function(){" +
     "function feInit(root){var data=[];try{data=JSON.parse(root.getAttribute('data-fields')||'[]')||[];}catch(e){data=[];}" +
     "var list=root.querySelector('.fe-list'),hidden=root.querySelector('input[name=fields]'),cnt=root.querySelector('.cnt');" +
     "function put(){hidden.value=JSON.stringify(data);cnt.textContent=data.length+' / 8';}" +
@@ -6028,6 +6105,7 @@ async function handleAdminContent(request, env) {
     "render();}" +
     "document.querySelectorAll('.fe').forEach(feInit);" +
     "document.querySelectorAll('.mode-form').forEach(function(f){var wrap=f.querySelector('.fields-wrap'),url=f.querySelector('input[name=pUrl]');function sync(){var m=f.querySelector('input[name=mode]:checked');var red=!!(m&&m.value==='redirect');if(wrap){wrap.classList.toggle('adm-off',red);wrap.querySelectorAll('input,select,textarea,button').forEach(function(el){if(el!==wrap.querySelector('input[name=fields]'))el.disabled=red;});}if(url){url.required=red;}}f.querySelectorAll('input[name=mode]').forEach(function(r){r.addEventListener('change',sync);});sync();});" +
+    "document.addEventListener('submit',function(e){var f=e.target;if(f&&f.hasAttribute('data-confirm')){if(!confirm(f.getAttribute('data-confirm')))e.preventDefault();}});" +
     "})();</script></body></html>";
   return new Response(html, { headers: { "content-type": "text/html; charset=UTF-8", "cache-control": "no-store", "x-robots-tag": "noindex, nofollow" } });
 }
@@ -7866,6 +7944,47 @@ function handleOverlay(request, url) {
     headers: { "content-type": "text/html; charset=UTF-8", "cache-control": "no-cache", "x-robots-tag": "noindex" }
   });
 }
+export class LockDO {
+  constructor(state, env) {
+    this.state = state;
+    this.env = env;
+    this.tails = new Map();
+    this.releases = new Map();
+  }
+  async fetch(request) {
+    const url = new URL(request.url);
+    let body = {};
+    try {
+      body = await request.json();
+    } catch (e) {
+    }
+    const key = String((body && body.key) || "global");
+    if (url.pathname === "/acquire") {
+      const tail = this.tails.get(key) || Promise.resolve();
+      let release;
+      const mine = new Promise((r) => { release = r; });
+      const chained = tail.then(() => mine).catch(() => mine);
+      this.tails.set(key, chained);
+      await tail.catch(() => null);
+      const token = crypto.randomUUID();
+      this.releases.set(token, release);
+      return new Response(JSON.stringify({ token }), { headers: { "content-type": "application/json" } });
+    }
+    if (url.pathname === "/release") {
+      const token = String((body && body.token) || "");
+      const release = this.releases.get(token);
+      if (release) {
+        release();
+        this.releases.delete(token);
+      }
+      // Clean up the tail chain when nothing is waiting.
+      if (this.tails.get(key) && this.releases.size === 0) this.tails.delete(key);
+      return new Response(JSON.stringify({ ok: true }), { headers: { "content-type": "application/json" } });
+    }
+    return new Response("not found", { status: 404 });
+  }
+}
+
 export {
   worker_default as default
 };

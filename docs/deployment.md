@@ -8,10 +8,11 @@ triggers and (optional) the `RATE_LIMITER` binding.
 | Binding | Type | Purpose |
 |---|---|---|
 | `KV` (namespace) | KV | All data: content, orders, guestbook, scores, counters, backups |
+| `LOCK_DO` | Durable Object | Serialises guestbook and Snake writers across isolates (single global instance). Migrated from the in-isolate `kvLocks` Map. |
 | `RATE_LIMITER` | Rate Limit binding (optional) | Account-level rate limit; the Worker falls back to in-memory buckets when it is absent |
 | Cron `*/10 * * * *` | Cron trigger | NoaPay reconciliation |
 
-No D1 or Durable Object is used yet.
+A single Durable Object (`LOCK_DO`, class `LockDO`) is used as a cross-isolate lock for guestbook and Snake writes. Guestbook and Snake data still live in KV (`guestbook:v1`, `snake:v1`), so no data migration is required and backups/restores are unchanged.
 
 ## Secrets (set in the Cloudflare dashboard, never in code)
 

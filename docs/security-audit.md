@@ -30,10 +30,10 @@ the local build scripts. No production traffic was changed.
 
 | Item | Status | Note |
 |---|---|---|
-| Guestbook/Snake cross-isolate races | PARTIAL | In-isolate lock only. Needs D1 or a Durable Object. |
+| Guestbook/Snake cross-isolate races | FIXED | Lock moved to the `LOCK_DO` Durable Object (single global instance), serialising writers across isolates; in-isolate Map kept only as a fallback when the binding is absent. Data stays in KV (`guestbook:v1`, `snake:v1`), so no data migration is required and backups/restores are unchanged. |
 | In-memory rate limit | PARTIAL | Per isolate unless `RATE_LIMITER` is bound; add a Cloudflare WAF rate-limit rule for the account-level layer. |
 | Achievements in `localStorage` | ACCEPTED | Cosmetic only; no payment, permission or access is granted from them. |
-| CSP still allows `unsafe-inline` | ACCEPTED | Removing it needs a refactor of the inline handlers in `public/`; not done in this change. |
+| CSP allows `unsafe-inline` (none) | RESOLVED | Both `script-src` and `style-src` now use a per-request nonce and contain no `'unsafe-inline'`. Inline `style="…"` attributes were converted to classes/data attributes, and all `<style>` elements carry the nonce. Cloudflare Web Analytics beacon loads under the new CSP (verified: `static.cloudflareinsights.com/beacon.min.js` → 200, no console violation). |
 | Real production verification | BLOCKED | No credentials in this environment. |
 
 ## Security headers observed (local)

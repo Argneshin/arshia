@@ -2,6 +2,9 @@
 (function(){
   // Settings come from site.config.js (the server puts them in window.SITE)
   var SITE = window.SITE;
+  var _dynCss = null, _dynRules = {};
+  function dynCss(){ if(!_dynCss){ _dynCss = document.createElement('style'); _dynCss.nonce = (window.CSP_NONCE || ''); document.head.appendChild(_dynCss); } return _dynCss; }
+  function ensureRule(sel, decl){ var key = sel + '{' + decl + '}'; if (_dynRules[key]) return; _dynRules[key] = 1; try { dynCss().sheet.insertRule(key, dynCss().sheet.cssRules.length); } catch(e){} }
   function off(part){ return SITE.off.indexOf(part) !== -1; }
   var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -152,10 +155,12 @@
     var words = I18N[lang].tagline.split(' ');
     var html = '';
     for (var i = 0; i < words.length; i++){
-      html += '<span class="w" style="--i:' + i + '">' + words[i] + '</span>' + (i < words.length - 1 ? ' ' : '');
+      html += '<span class="w" data-i="' + i + '">' + words[i] + '</span>' + (i < words.length - 1 ? ' ' : '');
+      ensureRule('.w[data-i="' + i + '"]', '--i: ' + i);
     }
     var cursorDelay = (0.5 + words.length * 0.055 + 0.45).toFixed(2);
-    el.innerHTML = html + '<span class="cursor" style="--cd:' + cursorDelay + 's"></span>';
+    el.innerHTML = html + '<span class="cursor" data-cd="' + cursorDelay + 's"></span>';
+    ensureRule('.cursor[data-cd="' + cursorDelay + 's"]', '--cd: ' + cursorDelay + 's');
     el.classList.remove('pending');
   }
 
@@ -408,7 +413,7 @@
   function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
 
   function gbNote(msg){
-    gbList.innerHTML = '<div style="text-align:center;color:var(--muted)">' + esc(msg) + '</div>';
+    gbList.innerHTML = '<div class="gb-note">' + esc(msg) + '</div>';
   }
   function gbErrShow(msg){
     if (!gbErr) { toast(msg); return; }
@@ -1199,6 +1204,10 @@
   var got = {};
   try { (JSON.parse(lsGet('lz_ach', '[]')) || []).forEach(function(id){ got[id] = 1; }); } catch (e) {}
   window.LZ_UNLOCK = unlock;
+  document.addEventListener('click', function(e){
+    var el = e.target && e.target.closest ? e.target.closest('[data-lz-unlock]') : null;
+    if (el && window.LZ_UNLOCK) window.LZ_UNLOCK(el.getAttribute('data-lz-unlock'));
+  });
   function achCount(){ return Object.keys(got).length; }
   function renderAch(){
     var prg = byId('achPrg');
@@ -2009,7 +2018,8 @@
     var html = '';
     for (i = 0; i < Math.min(6, keys.length); i++){
       var code = keys[i], pct = Math.max(6, Math.round(geo.countries[code] / wmax * 100));
-      html += '<li data-code="' + code + '" style="--p:' + pct + '%"><i></i><span>' + flagOf(code) + ' ' + countryName(code) + '</span><b>' + fmt(geo.countries[code]) + '</b></li>';
+      html += '<li data-code="' + code + '" data-p="' + pct + '%"><i></i><span>' + flagOf(code) + ' ' + countryName(code) + '</span><b>' + fmt(geo.countries[code]) + '</b></li>';
+      ensureRule('li[data-p="' + pct + '%"]', '--p: ' + pct + '%');
     }
     byId('wlist').innerHTML = html;
     byId('wyou').textContent = (ME && ME.country) ? '📍 ' + I18N[lang].mapYou + ': ' + flagOf(ME.country) + ' ' + countryName(ME.country) : '';

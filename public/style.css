@@ -1817,3 +1817,32 @@ main:focus{ outline:none; }
 @media (max-width: 560px){
   .skip:focus, .skip:focus-visible{ top: 72px; }
 }
+
+/* CSP hardening: values previously passed via inline style="…" attributes.
+   These rules let style-src drop 'unsafe-inline' while preserving behavior. */
+.ms-7 { margin-inline-start: .7rem; }
+.no-resize { resize: none; }
+.inset-25 { inset-inline-start: 25%; }
+.inset-50 { inset-inline-start: 50%; }
+.inset-75 { inset-inline-start: 75%; }
+[data-c="101,196,152"] { --c: 101,196,152; }
+[data-c="137,203,161"] { --c: 137,203,161; }
+[data-c="168,214,184"] { --c: 168,214,184; }
+[data-c="96,180,150"] { --c: 96,180,150; }
+[data-c="126,201,166"] { --c: 126,201,166; }
+[data-c="79,191,146"] { --c: 79,191,146; }
+[data-d=".04s"] { --d: .04s; }
+[data-d=".05s"] { --d: .05s; }
+[data-d=".12s"] { --d: .12s; }
+[data-d=".22s"] { --d: .22s; }
+[data-d=".32s"] { --d: .32s; }
+[data-d=".42s"] { --d: .42s; }
+[data-d=".52s"] { --d: .52s; }
+[data-d=".6s"] { --d: .6s; }
+[data-d=".64s"] { --d: .64s; }
+[data-d=".68s"] { --d: .68s; }
+[data-inset="25%"] { inset-inline-start: 25%; }
+[data-inset="50%"] { inset-inline-start: 50%; }
+[data-inset="75%"] { inset-inline-start: 75%; }
+
+.gb-note { text-align: center; color: var(--muted); }

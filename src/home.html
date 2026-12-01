@@ -23,7 +23,7 @@
 <link rel="ard" type="application/json" href="{{origin}}/.well-known/ard.json" />
 <link rel="manifest" href="/manifest.webmanifest" />
 <link rel="preload" as="image" href="/logo.png" />
-<script type="application/ld+json">{{jsonLd}}</script>
+<script type="application/ld+json" nonce="{{CSP_NONCE}}">{{jsonLd}}</script>
 <meta name="apple-mobile-web-app-title" content="{{name}}" />
 <meta name="mobile-web-app-capable" content="yes" />
 <meta property="og:type" content="website" />
@@ -43,7 +43,7 @@
 <meta name="twitter:description" content="{{seoDesc}}" />
 <meta name="twitter:image" content="{{origin}}/og.png" />
 <meta name="twitter:image:alt" content="{{author}}" />
-<script>
+<script nonce="{{CSP_NONCE}}">
   // Apply saved / requested language before first paint (no RTL↔LTR flash)
   (function(){
     var all = {{langs}}, lang = '{{defaultLang}}';
@@ -57,7 +57,7 @@
     d.lang = lang; d.dir = lang === 'fa' ? 'rtl' : 'ltr'; d.setAttribute('data-lang', lang);
   })();
 </script>
-<script>
+<script nonce="{{CSP_NONCE}}">
   // Boot sequence is opt-in (?boot): content shows right away on a normal visit (card animations wait until it ends)
   (function(){
     try {
@@ -72,7 +72,8 @@
 </script>
 <link rel="stylesheet" href="/fonts.css" />
 <link rel="stylesheet" href="/style.css" />
-<noscript><style>.tagline.pending{ visibility: visible; }</style></noscript>
+  <style nonce="{{CSP_NONCE}}">{{extraLinksCss}}</style>
+<noscript><style nonce="{{CSP_NONCE}}">.tagline.pending{ visibility: visible; }</style></noscript>
 </head>
 <body class="{{off}}">
   <a class="skip" href="#main" data-i18n="skipToContent">{{skip}}</a>
@@ -120,17 +121,17 @@
       </div>
       <div class="sig"><span class="rem">//</span> {{signature}}</div>
       <a class="credit" href="/about">Coded by AsliCode</a>
-      <a class="credit" href="/developers" data-i18n="devLink" style="margin-inline-start:.7rem">API &amp; MCP</a>
+      <a class="credit ms-7" href="/developers" data-i18n="devLink">API &amp; MCP</a>
     </footer>
     </div>
 
     <div class="grid">
-      <section class="posts about" id="about" style="--d:.04s" aria-label="About">
+      <section class="posts about" id="about" data-d=".04s" aria-label="About">
         <span class="edge"></span>
         <div class="about-body">{{aboutHtml}}</div>
       </section>
 
-      <section class="project donate" id="donate" style="--c:126,201,166;--d:.05s" aria-label="Support">
+      <section class="project donate" id="donate" data-c="126,201,166" data-d=".05s" aria-label="Support">
         <span class="edge"></span>
         <div class="dtop">
           <span class="clabel"><i class="cpulse"></i><span data-i18n="donateTitle">{{donateTitle}}</span></span>
@@ -163,9 +164,9 @@
         </div>
         <div class="tank" id="tank" role="progressbar" aria-valuemin="0" aria-valuemax="100">
           <div class="fill" id="dfill"></div>
-          <i class="tick" style="inset-inline-start:25%"></i>
-          <i class="tick" style="inset-inline-start:50%"></i>
-          <i class="tick" style="inset-inline-start:75%"></i>
+          <i class="tick" data-inset="25%"></i>
+          <i class="tick" data-inset="50%"></i>
+          <i class="tick" data-inset="75%"></i>
           <span class="tpct" id="dpct">0%</span>
         </div>
         <div class="dsupporters" id="dsupporters">
@@ -183,7 +184,7 @@
           </div>
         </div>
       </section>
-      <a class="tile social" style="--c:101,196,152;--d:.12s" href="/go/telegram" target="_blank" rel="noopener" data-tile="telegram">
+      <a class="tile social" data-c="101,196,152" data-d=".12s" href="/go/telegram" target="_blank" rel="noopener" data-tile="telegram">
         <span class="edge"></span>
         <span class="icon-wrap">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
@@ -194,7 +195,7 @@
         <span class="chip loading" data-stat="telegram" data-unit-key="members"><span class="dot"></span><b class="num">@{{telegram}}</b><span class="unit"></span></span>
       </a>
 
-      <a class="tile social" style="--c:137,203,161;--d:.22s" href="/go/youtube" target="_blank" rel="noopener" data-tile="youtube">
+      <a class="tile social" data-c="137,203,161" data-d=".22s" href="/go/youtube" target="_blank" rel="noopener" data-tile="youtube">
         <span class="edge"></span>
         <span class="icon-wrap">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
@@ -206,7 +207,7 @@
         <span class="chip loading" data-stat="youtube" data-unit-key="subscribers"><span class="dot"></span><b class="num">@{{youtube}}</b><span class="unit"></span></span>
       </a>
 
-      <a class="tile social" style="--c:168,214,184;--d:.32s" href="/go/instagram" target="_blank" rel="noopener" data-tile="instagram">
+      <a class="tile social" data-c="168,214,184" data-d=".32s" href="/go/instagram" target="_blank" rel="noopener" data-tile="instagram">
         <span class="edge"></span>
         <span class="icon-wrap">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
@@ -219,7 +220,7 @@
         {{instagramChip}}
       </a>
 
-      <a class="tile social" style="--c:96,180,150;--d:.42s" href="/go/github" target="_blank" rel="noopener" data-tile="github">
+      <a class="tile social" data-c="96,180,150" data-d=".42s" href="/go/github" target="_blank" rel="noopener" data-tile="github">
         <span class="edge"></span>
         <span class="icon-wrap">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
@@ -243,7 +244,7 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M3 4h2l2.4 10.5a1 1 0 0 0 1 .8h9.6a1 1 0 0 0 1-.8L21 7H7"/></svg>
           <span data-i18n="navShop">فروشگاه</span>
         </a>
-        <a class="act" href="https://daramet.com/AsliCode/products" target="_blank" rel="noopener" data-i18n-aria="darametShopAria" onclick="if(window.LZ_UNLOCK)LZ_UNLOCK('daramet-shop')">
+        <a class="act" href="https://daramet.com/AsliCode/products" target="_blank" rel="noopener" data-i18n-aria="darametShopAria" data-lz-unlock="daramet-shop">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16l-1.4 12.2a2 2 0 0 1-2 1.8H7.4a2 2 0 0 1-2-1.8z"/><path d="M8 7V5.5a4 4 0 0 1 8 0V7"/></svg>
           <span data-i18n="navDarametShop">فروشگاه دارمت</span>
           <svg class="ext" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg>
@@ -258,7 +259,7 @@
         </a>
       </nav>
 
-      <section class="video loading" id="video" style="--d:.52s" aria-label="Latest videos">
+      <section class="video loading" id="video" data-d=".52s" aria-label="Latest videos">
         <span class="edge"></span>
         <div class="vtop">
           <span class="vlabel"><i class="pulse"></i><span data-i18n="latest">Latest video</span></span>
@@ -289,7 +290,7 @@
         </a>
       </section>
 
-      <section class="posts" id="posts" style="--c:101,196,152;--d:.6s" hidden aria-label="Telegram channel">
+      <section class="posts" id="posts" data-c="101,196,152" data-d=".6s" hidden aria-label="Telegram channel">
         <span class="edge"></span>
         <div class="ptop">
           <span class="clabel"><i class="cpulse"></i><span data-i18n="fromChannel">From the channel</span></span>
@@ -298,7 +299,7 @@
         <div class="plist" id="plist"></div>
       </section>
 
-      <section class="posts tipcard" id="tipcard" style="--c:96,180,150;--d:.64s" aria-label="Linux tip">
+      <section class="posts tipcard" id="tipcard" data-c="96,180,150" data-d=".64s" aria-label="Linux tip">
         <span class="edge"></span>
         <div class="tip-top">
           <span class="clabel"><i class="cpulse"></i><span data-i18n="tipTitle">Linux tip of the day</span></span>
@@ -309,7 +310,7 @@
         <div class="tip-actions"><button type="button" class="act" id="tipNext"><span data-i18n="tipNext">Next tip</span></button></div>
       </section>
 
-      <a class="project" id="project" style="--c:96,180,150;--d:.68s" href="/go/project" target="_blank" rel="noopener" hidden>
+      <a class="project" id="project" data-c="96,180,150" data-d=".68s" href="/go/project" target="_blank" rel="noopener" hidden>
         <span class="edge"></span>
         <span class="ptop2">
           <span class="clabel"><i class="cpulse"></i><span data-i18n="featured">Featured project</span></span>
@@ -333,16 +334,16 @@
         </span>
       </a>
 
-      <section class="quick" style="--d:.68s" aria-label="More">
+      <section class="quick" data-d=".68s" aria-label="More">
         {{extraLinks}}
-        <a class="qrow" id="btnGuestbook" style="--c:126,201,166" href="#" rel="noopener" aria-haspopup="dialog">
+        <a class="qrow" id="btnGuestbook" data-c="126,201,166" href="#" rel="noopener" aria-haspopup="dialog">
           <span class="icon-wrap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg></span>
           <span class="label" data-i18n="guestbook">Guestbook</span>
           <svg class="qgo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
         </a>
       </section>
 
-      <section class="posts wmap globe" id="wmap" style="--c:79,191,146;--d:.6s" aria-label="Visitors map">
+      <section class="posts wmap globe" id="wmap" data-c="79,191,146" data-d=".6s" aria-label="Visitors map">
         <span class="edge"></span>
         <div class="wtop">
           <span class="clabel"><i class="cpulse"></i><span data-i18n="mapTitle">Visitors around the world</span></span>
@@ -392,7 +393,7 @@
     <form class="gb-footer" id="gbForm" novalidate>
       <p class="gb-err" id="gbErr" role="alert" hidden></p>
       <input type="text" id="gbName" class="gb-input" autofocus placeholder="Your Name" aria-label="Your name" data-i18n-placeholder="gbNamePh" data-i18n-aria="gbNameAria" aria-describedby="gbErr" required maxlength="30" />
-      <textarea id="gbText" class="gb-input" placeholder="Leave a message..." aria-label="Your message" data-i18n-placeholder="gbMsgPh" data-i18n-aria="gbMsgAria" aria-describedby="gbErr" required maxlength="300" rows="3" style="resize:none"></textarea>
+      <textarea id="gbText" class="gb-input no-resize" placeholder="Leave a message..." aria-label="Your message" data-i18n-placeholder="gbMsgPh" data-i18n-aria="gbMsgAria" aria-describedby="gbErr" required maxlength="300" rows="3"></textarea>
       <button type="submit" class="gb-btn" data-i18n="gbSubmit">Send Message</button>
     </form>
   </dialog>
@@ -435,7 +436,7 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script>window.SITE={{site}};window.DONATE=null</script>
+  <script nonce="{{CSP_NONCE}}">window.SITE={{site}};window.DONATE=null;window.CSP_NONCE="{{CSP_NONCE}}"</script>
   <script src="/grid.js"></script>
   <script src="/tips.js"></script>
   <script src="/world-map.js"></script>

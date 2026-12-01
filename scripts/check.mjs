@@ -33,6 +33,20 @@ for (const f of ["src/worker.js", ...readdirSync(root + "public").filter((f) => 
     problems.push(f + " has a syntax error:\n" + e.stderr);
   }
 }
+const workerSrc = readFileSync(root + "src/worker.js", "utf8");
+const cspMatch = workerSrc.match(/var PAGE_CSP = "([^"]*)"/);
+if (!cspMatch) {
+  problems.push("CSP: PAGE_CSP not found in src/worker.js");
+} else {
+  const scriptSrc = (cspMatch[1].match(/script-src ([^;]*)/) || [])[1] || "";
+  if (scriptSrc.indexOf("unsafe-inline") !== -1) {
+    problems.push("CSP: script-src must not contain 'unsafe-inline' (use a per-request nonce instead)");
+  }
+  const styleSrc = (cspMatch[1].match(/style-src ([^;]*)/) || [])[1] || "";
+  if (styleSrc.indexOf("unsafe-inline") !== -1) {
+    problems.push("CSP: style-src must not contain 'unsafe-inline' (use a per-request nonce instead)");
+  }
+}
 if (problems.length) {
   console.error("Problems:\n- " + problems.join("\n- "));
   process.exit(1);
