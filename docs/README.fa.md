@@ -15,6 +15,12 @@
 | [keywords.md](keywords.md) | همان سند کلیدواژه‌ها به انگلیسی |
 | [screenshots.fa.md](screenshots.fa.md) | گالری مرتب اسکرین‌شات‌ها و روش گرفتنشان |
 | [screenshots.md](screenshots.md) | همان گالری به انگلیسی |
+| [production-audit.md](production-audit.md) | یافته‌های ممیزی Production، شدت، اصلاح، وضعیت نهایی |
+| [production-test-report.md](production-test-report.md) | نتایج تست، محیط، شواهد، موارد BLOCKED |
+| [security-audit.md](security-audit.md) | یافته‌های امنیتی و اصلاح‌ها |
+| [payment-reliability.md](payment-reliability.md) | چرخهٔ سفارش، وب‌هوک، Idempotency، Retry، Recovery |
+| [backup-restore.md](backup-restore.md) | ساختار بکاپ، Restore، Rollback، تست بازیابی |
+| [deployment.md](deployment.md) | Bindings، Secrets، Migration، Deploy، Rollback |
 | [../CONTRIBUTING.md](../CONTRIBUTING.md) | روش فرستادن تغییر |
 | [../SECURITY.md](../SECURITY.md) | روش گزارش مشکل امنیتی |
 

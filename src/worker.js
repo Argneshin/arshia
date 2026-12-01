@@ -7,6 +7,26 @@ import NOT_FOUND_HTML from "./404.html";
 import SKILL_SITE_GUIDE from "../public/skills/aslicode-site-guide.md";
 import SKILL_SHOP from "../public/skills/aslicode-shop.md";
 import { ENTITIES, KEYWORD_GROUPS, ALL_KEYWORDS } from "./lexicon.js";
+import {
+  ORDER_KEY_PREFIX,
+  LEGACY_ORDERS_KEY,
+  restoreOrderValue,
+  orderKey,
+  invoiceKey,
+  deliveryKey,
+  isOrderRef,
+  isInvoiceToken,
+  newOrderRef,
+  applyTransition,
+  parseToman,
+  amountMatches,
+  webhookDecision,
+  shouldPoll,
+  legacyOrdersToRecords
+} from "./orders.js";
+import { isSecretKey, buildBackupDoc, validateBackupDoc, isFullBackup } from "./backup.js";
+import { parseCheckTarget, answersAllowed, ipAllowed } from "./net.js";
+import { restoreListDiff, restorePlanCounts } from "./restore.js";
 
 // ── settings ──
 var SOCIAL = SITE.social || {};
@@ -160,6 +180,11 @@ var worker_default = {
     if (path.indexOf("/api/") === 0 && path !== "/api/telegram-webhook" && path !== "/api/nowpayments-ipn") {
       if (await overLimit(request, env, "api", 90, 6e4)) return tooMany();
     }
+    // The panel and the two webhooks get their own budgets: a password-guessing
+    // loop cannot spend the public API allowance, and a busy gateway cannot lock
+    // the owner out of /admin.
+    if ((path === "/admin" || path === "/admin/" || path === "/admin/restore" || path === "/admin/content.json" || path === "/api/content" || path === "/api/telegram-setup" || path === "/api/notify-test") && await overLimit(request, env, "admin", 40, 6e4)) return tooMany();
+    if ((path === "/api/telegram-webhook" || path === "/noapay/webhook") && await overLimit(request, env, "hook", 120, 6e4)) return tooMany();
     if (path.indexOf("/thumb/") === 0 || path.indexOf("/f/") === 0 || path === "/fonts.css") {
       if (hitLimit(request, "static", 120, 6e4)) return tooMany();
     }
@@ -180,7 +205,10 @@ var worker_default = {
       if (request.method === "POST") return withRate(await handlePostGuestbook(request, env, ctx), request, 90, 6e4);
       if (request.method === "DELETE") return handleDeleteGuestbook(request, env);
     }
-    if (path === "/api/notify-test") return handleNotifyTest(request, env);
+    if (path === "/api/notify-test") {
+      if (request.method !== "POST") return new Response("Method not allowed", { status: 405, headers: { allow: "POST" } });
+      return handleNotifyTest(request, env);
+    }
     if (path === "/api/telegram-webhook" && request.method === "POST") return handleTelegramWebhook(request, env, ctx);
     if (path === "/api/telegram-setup") return handleTelegramSetup(request, env);
     if (path === "/overlay") return handleOverlay(request, url);
@@ -712,41 +740,90 @@ async function handleIpInfo(request, url) {
     return new Response(JSON.stringify({ error: e.message }), { status: 500 });
   }
 }
+function checkHostError(reason, code) {
+  return new Response(JSON.stringify({ error: reason }), {
+    status: code || 400,
+    headers: { "content-type": "application/json", "cache-control": "no-store" }
+  });
+}
+// The name is resolved first and every answer must be public: that stops a DNS
+// name (or a rebinding one) from pointing the checker at an internal service.
+async function resolveCheckHost(hostname) {
+  const h = String(hostname || "").replace(/^\[|\]$/g, "");
+  if (h.indexOf(":") !== -1 || /^\d{1,3}(\.\d{1,3}){3}$/.test(h)) {
+    const r = ipAllowed(h);
+    return r.ok ? { ok: true, ips: [h] } : { ok: false, reason: r.reason };
+  }
+  const answers = [];
+  for (const type of ["A", "AAAA"]) {
+    try {
+      const res = await fetch("https://cloudflare-dns.com/dns-query?name=" + encodeURIComponent(h) + "&type=" + type, {
+        headers: { accept: "application/dns-json" },
+        signal: AbortSignal.timeout(4e3),
+        cf: { cacheTtl: 120 }
+      });
+      if (!res.ok) continue;
+      const d = await res.json().catch(() => null);
+      for (const a of (d && Array.isArray(d.Answer) ? d.Answer : [])) {
+        if (a && (a.type === 1 || a.type === 28) && a.data) answers.push(String(a.data));
+      }
+    } catch (e) {
+    }
+  }
+  const check = answersAllowed(answers);
+  return check.ok ? { ok: true, ips: answers } : { ok: false, reason: check.reason };
+}
 async function handleCheckHost(request, url) {
-  let host = url.searchParams.get("host") || "";
-  host = host.trim();
-  if (!host) return new Response(JSON.stringify({ error: "Missing host" }), { status: 400 });
-  if (!/^https?:\/\//i.test(host)) host = "https://" + host;
   if (hitLimit(request, "net", 10, 6e4)) return tooMany();
-  let parsed;
-  try {
-    parsed = new URL(host);
-  } catch (e) {
-    return new Response(JSON.stringify({ error: "Invalid host" }), { status: 400 });
-  }
-  const hn = parsed.hostname.toLowerCase();
-  const privateHost = /^(localhost|0\.0\.0\.0|127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2[0-9]|3[01])\.)/.test(hn) || hn.endsWith(".local") || hn.endsWith(".internal");
-  if (privateHost || !(/^[a-z0-9.\-]+$/.test(hn) || /^\[[0-9a-f:]+\]$/.test(hn)) || parsed.port && parsed.port !== "80" && parsed.port !== "443") {
-    return new Response(JSON.stringify({ error: "Host not allowed" }), { status: 400 });
-  }
+  const target = parseCheckTarget(url.searchParams.get("host") || "");
+  if (!target.ok) return checkHostError(target.reason, 400);
+  const dns = await resolveCheckHost(target.url.hostname);
+  if (!dns.ok) return checkHostError("Host not allowed: " + dns.reason, 400);
   const start = Date.now();
+  const UA2 = request.headers.get("User-Agent") || UA;
+  let current = target.url;
+  let hops = 0;
   try {
-    const UA2 = request.headers.get("User-Agent") || "Mozilla/5.0";
-    const res = await fetch(host, {
-      method: "HEAD",
-      headers: { "User-Agent": UA2 },
-      cf: { cacheTtl: 0 }
-    });
-    const ms = Date.now() - start;
-    return new Response(JSON.stringify({
-      status: res.status,
-      statusText: res.statusText || "OK",
-      timeMs: ms,
-      server: res.headers.get("server") || "Unknown"
-    }), { headers: { "content-type": "application/json" } });
+    // Redirects are followed by hand, at most three, and every hop is validated
+    // again: an open redirect cannot point the check at a private address.
+    for (;;) {
+      const res = await fetch(current.toString(), {
+        method: "HEAD",
+        redirect: "manual",
+        headers: { "User-Agent": UA2 },
+        signal: AbortSignal.timeout(8e3),
+        cf: { cacheTtl: 0 }
+      });
+      const loc = res.status >= 300 && res.status < 400 ? res.headers.get("location") : "";
+      if (loc) {
+        if (hops >= 3) return checkHostError("Too many redirects", 400);
+        let next;
+        try {
+          next = new URL(loc, current);
+        } catch (e) {
+          return checkHostError("Invalid redirect", 400);
+        }
+        const hop = parseCheckTarget(next.toString());
+        if (!hop.ok) return checkHostError("Redirect not allowed: " + hop.reason, 400);
+        const hopDns = await resolveCheckHost(hop.url.hostname);
+        if (!hopDns.ok) return checkHostError("Redirect not allowed: " + hopDns.reason, 400);
+        current = hop.url;
+        hops++;
+        continue;
+      }
+      const ms = Date.now() - start;
+      return new Response(JSON.stringify({
+        status: res.status,
+        statusText: res.statusText || "OK",
+        timeMs: ms,
+        server: res.headers.get("server") || "Unknown",
+        finalUrl: current.toString(),
+        redirects: hops
+      }), { headers: { "content-type": "application/json", "cache-control": "no-store" } });
+    }
   } catch (e) {
     const ms = Date.now() - start;
-    return new Response(JSON.stringify({ error: "Host unreachable", timeMs: ms, details: e.message }), { status: 400 });
+    return checkHostError("Host unreachable after " + ms + " ms", 400);
   }
 }
 var QR_EC = [
@@ -1038,6 +1115,24 @@ async function memo(key, ttlMs, fn) {
 }
 function withTimeout(p, ms) {
   return Promise.race([p, new Promise((resolve) => setTimeout(() => resolve(void 0), ms))]);
+}
+// KV has no atomic append. This queue removes same-isolate races for the
+// read-modify-write lists (guestbook, snake); two isolates can still write at
+// the same time, which is why every list write is merge-safe and bounded.
+var kvLocks = new Map();
+async function withKvLock(key, fn) {
+  const tail = kvLocks.get(key) || Promise.resolve();
+  let release;
+  const mine = new Promise((r) => { release = r; });
+  const chained = tail.then(() => mine).catch(() => mine);
+  kvLocks.set(key, chained);
+  await tail.catch(() => null);
+  try {
+    return await fn();
+  } finally {
+    release();
+    if (kvLocks.get(key) === chained) kvLocks.delete(key);
+  }
 }
 var limitStore = new Map();
 function clientIp(request) {
@@ -1560,23 +1655,31 @@ async function handleSnake(request, env, ctx, url) {
   if (!(now - started < 40 * 60 * 1e3)) return plainJson({ error: "session expired" }, 400);
   if (now - started < 1500 + score * 300) return plainJson({ error: "too fast" }, 400);
   const name = String(body.name || "").replace(/[\u0000-\u001f<>]/g, " ").trim().slice(0, 16) || "Anonymous";
-  const rec = await loadSnake(env);
-  if (rec.ids.indexOf(sid) !== -1) return plainJson({ error: "already submitted" }, 409);
-  rec.ids = rec.ids.concat(sid).slice(-200);
-  const prevTop = rec.board.length ? rec.board[0].score : 0;
   const lower = name.toLowerCase();
-  const ex = rec.board.find((e) => e.name.toLowerCase() === lower);
-  if (ex) {
-    if (score > ex.score) {
-      ex.score = score;
-      ex.ts = now;
-      ex.name = name;
-    }
-  } else rec.board.push({ name, score, ts: now });
-  rec.board.sort((a, b) => b.score - a.score || a.ts - b.ts);
-  rec.board = rec.board.slice(0, 20);
-  await env.STATS_KV.put(SNAKE_KEY, JSON.stringify(rec));
-  memoStore.delete("snake");
+  // One writer at a time per isolate, and the board is re-read inside the lock
+  // so a concurrent submission cannot drop another player's score.
+  const stored = await withKvLock("snake", async () => {
+    const rec = await loadSnake(env);
+    if (rec.ids.indexOf(sid) !== -1) return { duplicate: true };
+    rec.ids = rec.ids.concat(sid).slice(-200);
+    const prevTop = rec.board.length ? rec.board[0].score : 0;
+    const ex = rec.board.find((e) => e.name.toLowerCase() === lower);
+    if (ex) {
+      if (score > ex.score) {
+        ex.score = score;
+        ex.ts = now;
+        ex.name = name;
+      }
+    } else rec.board.push({ name, score, ts: now });
+    rec.board.sort((a, b) => b.score - a.score || a.ts - b.ts);
+    rec.board = rec.board.slice(0, 20);
+    await env.STATS_KV.put(SNAKE_KEY, JSON.stringify(rec));
+    memoStore.delete("snake");
+    return { duplicate: false, rec, prevTop };
+  });
+  if (stored.duplicate) return plainJson({ error: "already submitted" }, 409);
+  const rec = stored.rec;
+  const prevTop = stored.prevTop;
   const rank = rec.board.findIndex((e) => e.name.toLowerCase() === lower) + 1;
   if (rank === 1 && score > prevTop) {
     notifyTelegram(env, ctx, "🐍 <b>رکورد جدید Snake!</b>\n👤 " + tgEscape(name) + " — <b>" + score + "</b>");
@@ -2551,17 +2654,38 @@ async function adminRoute(env, ctx, data, cq) {
   if (data === "rs:y") {
     const b = await env.STATS_KV.get("tg:restore", "json").catch(() => null);
     if (!b) return { text: "⚠️ فایل بکاپ منقضی شده؛ دوباره بفرست.", kb: { inline_keyboard: [tgBack("a:set")] } };
-    let n = 0;
-    for (const k of Object.keys(b.keys)) {
-      if (/^tg:/.test(k)) continue;
-      await env.STATS_KV.put(k, b.keys[k]);
-      n++;
+    const keys = b.keys || {};
+    const before = {};
+    let n = 0, skipped = 0;
+    // The value of every key that is about to change is kept for 30 days, so a
+    // restore can be undone even from the bot.
+    for (const k of Object.keys(keys)) {
+      if (isSecretKey(k)) {
+        skipped++;
+        continue;
+      }
+      try {
+        const cur = await env.STATS_KV.get(k);
+        // The same rule as the panel: a restore cannot un-pay an order.
+        if (k.indexOf(ORDER_KEY_PREFIX) === 0) {
+          const guard = restoreOrderValue(cur, keys[k]);
+          if (!guard.write) {
+            skipped++;
+            continue;
+          }
+        }
+        if (cur !== null) before[k] = cur;
+        await env.STATS_KV.put(k, keys[k]);
+        n++;
+      } catch (e) {
+      }
     }
+    await env.STATS_KV.put(PRE_RESTORE_KEYS_KEY, JSON.stringify({ at: new Date().toISOString(), source: "telegram", keys: before }), { expirationTtl: 2592e3 }).catch(() => null);
     await env.STATS_KV.delete("tg:restore").catch(() => {
     });
     memoStore.clear();
     donateMem = null;
-    return { text: "✅ بازگردانی انجام شد: " + n + " کلید از بکاپ " + tgEscape(b.at.slice(0, 16).replace("T", " ")) + " نوشته شد.", kb: { inline_keyboard: [tgBack("a:set")] } };
+    return { text: "✅ بازگردانی انجام شد: " + n + " کلید از بکاپ " + tgEscape(b.at.slice(0, 16).replace("T", " ")) + " نوشته شد." + (skipped ? "\n🔒 " + skipped + " کلید حساس نوشته نشد." : ""), kb: { inline_keyboard: [tgBack("a:set")] } };
   }
   if (P[0] === "an") {
     const id = P[2];
@@ -2686,19 +2810,23 @@ async function handlePendingText(env, ctx, msg) {
 // ===== end admin module =====
 // ===== daily backup / restore =====
 // ---------- daily backup & restore ----------
+// A backup is the whole KV state minus credentials: NoaPay's API key and webhook
+// secret live in `noapay:v1`, so the old "copy every key" version emailed them
+// to Telegram. src/backup.js owns the list and adds a version and a checksum.
 async function buildBackup(env) {
-  const out = { app: "aslicode", version: 1, at: new Date().toISOString(), keys: {} };
+  if (!env || !env.STATS_KV) throw new Error("KV not configured");
+  const keys = {};
   let cursor;
   do {
     const l = await env.STATS_KV.list(cursor ? { cursor } : {});
     for (const k of l.keys) {
-      if (/^(ann:|tg:)/.test(k.name)) continue;
+      if (isSecretKey(k.name)) continue;
       const v = await env.STATS_KV.get(k.name);
-      if (v !== null) out.keys[k.name] = v;
+      if (v !== null) keys[k.name] = v;
     }
     cursor = l.list_complete ? null : l.cursor;
   } while (cursor);
-  return out;
+  return buildBackupDoc(keys);
 }
 async function sendBackup(env) {
   const token = getEnv(env, "TELEGRAM_BOT_TOKEN"), chat = getEnv(env, "TELEGRAM_CHAT_ID");
@@ -2741,9 +2869,11 @@ async function restoreFromDocument(env, doc) {
   } catch (e) {
     return { err: "این فایل JSON معتبر نیست." };
   }
-  if (!b || b.app !== "aslicode" || !b.keys) return { err: "این فایل بکاپ این سایت نیست." };
-  await env.STATS_KV.put("tg:restore", JSON.stringify(b), { expirationTtl: 3600 });
-  return { b };
+  const check = await validateBackupDoc(b);
+  if (!check.ok) return { err: "این فایل بکاپ معتبر نیست: " + check.error };
+  const stored = { app: "aslicode", version: check.doc.version, at: check.doc.at, keys: check.doc.keys, skippedSecrets: check.doc.skippedSecrets };
+  await env.STATS_KV.put("tg:restore", JSON.stringify(stored), { expirationTtl: 3600 });
+  return { b: stored };
 }
 async function tgRoute(env, ctx, data) {
   if (data === "m") return { text: TG_MENU_TEXT, kb: TG_MENU };
@@ -2883,13 +3013,18 @@ async function handleTelegramSetup(request, env) {
   if (!token || !chat) return json({ ok: false, error: "TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID is not set" }, "no-store", 2);
   const url = new URL(request.url);
   if (url.searchParams.has("remove")) {
-    return json({ removed: await tgApi(token, "deleteWebhook", { drop_pending_updates: true }) }, "no-store", 2);
+    // Removing the webhook is a state change: POST only, from this site, and
+    // only with an explicit confirmation. Pending updates are kept.
+    if (request.method !== "POST") return new Response("Use POST with confirm=1 to remove the webhook.", { status: 405, headers: { allow: "POST" } });
+    if (crossSite(request)) return new Response("Forbidden", { status: 403 });
+    if (url.searchParams.get("confirm") !== "1") return json({ ok: false, error: "add confirm=1 to remove the webhook" }, "no-store", 2);
+    return json({ removed: await tgApi(token, "deleteWebhook", { drop_pending_updates: false }) }, "no-store", 2);
   }
   const hook = await tgApi(token, "setWebhook", {
     url: url.origin + "/api/telegram-webhook",
     secret_token: await tgWebhookSecret(token),
     allowed_updates: ["message", "callback_query"],
-    drop_pending_updates: true
+    drop_pending_updates: false
   });
   const cmds = await tgApi(token, "setMyCommands", { commands: TG_COMMANDS });
   const info = await tgApi(token, "getWebhookInfo", {});
@@ -2949,11 +3084,16 @@ async function handlePostGuestbook(request, env, ctx) {
     let name = (data.name || "Anonymous").toString().slice(0, 30).trim();
     let text = (data.text || "").toString().slice(0, 300).trim();
     if (!text) return new Response(JSON.stringify({ error: "Message cannot be empty" }), { status: 400 });
-    let msgs = await env.STATS_KV.get(GUESTBOOK_KEY, "json") || [];
-    const msgId = Date.now().toString() + Math.floor(Math.random() * 1e3);
-    msgs.unshift({ id: msgId, name, text, date: new Date().toISOString() });
-    if (msgs.length > 100) msgs = msgs.slice(0, 100);
-    await env.STATS_KV.put(GUESTBOOK_KEY, JSON.stringify(msgs));
+    // Serialized inside the isolate and re-read inside the lock, so two visitors
+    // posting together do not overwrite each other's message.
+    const msgId = await withKvLock("gb", async () => {
+      let msgs = (await env.STATS_KV.get(GUESTBOOK_KEY, "json")) || [];
+      if (!Array.isArray(msgs)) msgs = [];
+      const id = Date.now().toString() + Math.floor(Math.random() * 1e3);
+      msgs.unshift({ id, name, text, date: new Date().toISOString() });
+      await env.STATS_KV.put(GUESTBOOK_KEY, JSON.stringify(msgs.slice(0, 100)));
+      return id;
+    });
     if (idemKey) {
       try {
         await env.STATS_KV.put(idemKey, JSON.stringify({ success: true }), { expirationTtl: 86400 });
@@ -2980,9 +3120,11 @@ async function handleDeleteGuestbook(request, env) {
     const data = await request.json();
     const id = data.id;
     if (!id) return new Response("Missing id", { status: 400 });
-    let msgs = await env.STATS_KV.get(GUESTBOOK_KEY, "json") || [];
-    msgs = msgs.filter((m) => m.id !== id);
-    await env.STATS_KV.put(GUESTBOOK_KEY, JSON.stringify(msgs));
+    await withKvLock("gb", async () => {
+      let msgs = (await env.STATS_KV.get(GUESTBOOK_KEY, "json")) || [];
+      if (!Array.isArray(msgs)) msgs = [];
+      await env.STATS_KV.put(GUESTBOOK_KEY, JSON.stringify(msgs.filter((m) => m.id !== id)));
+    });
     memoStore.delete("gb");
     return new Response(JSON.stringify({ success: true }), { headers: { "content-type": "application/json" } });
   } catch (e) {
@@ -3979,6 +4121,14 @@ var CONTENT_EMPTY = { projects: [], posts: [] };
 // mistaken restore can be undone from the same panel.
 var RESTORE_PENDING_KEY = "content:restore-pending:v1";
 var PRE_RESTORE_KEY = "content:pre-restore:v1";
+// Values of the data keys a full-backup restore overwrote, kept for 30 days so
+// the restore itself can be undone.
+var PRE_RESTORE_KEYS_KEY = "content:pre-restore:keys:v1";
+function backupValue(v) {
+  if (v == null) return null;
+  if (typeof v !== "string") return v;
+  try { return JSON.parse(v); } catch (e) { return null; }
+}
 var INDEXNOW_LAST_KEY = "indexnow:last:v1";
 var NAV_LABELS = {
   about: { fa: "درباره", en: "About" },
@@ -4068,32 +4218,6 @@ async function saveContent(env, data) {
 }
 // Count exactly what a restore would add, remove and change, using the same
 // normalised records that will be saved.
-function restoreListDiff(current, incoming, key, mode) {
-  const cur = new Map((current || []).map((x) => [String(x[key]), x]));
-  const inc = new Map((incoming || []).map((x) => [String(x[key]), x]));
-  let added = 0, removed = 0, changed = 0;
-  const addedKeys = [], changedKeys = [], removedKeys = [];
-  for (const [k, v] of inc) {
-    if (!cur.has(k)) {
-      added++;
-      addedKeys.push(k);
-    } else if (JSON.stringify(cur.get(k)) !== JSON.stringify(v)) {
-      changed++;
-      changedKeys.push(k);
-    }
-  }
-  if (mode === "replace") {
-    for (const k of cur.keys()) if (!inc.has(k)) { removed++; removedKeys.push(k); }
-  }
-  return { added, removed, changed, addedKeys, changedKeys, removedKeys };
-}
-function restorePlanCounts(plan) {
-  return [
-    ["projects", plan.diff.projects],
-    ["posts", plan.diff.posts],
-    ["products", plan.diff.products]
-  ];
-}
 // The confirmation page. Nothing is written until the button on this page is
 // pressed; the uploaded file waits in KV with a 15-minute expiry.
 function renderRestorePlan(plan, lang) {
@@ -4113,6 +4237,7 @@ function renderRestorePlan(plan, lang) {
     '<p class="hint">' + escHtml(L("حالت: ", "Mode: ") + (plan.mode === "merge" ? L("ادغام", "Merge") : L("جایگزینی کامل", "Replace"))) + '</p>',
     '<table class="adm-table"><thead><tr><th></th><th>' + escHtml(L("افزوده", "Added")) + '</th><th>' + escHtml(L("تغییر", "Changed")) + '</th><th>' + escHtml(L("حذف", "Removed")) + '</th></tr></thead><tbody>' + rows + '</tbody></table>',
     plan.mode === "replace" ? '<p class="adm-note">' + escHtml(L("در حالت جایگزینی، هر موردی که در فایل نیست حذف می‌شود.", "In replace mode, anything not in the file is removed.")) + '</p>' : '',
+    plan.kind === "full" ? '<p class="adm-note">' + escHtml(L("این بکاپ کامل " + plan.keyCount + " کلید داده (سفارش‌ها، یادگاری، رکوردها، آمار) را هم می‌نویسد؛ مقدار فعلی هریک برای بازگشت ۳۰ روز نگه داشته می‌شود و کلیدهای حساس هرگز بازگردانی نمی‌شوند.", "This full backup also writes " + plan.keyCount + " data keys (orders, guestbook, scores, counters). Their current values are kept for 30 days, and credentials are never restored.")) + '</p>' : '',
     '<form method="post" action="/api/content" class="adm-form"><input type="hidden" name="action" value="content.restore"><input type="hidden" name="token" value="' + escHtml(plan.token) + '"><input type="hidden" name="tab" value="backup"><input type="hidden" name="lang" value="' + escHtml(lang) + '">',
     '<div class="checks"><label><input type="checkbox" name="confirm" value="yes" required> ' + escHtml(L("این تغییرها را بررسی کردم و می‌خواهم اعمال شوند", "I have reviewed these changes and want to apply them")) + '</label></div>',
     '<p><button type="submit">' + escHtml(L("اعمال بازگردانی", "Apply restore")) + '</button> <a class="adm-btn ghost" href="/admin?tab=backup&lang=' + escHtml(lang) + '">' + escHtml(L("انصراف", "Cancel")) + '</a></p></form></div></main></body></html>'
@@ -4479,27 +4604,96 @@ function shopFieldInput(f, lang, idPrefix) {
   const extra = f.type === "tel" ? ' inputmode="tel" autocomplete="tel"' : f.type === "email" ? ' autocomplete="email"' : f.type === "number" ? ' inputmode="numeric"' : "";
   return '<label class="shop-field" for="' + escHtml(id) + '"><span>' + label + '</span><input type="' + type + '"' + common + extra + ' maxlength="300"></label>';
 }
-async function refreshNoaPayOrder(env, key, cfg) {
-  let order = key ? await noapayOrder(env, key) : null;
-  if (order && order.invoice_token && order.status !== "paid" && cfg.apiKey) {
-    try {
-      const r = await fetch("https://noapay.org/api/v1/invoice/" + encodeURIComponent(order.invoice_token), {
-        headers: { "X-API-Key": cfg.apiKey },
-        signal: AbortSignal.timeout(6e3)
-      });
-      if (r.ok) {
-        const j = await r.json().catch(() => null);
-        const raw = j && j.data && j.data.status ? String(j.data.status) : "";
-        const st = noapayState(raw);
-        if (raw && st !== order.status) {
-          await saveNoaPayOrder(env, key, { status: st, checked: new Date().toISOString() });
-          order.status = st;
-        }
+// The return URL carries either the order ref or the invoice token, so accept
+// both. Nothing is written unless the gateway reports a state the order may
+// move to, and a paid order is never touched again.
+async function refreshNoaPayOrder(env, refOrToken, cfg) {
+  let ref = String(refOrToken || "");
+  if (ref && !isOrderRef(ref)) ref = await noapayResolveToken(env, ref);
+  const order = ref ? await noapayGetOrder(env, ref) : null;
+  if (!order) return null;
+  if (!order.invoice_token || !cfg || !cfg.apiKey || order.status === "paid") return order;
+  if (!shouldPoll(order, Date.now())) return order;
+  try {
+    const r = await fetch("https://noapay.org/api/v1/invoice/" + encodeURIComponent(order.invoice_token), {
+      headers: { "X-API-Key": cfg.apiKey },
+      signal: AbortSignal.timeout(6e3)
+    });
+    if (!r.ok) return order;
+    const j = await r.json().catch(() => null);
+    const raw = j && j.data && j.data.status ? String(j.data.status) : "";
+    if (!raw) return order;
+    const st = noapayState(raw);
+    const received = j && j.data ? j.data : {};
+    if (st === order.status) return order;
+    if (st === "paid") {
+      const stored = order.total_toman != null ? order.total_toman : order.amount;
+      const sent = received.total_toman != null ? received.total_toman : received.total;
+      if (!amountMatches(stored, sent)) {
+        await noapayTransition(env, ref, "verification_required", { event: "cron.amount_mismatch" }).catch(() => null);
+        await noapayAudit(env, { ref, kind: "order", event: "cron.amount_mismatch", status: raw });
+        return await noapayGetOrder(env, ref) || order;
       }
-    } catch (e) {
     }
+    const res = await noapayTransition(env, ref, st, { event: "cron." + raw, checked: new Date().toISOString() });
+    if (!res.ok) await noapayAudit(env, { ref, kind: "order", event: "cron.ignored", status: raw, reason: res.reason });
+  } catch (e) {
   }
-  return order;
+  return await noapayGetOrder(env, ref) || order;
+}
+// One path for both shop orders and custom amounts: the order record is stored
+// before the invoice exists, the invoice token is indexed before the order is
+// updated, and every failure leaves a state that can be checked by hand.
+async function startInvoiceOrder(env, request, draft, lang) {
+  const cfg = await noapayConfig(env);
+  if (!cfg.apiKey) return shopRedirect(request, "unconfigured", lang);
+  let order;
+  try {
+    order = await noapayCreateOrder(env, draft);
+  } catch (e) {
+    return shopRedirect(request, "api", lang);
+  }
+  const ref = order.ref;
+  // The gateway only accepts a return URL on the host registered for the key.
+  // Build it from the canonical site address, never from a spoofable Host.
+  const returnBase = SEO_SITE || new URL(request.url).origin;
+  const returnUrl = returnBase + "/shop?ref=" + ref + (lang !== DEFAULT_LANG ? "&lang=" + lang : "");
+  let d = null;
+  try {
+    const res = await fetch("https://noapay.org/api/v1/invoice/create", {
+      method: "POST",
+      headers: { "X-API-Key": cfg.apiKey, "content-type": "application/json" },
+      body: JSON.stringify({ amount: order.amount, payment_channel: "web", metadata: String(order.desc || "").slice(0, 250), reuse: false, return_url: returnUrl }),
+      signal: AbortSignal.timeout(2e4)
+    });
+    const data = await res.json().catch(() => null);
+    if (data && data.success && data.data && data.data.payment_url && data.data.invoice_token) d = data.data;
+  } catch (e) {
+    d = null;
+  }
+  if (!d) {
+    // A timeout can still mean the gateway made the invoice, so the order is
+    // parked for a manual check instead of being deleted or marked paid.
+    await noapayTransition(env, ref, "verification_required", { event: "invoice.create.failed", note: "invoice creation failed or timed out" }).catch(() => null);
+    await noapayAudit(env, { ref, kind: "order", event: "invoice.create.failed" });
+    return shopRedirect(request, "api", lang);
+  }
+  const patch = {
+    event: "invoice.created",
+    invoice_token: String(d.invoice_token),
+    payment_url: String(d.payment_url),
+    total_toman: parseToman(d.total_toman)
+  };
+  try {
+    // Index first: if the order update below fails, the webhook still resolves
+    // the ref from the token and can record the payment.
+    await env.STATS_KV.put(invoiceKey(patch.invoice_token), ref);
+    await noapayTransition(env, ref, "pending", patch);
+  } catch (e) {
+    await noapayAudit(env, { ref, kind: "order", event: "storage.failed.after_invoice", invoice_token: patch.invoice_token });
+    await noapayTransition(env, ref, "verification_required", Object.assign({ event: "storage.failed" }, patch)).catch(() => null);
+  }
+  return new Response(null, { status: 303, headers: { location: patch.payment_url, "cache-control": "no-store" } });
 }
 async function handleShopPage(request, url, env) {
   if (request && wantsMarkdown(request)) return handleShopMarkdown(url, env);
@@ -4872,44 +5066,18 @@ async function handleShopOrder(request, env) {
   if (product.price < 1000) return shopRedirect(request, "amount", lang);
   const read = shopReadFields(product.fields, form);
   if (read.missing.length || read.invalid.length) return shopRedirect(request, "field", lang, product.id);
-  const cfg = await noapayConfig(env);
-  if (!cfg.apiKey) return shopRedirect(request, "unconfigured", lang);
   const summary = shopFieldSummary(product.fields, read.values);
   const desc = (tr(product.name, "en") || tr(product.name, "fa")).slice(0, 80) + (summary ? " — " + summary : "");
-  const ref = (crypto.randomUUID ? crypto.randomUUID().replace(/-/g, "") : Date.now().toString(36) + Math.random().toString(36).slice(2)).slice(0, 24);
-  // The gateway only accepts a return URL on the host registered for the key.
-  // Build it from the canonical site address, never from a spoofable Host.
-  const returnBase = SEO_SITE || new URL(request.url).origin;
-  const returnUrl = returnBase + "/shop?ref=" + ref + (lang !== DEFAULT_LANG ? "&lang=" + lang : "");
-  try {
-    const res = await fetch("https://noapay.org/api/v1/invoice/create", {
-      method: "POST",
-      headers: { "X-API-Key": cfg.apiKey, "content-type": "application/json" },
-      body: JSON.stringify({ amount: product.price, payment_channel: "web", metadata: desc.slice(0, 250), reuse: false, return_url: returnUrl }),
-      signal: AbortSignal.timeout(2e4)
-    });
-    const data = await res.json().catch(() => null);
-    if (!data || !data.success || !data.data) return shopRedirect(request, "api", lang);
-    const d = data.data;
-    await saveNoaPayOrder(env, ref, {
-      kind: "shop",
-      ref,
-      amount: product.price,
-      desc,
-      lang,
-      status: "pending",
-      payment_url: d.payment_url,
-      invoice_token: d.invoice_token,
-      total_toman: d.total_toman,
-      product: product.id,
-      product_name: tr(product.name, lang) || tr(product.name, "en"),
-      fields: read.values,
-      created: new Date().toISOString()
-    });
-    return new Response(null, { status: 303, headers: { location: d.payment_url, "cache-control": "no-store" } });
-  } catch (e) {
-    return shopRedirect(request, "api", lang);
-  }
+  return startInvoiceOrder(env, request, {
+    kind: "shop",
+    amount: product.price,
+    currency: "TOMAN",
+    desc,
+    lang,
+    product: product.id,
+    product_name: tr(product.name, lang) || tr(product.name, "en"),
+    fields: read.values
+  }, lang);
 }
 async function handleShopCustom(request, env) {
   if (request.method !== "POST") return new Response("Method not allowed", { status: 405 });
@@ -4924,44 +5092,18 @@ async function handleShopCustom(request, env) {
   if (!Number.isFinite(amount) || amount < shop.custom.min || amount > 500000000) return shopRedirect(request, "amount", lang);
   const read = shopReadFields(shop.custom.fields, form);
   if (read.missing.length || read.invalid.length) return shopRedirect(request, "field", lang);
-  const cfg = await noapayConfig(env);
-  if (!cfg.apiKey) return shopRedirect(request, "unconfigured", lang);
   const summary = shopFieldSummary(shop.custom.fields, read.values);
   const desc = "Custom amount" + (summary ? " — " + summary : "");
-  const ref = (crypto.randomUUID ? crypto.randomUUID().replace(/-/g, "") : Date.now().toString(36) + Math.random().toString(36).slice(2)).slice(0, 24);
-  // The gateway only accepts a return URL on the host registered for the key.
-  // Build it from the canonical site address, never from a spoofable Host.
-  const returnBase = SEO_SITE || new URL(request.url).origin;
-  const returnUrl = returnBase + "/shop?ref=" + ref + (lang !== DEFAULT_LANG ? "&lang=" + lang : "");
-  try {
-    const res = await fetch("https://noapay.org/api/v1/invoice/create", {
-      method: "POST",
-      headers: { "X-API-Key": cfg.apiKey, "content-type": "application/json" },
-      body: JSON.stringify({ amount, payment_channel: "web", metadata: desc.slice(0, 250), reuse: false, return_url: returnUrl }),
-      signal: AbortSignal.timeout(2e4)
-    });
-    const data = await res.json().catch(() => null);
-    if (!data || !data.success || !data.data) return shopRedirect(request, "api", lang);
-    const d = data.data;
-    await saveNoaPayOrder(env, ref, {
-      kind: "shop",
-      ref,
-      amount,
-      desc,
-      lang,
-      status: "pending",
-      payment_url: d.payment_url,
-      invoice_token: d.invoice_token,
-      total_toman: d.total_toman,
-      product: "custom",
-      product_name: tr(shop.custom.title, lang) || "Custom amount",
-      fields: read.values,
-      created: new Date().toISOString()
-    });
-    return new Response(null, { status: 303, headers: { location: d.payment_url, "cache-control": "no-store" } });
-  } catch (e) {
-    return shopRedirect(request, "api", lang);
-  }
+  return startInvoiceOrder(env, request, {
+    kind: "custom",
+    amount,
+    currency: "TOMAN",
+    desc,
+    lang,
+    product: "custom",
+    product_name: tr(shop.custom.title, lang) || "Custom amount",
+    fields: read.values
+  }, lang);
 }
 function shopRedirect(request, code, lang, product) {
   let path = "/shop?error=" + encodeURIComponent(code);
@@ -4970,7 +5112,8 @@ function shopRedirect(request, code, lang, product) {
   return new Response(null, { status: 303, headers: { location: path, "cache-control": "no-store" } });
 }
 
-// NoaPay config and orders stored in KV (noapay:v1, noapay:orders).
+// NoaPay config lives in KV under noapay:v1; orders have one key each
+// (noapay:order:<ref>) plus a token index (noapay:invoice:<token>).
 async function noapayConfig(env) {
   if (!env || !env.STATS_KV) return {};
   try { return (await env.STATS_KV.get("noapay:v1", "json")) || {}; } catch (e) { return {}; }
@@ -4979,45 +5122,167 @@ async function saveNoaPayConfig(env, data) {
   if (!env || !env.STATS_KV) throw new Error("KV not configured");
   await env.STATS_KV.put("noapay:v1", JSON.stringify(data || {}));
 }
-async function noapayOrder(env, key) {
-  if (!env || !env.STATS_KV || !key) return null;
-  try { const all = (await env.STATS_KV.get("noapay:orders", "json")) || {}; return all[key] || null; } catch (e) { return null; }
+// Every order has its own KV key. The old layout kept all orders in one value
+// and rewrote it on every save, so two checkouts at the same time lost one of
+// them; that value is now only read, and the cron copies it once into the new
+// layout without deleting the original (a rollback loses nothing).
+async function noapayGetOrder(env, ref) {
+  if (!env || !env.STATS_KV || !isOrderRef(ref)) return null;
+  try {
+    const rec = await env.STATS_KV.get(orderKey(ref), "json");
+    if (rec && typeof rec === "object") return rec;
+  } catch (e) {
+    return null;
+  }
+  try {
+    const match = legacyOrdersToRecords(await env.STATS_KV.get(LEGACY_ORDERS_KEY, "json")).filter((x) => x.ref === ref)[0];
+    return match ? match.order : null;
+  } catch (e) {
+    return null;
+  }
 }
-async function saveNoaPayOrder(env, key, data) {
-  if (!env || !env.STATS_KV || !key) return;
-  let all = {};
-  try { all = (await env.STATS_KV.get("noapay:orders", "json")) || {}; } catch (e) { all = {}; }
-  all[key] = Object.assign(all[key] || {}, data || {});
-  await env.STATS_KV.put("noapay:orders", JSON.stringify(all));
+async function noapayOrder(env, ref) {
+  return noapayGetOrder(env, ref);
+}
+async function noapayPutOrder(env, order) {
+  if (!env || !env.STATS_KV) throw new Error("KV not configured");
+  if (!order || !isOrderRef(order.ref)) throw new Error("bad order ref");
+  await env.STATS_KV.put(orderKey(order.ref), JSON.stringify(order));
+}
+// The record is written before the invoice is requested, so an invoice can never
+// exist at the gateway without an order that the webhook can find.
+async function noapayCreateOrder(env, draft) {
+  const ref = draft.ref || newOrderRef();
+  const now = new Date().toISOString();
+  const order = Object.assign({}, draft, {
+    ref,
+    status: "created",
+    created: draft.created || now,
+    updated: now,
+    history: [{ at: now, from: "", to: "created", event: "order.created" }]
+  });
+  await noapayPutOrder(env, order);
+  return order;
+}
+async function noapayTransition(env, ref, to, patch) {
+  const current = await noapayGetOrder(env, ref);
+  if (!current) return { ok: false, changed: false, order: null, reason: "order not found" };
+  const res = applyTransition(current, to, patch);
+  if (res.ok && res.changed) await noapayPutOrder(env, res.order);
+  return res;
+}
+async function noapayResolveToken(env, token) {
+  if (!env || !env.STATS_KV || !isInvoiceToken(token)) return "";
+  try {
+    const ref = await env.STATS_KV.get(invoiceKey(token));
+    if (isOrderRef(ref)) return ref;
+  } catch (e) {
+  }
+  try {
+    const all = (await env.STATS_KV.get(LEGACY_ORDERS_KEY, "json")) || {};
+    for (const ref of Object.keys(all)) {
+      const o = all[ref];
+      if (o && o.invoice_token === token && isOrderRef(ref)) return ref;
+    }
+  } catch (e) {
+  }
+  return "";
+}
+async function noapayListRefs(env, max) {
+  const out = [];
+  const cap = max || 100;
+  let cursor;
+  do {
+    let page;
+    try {
+      page = await env.STATS_KV.list(cursor ? { prefix: ORDER_KEY_PREFIX, cursor } : { prefix: ORDER_KEY_PREFIX });
+    } catch (e) {
+      return out;
+    }
+    for (const k of page.keys || []) {
+      const ref = String(k.name || "").slice(ORDER_KEY_PREFIX.length);
+      if (isOrderRef(ref)) out.push(ref);
+      if (out.length >= cap) return out;
+    }
+    cursor = page.list_complete ? null : page.cursor;
+  } while (cursor);
+  return out;
+}
+// A delivery id is remembered in its own short-lived key: checking and writing
+// one value cannot race another webhook the way the old shared object did.
+async function noapayDeliverySeen(env, id) {
+  if (!env || !env.STATS_KV || !id) return false;
+  try {
+    if (await env.STATS_KV.get(deliveryKey(id))) return true;
+    await env.STATS_KV.put(deliveryKey(id), "1", { expirationTtl: 604800 });
+  } catch (e) {
+  }
+  return false;
+}
+async function noapayAudit(env, entry) {
+  if (!env || !env.STATS_KV) return;
+  try {
+    const list = (await env.STATS_KV.get("noapay:audit:v1", "json")) || [];
+    list.unshift(Object.assign({ at: new Date().toISOString() }, entry || {}));
+    await env.STATS_KV.put("noapay:audit:v1", JSON.stringify(list.slice(0, 50)));
+  } catch (e) {
+  }
+}
+async function migrateLegacyOrders(env) {
+  if (!env || !env.STATS_KV) return 0;
+  let all = null;
+  try { all = await env.STATS_KV.get(LEGACY_ORDERS_KEY, "json"); } catch (e) { return 0; }
+  let copied = 0;
+  for (const rec of legacyOrdersToRecords(all)) {
+    try {
+      if (!(await env.STATS_KV.get(orderKey(rec.ref), "json"))) {
+        await noapayPutOrder(env, rec.order);
+        copied++;
+      }
+      if (rec.order.invoice_token) await env.STATS_KV.put(invoiceKey(rec.order.invoice_token), rec.ref);
+    } catch (e) {
+    }
+  }
+  return copied;
+}
+async function recentNoaPayOrders(env, limit) {
+  if (!env || !env.STATS_KV) return [];
+  const refs = await noapayListRefs(env, 100);
+  const loaded = await Promise.all(refs.map((ref) => noapayGetOrder(env, ref).catch(() => null)));
+  let list = loaded.filter(Boolean);
+  try {
+    const seen = new Set(refs);
+    const legacy = legacyOrdersToRecords(await env.STATS_KV.get(LEGACY_ORDERS_KEY, "json")).filter((r) => !seen.has(r.ref));
+    list = list.concat(legacy.map((r) => r.order));
+  } catch (e) {
+  }
+  list.sort((a, b) => String(b.created || b.updated || "").localeCompare(String(a.created || a.updated || "")));
+  return list.slice(0, limit || 20);
 }
 // Reconciliation for webhooks that never arrived: every ten minutes, ask the
 // gateway about orders that are still pending. Writes only when the state
 // actually changed, so a quiet shop costs one KV write per ten minutes.
 var NOAPAY_CHECK_KEY = "noapay:lastcheck:v1";
+var NOAPAY_MIGRATED_KEY = "noapay:legacy-migrated:v1";
 async function cronNoaPay(env) {
   if (!env || !env.STATS_KV) return;
   const cfg = await noapayConfig(env);
-  if (!cfg.apiKey) return;
   const now = Date.now();
   const last = Number(await env.STATS_KV.get(NOAPAY_CHECK_KEY)) || 0;
   if (now - last < 6e5) return;
-  await env.STATS_KV.put(NOAPAY_CHECK_KEY, String(now));
-  let all = {};
-  try { all = (await env.STATS_KV.get("noapay:orders", "json")) || {}; } catch (e) { return; }
-  const pending = Object.keys(all).filter((k) => all[k] && all[k].status === "pending" && all[k].invoice_token).slice(0, 10);
-  for (const k of pending) await refreshNoaPayOrder(env, k, cfg).catch(() => null);
-}
-async function noapayOrderKeyByToken(env, token) {
-  if (!env || !env.STATS_KV || !token) return "";
-  try {
-    const all = (await env.STATS_KV.get("noapay:orders", "json")) || {};
-    if (all[token]) return token;
-    for (const k of Object.keys(all)) {
-      const o = all[k];
-      if (o && o.invoice_token === token) return k;
-    }
-  } catch (e) {}
-  return "";
+  await env.STATS_KV.put(NOAPAY_CHECK_KEY, String(now)).catch(() => null);
+  if (!(await env.STATS_KV.get(NOAPAY_MIGRATED_KEY).catch(() => null))) {
+    const copied = await migrateLegacyOrders(env);
+    await env.STATS_KV.put(NOAPAY_MIGRATED_KEY, String(copied) + " @ " + new Date().toISOString()).catch(() => null);
+  }
+  if (!cfg.apiKey) return;
+  const picked = [];
+  for (const ref of await noapayListRefs(env, 200)) {
+    const order = await noapayGetOrder(env, ref);
+    if (order && shouldPoll(order, now)) picked.push(ref);
+    if (picked.length >= 10) break;
+  }
+  for (const ref of picked) await refreshNoaPayOrder(env, ref, cfg).catch(() => null);
 }
 // NoaPay's status names → the four states the page shows. In NoaPay `paid`
 // means "receipt sent, under review"; only confirmed/completed mean real money.
@@ -5062,41 +5327,58 @@ async function handleNoaPayWebhook(request, env) {
   let evt;
   try { evt = JSON.parse(text); } catch (e) { return new Response("Bad json", { status: 400 }); }
   const delivery = request.headers.get("x-starbot-delivery") || "";
-  if (delivery) {
-    const seen = (await env.STATS_KV.get("noapay:deliveries", "json")) || {};
-    if (seen[delivery]) return new Response("ok", { status: 200 });
-    seen[delivery] = 1;
-    const keys = Object.keys(seen);
-    if (keys.length > 300) for (const k of keys.slice(0, keys.length - 300)) delete seen[k];
-    await env.STATS_KV.put("noapay:deliveries", JSON.stringify(seen));
+  if (delivery && (await noapayDeliverySeen(env, delivery))) {
+    return noapayWebhookOk("duplicate");
   }
   const token = evt.invoice_token || (evt.data && evt.data.invoice_token) || "";
   const state = noapayEventState(evt.event, evt.status);
   // `ping` from the dashboard has no invoice: acknowledge it and stop.
-  if (!token) return new Response("ok", { status: 200, headers: { "content-type": "text/plain" } });
-  // Only a token this site created may change an order. A validly signed event
-  // for someone else's invoice must not create a paid order here.
-  const orderKey = await noapayOrderKeyByToken(env, token);
-  if (!orderKey) {
-    console.log("[noapay] webhook for an unknown invoice, ignored");
-    return new Response("ok", { status: 200, headers: { "content-type": "text/plain" } });
+  if (!token) return noapayWebhookOk("no invoice");
+  // Only an invoice token this site indexed may change an order. A validly
+  // signed event for somebody else's invoice must not create a paid order here.
+  const ref = await noapayResolveToken(env, token);
+  if (!ref) {
+    await noapayAudit(env, { kind: "webhook", event: String(evt.event || ""), state, reason: "unknown invoice" });
+    return noapayWebhookOk("unknown invoice");
   }
-  const order = await noapayOrder(env, orderKey);
-  // A confirmed payment never becomes un-paid, and the same event arriving
-  // twice does not fulfil twice.
-  if (order && order.status === "paid") return new Response("ok", { status: 200, headers: { "content-type": "text/plain" } });
-  // Before marking an order paid, the payable total in the signed webhook must
-  // match the total stored when the invoice was created.
-  if (state === "paid") {
-    const storedTotal = Number(order && order.total_toman != null ? order.total_toman : order && order.amount);
-    const sentTotal = evt.total_toman != null ? Number(evt.total_toman) : NaN;
-    if (!Number.isFinite(storedTotal) || !Number.isFinite(sentTotal) || Math.abs(storedTotal - sentTotal) > 0.5) {
-      console.log("[noapay] amount mismatch on a confirmed webhook, order left pending");
-      return new Response("ok", { status: 200, headers: { "content-type": "text/plain" } });
+  const order = await noapayGetOrder(env, ref);
+  // The decision (paid is terminal, amount and currency must match, only the
+  // transitions in src/orders.js are allowed) is made in one tested place.
+  const decision = webhookDecision(order, token, state, evt);
+  if (decision.action === "ignore") {
+    if (decision.reason !== "already paid") {
+      await noapayAudit(env, { ref, kind: "webhook", event: String(evt.event || ""), state, reason: decision.reason });
     }
+    return noapayWebhookOk(decision.reason || "ignored");
   }
-  await saveNoaPayOrder(env, orderKey, { status: state, event: evt.event || "", invoice_token: token, updated: new Date().toISOString() });
-  return new Response("ok", { status: 200, headers: { "content-type": "text/plain" } });
+  const patch = {
+    event: String(evt.event || state),
+    invoice_token: token,
+    gateway_status: String(evt.status || ""),
+    last_delivery: delivery || ""
+  };
+  if (state === "paid") {
+    patch.paid_total = parseToman(evt.total_toman);
+    if (evt.currency) patch.currency = String(evt.currency).toUpperCase();
+    if (evt.id != null) patch.last_event_id = String(evt.id);
+  }
+  try {
+    const res = await noapayTransition(env, ref, state, patch);
+    if (!res.ok) {
+      await noapayAudit(env, { ref, kind: "webhook", event: patch.event, state, reason: res.reason });
+      return noapayWebhookOk("ignored: " + res.reason);
+    }
+  } catch (e) {
+    // A failed write must not swallow a real payment: a 500 asks the gateway to
+    // deliver the same event again.
+    await noapayAudit(env, { ref, kind: "webhook", event: patch.event, state, reason: "storage failed" }).catch(() => null);
+    return new Response("retry", { status: 500, headers: { "cache-control": "no-store" } });
+  }
+  await noapayAudit(env, { ref, kind: "webhook", event: patch.event, state, applied: true });
+  return noapayWebhookOk("ok");
+}
+function noapayWebhookOk(reason) {
+  return new Response("ok", { status: 200, headers: { "content-type": "text/plain", "x-noapay-note": String(reason || "").slice(0, 80) } });
 }
 
 async function handleBlogPage(request, url, env) {
@@ -5241,10 +5523,25 @@ async function handleContentExport(request, env) {
   const guard = basicAuthOr401(request, env, "Content Backup");
   if (guard) return guard;
   if (!env.STATS_KV) return new Response("KV not configured", { status: 503 });
-  const previous = new URL(request.url).searchParams.get("previous") === "1";
+  const q = new URL(request.url).searchParams;
+  const previous = q.get("previous") === "1";
+  const day = new Date().toISOString().slice(0, 10);
+  // ?all=1 is the full backup the restore preview accepts: content, shop,
+  // orders, guestbook, scores and the stats counters, with a checksum and
+  // without the NoaPay key, the webhook secret or the bot state.
+  if (q.get("all") === "1") {
+    const doc = await buildBackup(env);
+    return new Response(JSON.stringify(doc, null, 2) + "\n", {
+      headers: {
+        "content-type": "application/json; charset=utf-8",
+        "content-disposition": 'attachment; filename="site-full-backup-' + day + '.json"',
+        "cache-control": "no-store",
+        "x-robots-tag": "noindex, nofollow"
+      }
+    });
+  }
   const content = normContent(await env.STATS_KV.get(CONTENT_KEY, "json"));
   const shop = await getShop(env);
-  const day = new Date().toISOString().slice(0, 10);
   let body = JSON.stringify({ exportedAt: new Date().toISOString(), source: CONTENT_KEY, content, shop }, null, 2) + "\n";
   let name = "site-backup-" + day + ".json";
   if (previous) {
@@ -5523,9 +5820,7 @@ async function handleAdminContent(request, env) {
   try { prevSnap = await env.STATS_KV.get(PRE_RESTORE_KEY, "json"); } catch (e) { }
   let gb = [];
   try { gb = (await env.STATS_KV.get(GUESTBOOK_KEY, "json")) || []; } catch (e) { }
-  let orders = {};
-  try { orders = (await env.STATS_KV.get("noapay:orders", "json")) || {}; } catch (e) { }
-  const orderList = Object.keys(orders).map((k) => Object.assign({ key: k }, orders[k])).filter((o) => o && typeof o === "object").sort((a, b) => String(b.created || b.updated || "").localeCompare(String(a.created || a.updated || ""))).slice(0, 20);
+  const orderList = await recentNoaPayOrders(env, 20);
   let clicks = { total: {}, days: {} };
   try { clicks = (await env.STATS_KV.get(CLICKS_KEY, "json")) || clicks; } catch (e) { }
   const today = new Date().toISOString().slice(0, 10);
@@ -5565,7 +5860,7 @@ async function handleAdminContent(request, env) {
       "</div>";
     panel += '<div class="adm-box"><h2>' + escHtml(L("میان‌برهای سایت", "Site shortcuts")) + "</h2><p class=\"adm-note adm-shortcuts\">" +
       ['/', '/shop', '/projects', '/blog', '/pricing', '/entities', '/stats'].map((u) => '<a href="' + u + '" target="_blank" rel="noopener" style="font-weight:700;color:var(--link)">' + u + "</a>").join("") + "</p></div>";
-    panel += '<div class="adm-box"><h2>' + escHtml(L("آخرین سفارش‌ها", "Latest orders")) + "</h2>" + (orderList.length ? '<div class="adm-list">' + orderList.slice(0, 5).map((o) => '<div class="adm-item"><div class="grow"><b>' + escHtml(o.product_name || o.desc || o.kind || o.key) + '</b><span class="sub">' + escHtml(shopPriceLabel(o.total_toman || o.amount || 0)) + " " + escHtml(L("تومان", "Toman")) + " · " + escHtml(String(o.created || o.updated || "").slice(0, 16).replace("T", " ")) + '</span></div><div class="ops">' + admStatusBadge(o.status, lang) + "</div></div>").join("") + "</div>" : '<p class="adm-note">' + escHtml(L("هنوز سفارشی ثبت نشده است.", "No order yet.")) + "</p>") + "</div>";
+    panel += '<div class="adm-box"><h2>' + escHtml(L("آخرین سفارش‌ها", "Latest orders")) + "</h2>" + (orderList.length ? '<div class="adm-list">' + orderList.slice(0, 5).map((o) => '<div class="adm-item"><div class="grow"><b>' + escHtml(o.product_name || o.desc || o.kind || o.ref) + '</b><span class="sub">' + escHtml(shopPriceLabel(o.total_toman || o.amount || 0)) + " " + escHtml(L("تومان", "Toman")) + " · " + escHtml(String(o.created || o.updated || "").slice(0, 16).replace("T", " ")) + '</span></div><div class="ops">' + admStatusBadge(o.status, lang) + "</div></div>").join("") + "</div>" : '<p class="adm-note">' + escHtml(L("هنوز سفارشی ثبت نشده است.", "No order yet.")) + "</p>") + "</div>";
   } else if (tab === "products") {
     panel += '<div class="adm-box"><div style="display:flex;align-items:center;justify-content:space-between;gap:.6rem;flex-wrap:wrap"><div><h2 style="margin:0">' + escHtml(L("محصولات فروشگاه", "Shop products")) + '</h2><p class="hint" style="margin:.2rem 0 0">' + escHtml(L("هر محصول را اینجا بسازید؛ در صفحهٔ /shop با قیمت تومان نمایش داده می‌شود.", "Create each product here; it appears on /shop priced in Toman.")) + "</p></div></div></div>";
     if (shop.products.length) {
@@ -5915,17 +6210,43 @@ async function handleContentPost(request, env, ctx) {
       } catch (e) {
         return fail("The file is not valid JSON.");
       }
-      const entry = parsed && parsed.content && typeof parsed.content === "object" ? parsed.content : parsed;
-      if (!entry || typeof entry !== "object" || (!Array.isArray(entry.projects) && !Array.isArray(entry.posts))) {
-        return fail("That JSON has no projects or posts arrays — it does not look like a content backup.");
+      // A full backup (from /admin/content.json?all=1) carries every data key.
+      // It is checked against its checksum and its secret keys are dropped
+      // before anything is stored.
+      let full = null;
+      if (isFullBackup(parsed)) {
+        const check = await validateBackupDoc(parsed);
+        if (!check.ok) return fail("That backup was rejected: " + check.error + ".");
+        full = check.doc;
       }
-      const incoming = normContent(entry);
-      const incomingShop = parsed && parsed.shop && typeof parsed.shop === "object" ? normShop(parsed.shop) : null;
+      // A full backup of a site that has never been edited may have no
+      // content:v1 at all; then only its data keys are restored and the current
+      // content is left alone (replace mode must not empty the site).
+      const hasContent = !full || full.keys[CONTENT_KEY] != null;
+      const fileEntry = full ? backupValue(full.keys[CONTENT_KEY]) : parsed;
+      const entry = fileEntry && fileEntry.content && typeof fileEntry.content === "object" ? fileEntry.content : fileEntry;
+      let incoming = null;
+      if (hasContent) {
+        if (!entry || typeof entry !== "object" || (!Array.isArray(entry.projects) && !Array.isArray(entry.posts))) {
+          return fail(full ? "That full backup has an unreadable content entry." : "That JSON has no projects or posts arrays — it does not look like a content backup.");
+        }
+        incoming = normContent(entry);
+      }
+      const rawShop = full ? backupValue(full.keys[SHOP_KEY]) : (parsed && parsed.shop && typeof parsed.shop === "object" ? parsed.shop : null);
+      const incomingShop = rawShop && typeof rawShop === "object" ? normShop(rawShop) : null;
+      const extraKeys = {};
+      if (full) {
+        for (const k of Object.keys(full.keys)) {
+          if (k === CONTENT_KEY || k === SHOP_KEY) continue;
+          if (isSecretKey(k)) continue;
+          extraKeys[k] = full.keys[k];
+        }
+      }
       const mode = get("mode") === "merge" ? "merge" : "replace";
       const zero = { added: 0, removed: 0, changed: 0, addedKeys: [], changedKeys: [], removedKeys: [] };
       const diff = {
-        projects: restoreListDiff(current.projects, incoming.projects, "id", mode),
-        posts: restoreListDiff(current.posts, incoming.posts, "slug", mode),
+        projects: incoming ? restoreListDiff(current.projects, incoming.projects, "id", mode) : zero,
+        posts: incoming ? restoreListDiff(current.posts, incoming.posts, "slug", mode) : zero,
         // A content-only backup does not touch the shop, so do not announce
         // product removals that the confirmation step would not perform.
         products: incomingShop ? restoreListDiff(shop.products, incomingShop.products, "id", mode) : zero
@@ -5937,6 +6258,10 @@ async function handleContentPost(request, env, ctx) {
         lang,
         content: incoming,
         shop: incomingShop,
+        keys: extraKeys,
+        kind: full ? "full" : "content",
+        keyCount: Object.keys(extraKeys).length,
+        backupVersion: full ? full.version : 0,
         diff,
         postKeys: diff.posts.addedKeys.concat(diff.posts.changedKeys, diff.posts.removedKeys)
       };
@@ -5952,21 +6277,23 @@ async function handleContentPost(request, env, ctx) {
       // Keep the state that is about to be replaced, in the same KV entry shape
       // the download button already produces, so it can be restored itself.
       await env.STATS_KV.put(PRE_RESTORE_KEY, JSON.stringify({ at: new Date().toISOString(), content: current, shop }));
-      const incoming = normContent(plan.content);
       const mode = plan.mode === "merge" ? "merge" : "replace";
-      if (mode === "replace") {
-        current.projects = incoming.projects;
-        current.posts = incoming.posts;
-      } else {
-        const byId = new Map(current.projects.map((p) => [p.id, p]));
-        for (const p of incoming.projects) {
-          if (byId.has(p.id)) Object.assign(byId.get(p.id), p);
-          else { current.projects.push(p); byId.set(p.id, p); }
-        }
-        const bySlug = new Map(current.posts.map((p) => [p.slug, p]));
-        for (const p of incoming.posts) {
-          if (bySlug.has(p.slug)) Object.assign(bySlug.get(p.slug), p);
-          else { current.posts.push(p); bySlug.set(p.slug, p); }
+      if (plan.content) {
+        const incoming = normContent(plan.content);
+        if (mode === "replace") {
+          current.projects = incoming.projects;
+          current.posts = incoming.posts;
+        } else {
+          const byId = new Map(current.projects.map((p) => [p.id, p]));
+          for (const p of incoming.projects) {
+            if (byId.has(p.id)) Object.assign(byId.get(p.id), p);
+            else { current.projects.push(p); byId.set(p.id, p); }
+          }
+          const bySlug = new Map(current.posts.map((p) => [p.slug, p]));
+          for (const p of incoming.posts) {
+            if (bySlug.has(p.slug)) Object.assign(bySlug.get(p.slug), p);
+            else { current.posts.push(p); bySlug.set(p.slug, p); }
+          }
         }
       }
       if (plan.shop && typeof plan.shop === "object") {
@@ -5984,9 +6311,44 @@ async function handleContentPost(request, env, ctx) {
         shopChanged = true;
         shopUrls = true;
       }
+      // Data keys from a full backup (orders, guestbook, scores, counters) are
+      // written after the content. Every value that changes is kept first, so
+      // this step too can be undone for 30 days.
+      let restoredKeys = 0;
+      if (plan.keys && typeof plan.keys === "object") {
+        const before = {};
+        for (const k of Object.keys(plan.keys)) {
+          if (isSecretKey(k) || k === CONTENT_KEY || k === SHOP_KEY) continue;
+          try {
+            const cur = await env.STATS_KV.get(k);
+            if (k.indexOf(ORDER_KEY_PREFIX) === 0) {
+              // A paid order is never rolled back by an older file.
+              const guard = restoreOrderValue(cur, plan.keys[k]);
+              if (!guard.write) {
+                await noapayAudit(env, { kind: "restore", event: "order.skipped", key: k, reason: guard.reason });
+                continue;
+              }
+            }
+            if (cur !== null) before[k] = cur;
+            await env.STATS_KV.put(k, String(plan.keys[k]));
+            restoredKeys++;
+          } catch (e) {
+          }
+        }
+        if (restoredKeys) {
+          await env.STATS_KV.put(PRE_RESTORE_KEYS_KEY, JSON.stringify({ at: new Date().toISOString(), source: "admin", keys: before }), { expirationTtl: 2592e3 }).catch(() => null);
+        }
+      }
+      // The lists and counters are cached for a few seconds; a restore must be
+      // visible immediately, not after the cache expires.
+      memoStore.delete("gb");
+      memoStore.delete("snake");
+      memoStore.delete("clicks");
+      memoStore.delete("shop");
+      donateMem = null;
       const d = plan.diff || {};
       const sum = (x) => (x ? x.added + "/" + x.changed + "/" + x.removed : "0/0/0");
-      msg = "Restored (" + mode + ") — projects added/changed/removed: " + sum(d.projects) + ", posts: " + sum(d.posts) + ", products: " + sum(d.products) + ". The previous state was saved.";
+      msg = "Restored (" + mode + ") — projects added/changed/removed: " + sum(d.projects) + ", posts: " + sum(d.posts) + ", products: " + sum(d.products) + (restoredKeys ? ", data keys: " + restoredKeys : "") + ". The previous state was saved.";
       restorePostSlugs = Array.isArray(plan.postKeys) ? plan.postKeys : [];
       await env.STATS_KV.delete(RESTORE_PENDING_KEY).catch(() => {
       });

@@ -27,4 +27,6 @@ Content pages: `/projects` and `/blog` (with `/blog/<slug>`, `/blog/feed.xml` an
 - KV free plan: 1,000 writes a day. Do not write on every request; see `trackClick`.
 - Workers: never share a promise between requests. `memo()` caches values only.
 - Bot texts are in Persian.
-- Before finishing: `npm run check`, then `npm run dev` and look at `/`, `/?lang=en` and `/overlay?demo=1`.
+- Before finishing: `npm run check`, then `npm test`, then `npm run dev` and look at `/`, `/?lang=en` and `/overlay?demo=1`.
+
+Payment/storage helpers (pure, unit-tested): `src/orders.js` (order state machine, transitions, toman parsing, idempotency), `src/backup.js` (backup v2, secret deny-list, checksum), `src/net.js` (CheckHost SSRF guard, IP/IPv6 blocks, DoH), `src/restore.js` (merge/replace diff). Tests: `npm test` runs `tests/*.test.mjs` (33 unit). `npm run test:integration` runs `tests/integration.local.mjs` against a local `wrangler dev` with seeded KV (48 checks).

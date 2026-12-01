@@ -13,6 +13,12 @@ Everything in this folder documents the AsliCode site as it exists in this repos
 | [seo-geo-keywords.fa.md](seo-geo-keywords.fa.md) | پیاده‌سازی سئو/GEO، اسکیماها، سطح صفحه‌ها و ۲۲ دستهٔ پوشش‌داده‌شده |
 | [screenshots.md](screenshots.md) | Curated screenshot gallery and capture method |
 | [screenshots.fa.md](screenshots.fa.md) | گالری اسکرین‌شات‌ها به فارسی |
+| [production-audit.md](production-audit.md) | Production audit findings, severity, fix, final status |
+| [production-test-report.md](production-test-report.md) | Test results, environment, evidence, BLOCKED items |
+| [security-audit.md](security-audit.md) | Security findings and fixes |
+| [payment-reliability.md](payment-reliability.md) | Order cycle, webhook, idempotency, retry, recovery |
+| [backup-restore.md](backup-restore.md) | Backup format, restore, rollback, recovery tests |
+| [deployment.md](deployment.md) | Bindings, secrets, migration, deploy, rollback |
 | [../CONTRIBUTING.md](../CONTRIBUTING.md) | How to send a change |
 | [../SECURITY.md](../SECURITY.md) | How to report a security problem |
 

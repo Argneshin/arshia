@@ -1,0 +1,50 @@
+# Security audit — November 30, 2026
+
+Scope: Cloudflare Worker (`src/worker.js`), the public pages in `public/`, and
+the local build scripts. No production traffic was changed.
+
+## Fixed in this change set
+
+| Risk | Where | Fix | Evidence |
+|---|---|---|---|
+| Secret in backup | `buildBackup()` | `src/backup.js` deny-list removes `noapay:v1`, `snake:key`, `tg:`, `ann:`, `idem:`, `noapay:delivery:`, `noapay:restore-pending`, `content:pre-restore:keys:v1` from every backup | `tests/backup.test.mjs` + integration check |
+| Restore un-paying orders | restore path | `restoreOrderValue()` never overwrites a paid order with a non-paid value | `tests/orders.test.mjs` |
+| SSRF / DNS rebinding | `handleCheckHost` | `src/net.js`: IPv4/IPv6 private + ULA + link-local + NAT64 + mapped; credentials and non-80/443 ports refused; DoH A+AAAA with "all answers must be public"; redirects followed manually (max 3) and re-validated per hop | `tests/net.test.mjs` + 7 integration refusals |
+| Telegram webhook removal | `handleTelegramSetup` | POST only, same-origin, `confirm=1`, `drop_pending_updates: false` on set and delete | reviewed |
+| Notify side effect on GET | router | `POST` only (405 on GET) | integration check |
+| CSRF on state-changing POST | `crossSite` | Origin check against `https://arshia.rrast.ir` (and loopback in dev) | integration check: evil origin 403, trusted origin 303 |
+| Basic-auth password guessing | router | `admin` bucket (40/min) separate from the public bucket | integration check: 18/45 → 429 |
+| Webhook replay | webhook | per-delivery key `noapay:delivery:<id>` with 7-day TTL | integration check (duplicate → `duplicate`) |
+| Webhook amount tampering | webhook | token match + amount within 0.5 Toman + currency group + terminal `paid` | integration checks |
+| Payment state regression | `orders` | `isPaidTransition` + transition table | unit tests |
+| Backup exposure | `/admin/content.json` | unchanged (still auth-gated); `?all=1` returns the same auth-gated v2 backup | verified 401 without creds |
+| Backup restore abuse | `/admin/restore` | two-step preview + confirm, one-time token, pre-restore snapshot, size limit | integration check |
+| Open redirect | router redirects | no user-controlled redirect target; `/shop2` → `/shop` is a constant | verified |
+| XSS in guestbook | `handlePostGuestbook` + render | content is stored as data and rendered escaped; integration payload never appears in home HTML | integration check |
+| XSS in Snake name | `handleSnake` | name validated/sanitised server-side | reviewed |
+| Token leakage | logs/responses | bot token never returned; the webhook secret is read from `env.NOAPAY_WEBHOOK_SECRET` only | reviewed |
+| Internal error leakage | handlers | 500 bodies say "internal error" only; details go to `console.error` | reviewed |
+| Audit of payment decisions | webhook | `noapay:audit:v1` (last 50, no secrets) | reviewed |
+
+## Still open / accepted
+
+| Item | Status | Note |
+|---|---|---|
+| Guestbook/Snake cross-isolate races | PARTIAL | In-isolate lock only. Needs D1 or a Durable Object. |
+| In-memory rate limit | PARTIAL | Per isolate unless `RATE_LIMITER` is bound; add a Cloudflare WAF rate-limit rule for the account-level layer. |
+| Achievements in `localStorage` | ACCEPTED | Cosmetic only; no payment, permission or access is granted from them. |
+| CSP still allows `unsafe-inline` | ACCEPTED | Removing it needs a refactor of the inline handlers in `public/`; not done in this change. |
+| Real production verification | BLOCKED | No credentials in this environment. |
+
+## Security headers observed (local)
+
+`X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy:
+strict-origin-when-cross-origin`, `Permissions-Policy: camera=(), microphone=(),
+geolocation=()`, `X-Robots-Tag: noindex` on admin. CSP is present and unchanged.
+CORS is not set (same-origin only), which is correct for this site.
+
+## Secrets handling
+
+No value was printed, logged or committed. `.dev.vars` was used only locally and
+is gitignored. The test key `test-api-key` / `test-webhook-secret` are synthetic
+and were checked into `.tmp/` (also gitignored) only to seed local KV.
