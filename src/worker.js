@@ -4,8 +4,8 @@ import SITE from "../site.config.js";
 import HTML from "./home.html";
 import OVERLAY_HTML from "./overlay.html";
 import NOT_FOUND_HTML from "./404.html";
-import SKILL_SITE_GUIDE from "../public/skills/aslicode-site-guide.md";
-import SKILL_SHOP from "../public/skills/aslicode-shop.md";
+import SKILL_SITE_GUIDE from "../public/skills/devparsi-site-guide.md";
+import SKILL_SHOP from "../public/skills/devparsi-shop.md";
 import { ENTITIES, KEYWORD_GROUPS, ALL_KEYWORDS } from "./lexicon.js";
 import {
   ORDER_KEY_PREFIX,
@@ -6883,8 +6883,8 @@ function handleApiCatalog(url) {
   });
 }
 var AGENT_SKILLS = [
-  { name: "aslicode-site-guide", path: "/skills/aslicode-site-guide.md", text: SKILL_SITE_GUIDE, description: "Read-only facts about Arshia Mohebi (DevParsi): who he is, official links, contact channels and where the machine-readable files live. Use the MCP tools at /mcp or /index.md." },
-  { name: "aslicode-shop", path: "/skills/aslicode-shop.md", text: SKILL_SHOP, description: "How the shop on arshia.rrast.ir works: products from the admin panel, invoice or redirect checkout, custom amount, and what an agent may safely do. No public payment API." }
+  { name: "devparsi-site-guide", path: "/skills/devparsi-site-guide.md", text: SKILL_SITE_GUIDE, description: "Read-only facts about Arshia Mohebi (DevParsi): who he is, official links, contact channels and where the machine-readable files live. Use the MCP tools at /mcp or /index.md." },
+  { name: "devparsi-shop", path: "/skills/devparsi-shop.md", text: SKILL_SHOP, description: "How the shop on arshia.rrast.ir works: products from the admin panel, invoice or redirect checkout, custom amount, and what an agent may safely do. No public payment API." }
 ];
 // The digest is taken from the same committed text the asset serves, so it can
 // never drift from the published file.

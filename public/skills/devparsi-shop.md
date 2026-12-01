@@ -1,5 +1,5 @@
 ---
-name: aslicode-shop
+name: devparsi-shop
 description: How the shop on arshia.rrast.ir works (products created in the admin panel, invoice or redirect checkout, custom amount) and what an agent may safely do.
 ---
 
@@ -46,4 +46,4 @@ closed until clicked.
 `pending` (invoice created), `review` (NoaPay reports paid, awaiting confirmation),
 `paid` (confirmed), `failed` (rejected, expired or cancelled).
 
-For everything else about the site, use the `aslicode-site-guide` skill or `/mcp`.
+For everything else about the site, use the `devparsi-site-guide` skill or `/mcp`.

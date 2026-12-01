@@ -1,5 +1,5 @@
 ---
-name: aslicode-site-guide
+name: devparsi-site-guide
 description: Read-only facts about Arshia Mohebi (DevParsi) from arshia.rrast.ir, and where its machine-readable files live.
 ---
 

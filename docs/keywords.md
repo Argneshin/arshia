@@ -6,7 +6,7 @@ This file records the words the site works with and what was actually done with 
 
 ## Short, honest summary
 
-- **1224 unique terms** are defined in one file, in **17 topic groups** and **5 entities** (773 group entries and 471 entity spellings; 1,224 unique after deduplication).
+- **1200 unique terms** are defined in one file, in **17 topic groups** and **5 entities** (771 group entries and 429 entity spellings; 1,200 unique after deduplication).
 - They are used in visible copy, the entity page, structured data (JSON-LD `DefinedTerm` / `knowsAbout`), `/keywords.txt`, `/entities.md`, `llms.txt`, `index.md` and the sitemap.
 - **No ranking is claimed.** Search Console coverage, Bing Webmaster data, ora.ai presence, backlinks and third-party mentions were not measured here and are not promised anywhere in this repository.
 - Google has said the `meta keywords` tag is not a ranking factor. It is still emitted for completeness; the real work is the visible content, entity clarity and structured data.
@@ -34,17 +34,17 @@ This file records the words the site works with and what was actually done with 
 
 | Item | Count |
 |---|---|
-| Unique terms | 1224 |
+| Unique terms | 1200 |
 | Topic groups | 17 |
 | Entities | 5 |
-| Terms inside groups | 773 |
-| Name spellings inside entities | 471 |
+| Terms inside groups | 771 |
+| Name spellings inside entities | 429 |
 
 ## Entities
 
 | Entity | Role | Spellings |
 |---|---|---|
-| DevParsi | Working name | 117 |
+| DevParsi | Working name | 75 |
 | Arshia Mohebi | Developer | 76 |
 | Gamaj | Online name | 144 |
 | Argneshin | Team | 67 |
@@ -57,7 +57,7 @@ This file records the words the site works with and what was actually done with 
 
 DevParsi is the working name of Arshia Mohebi, a Go developer in the Argneshin team. This site is published under DevParsi.
 
-**Terms (117):** DevParsi · Asli Code · Asli-Code · Asli_Code · DevParsie · AsliKode · AsliKood · AsliCod · AslyCode · AsliKodeh · Aslicode · aslicode · ASLICODE · AsliCODE · Asli code official · DevParsi Official · DevParsi Developer · DevParsi Programmer · DevParsi Software Developer · DevParsi Web Developer · DevParsi Backend Developer · DevParsi Full Stack Developer · DevParsi Portfolio · DevParsi Website · DevParsi Iran · DevParsi Profile · DevParsi Dev · DevParsi Tech · DevParsi Coding · DevParsi SEO · DevParsi GEO · Asli Codd · Asli Cood · Asli Codee · Asly Code · Asly Kode · AsliCods · DevParsis · DevParsir · DevParsirs · AsliCoding · DevParsiDev · DevParsiProgrammer · DevParsiOfficial · اصلی کد · اصلی‌کد · اصلیکد · اصلی کُد · اصلی کود · اصلی‌کود · اصلی کد رسمی · اصلی کد برنامه نویس · اصلی کد برنامه‌نویس · اصلی کد توسعه دهنده · اصلی کد توسعه‌دهنده · اصلی کد دولوپر · اصلی کد طراح سایت · اصلی کد برنامه نویسی · اصلی کد نرم افزار · اصلی کد وب · اصلی کد سرور · اصلی کد بک اند · اصلی کد فول استک · اصلی کد گولنگ · اصلی کد گو · اصلی کد PHP · اصلی کد جاوا اسکریپت · اصلی کد تلگرام · اصلی کد لینوکس · اصلی کد شخصی · اصلی کد سایت · اصلی کد وب سایت · اصلی کد رزومه · اصلی کد نمونه کار · اصلی کد پروفایل · اصلی کد ایران · اصلی کات · اصلی کدینگ · آصلی کد · اسلی کد · اسلی‌کد · اسلی کود · اسلی‌کود · اسلیکد · اسلی کد رسمی · اسلی کد برنامه نویس · اسلی کد دولوپر · اسلی کد سایت · اسلی کد وب · اسلی کد سرور · اسلی کد برنامه نویسی · اسلی کد گولنگ · اسلی کد گو · اسلی کد نرم افزار · اسلی کد شخصی · اسلی کود برنامه نویس · اسلی کود دولوپر · اسلی کود رسمی · آسلی کد · آسلی‌کد · آسلیکد · آسلی کود · آسلی کود رسمی · آسلی کد برنامه نویس · آسلی کد توسعه دهنده · آسلی کد وب · آسلی کد سرور · آسلی کدینگ · آسلی کد دولوپر · آسلی کد شخصی · اصلی‌کود · اصلی کود برنامه نویس · اصلی کود توسعه دهنده · اصلی کود سایت · اصلی کود رسمی · Asli Kode · Asli Kodeh
+**Terms (75):** DevParsi · Asli Code · Asli-Code · Asli_Code · DevParsie · AsliKode · AsliKood · AsliCod · AslyCode · AsliKodeh · Aslicode · aslicode · ASLICODE · AsliCODE · Asli code official · DevParsi Official · DevParsi Developer · DevParsi Programmer · DevParsi Software Developer · DevParsi Web Developer · DevParsi Backend Developer · DevParsi Full Stack Developer · DevParsi Portfolio · DevParsi Website · DevParsi Iran · DevParsi Profile · DevParsi Dev · DevParsi Tech · DevParsi Coding · DevParsi SEO · DevParsi GEO · Asli Codd · Asli Cood · Asli Codee · Asly Code · Asly Kode · AsliCods · DevParsis · DevParsir · DevParsirs · AsliCoding · DevParsiDev · DevParsiProgrammer · DevParsiOfficial · اصلی کد · اصلی‌کد · اصلیکد · اصلی کُد · اصلی کود · اصلی‌کود · اصلی کد رسمی · اصلی کد برنامه نویس · اصلی کد برنامه‌نویس · اصلی کد توسعه دهنده · اصلی کد توسعه‌دهنده · اصلی کد دولوپر · اصلی کد طراح سایت · اصلی کد برنامه نویسی · اصلی کد نرم افزار · اصلی کد وب · اصلی کد سرور · اصلی کد بک اند · اصلی کد فول استک · اصلی کد گولنگ · اصلی کد گو · اصلی کد PHP · اصلی کد جاوا اسکریپت · اصلی کد تلگرام · اصلی کد لینوکس · اصلی کد شخصی · اصلی کد سایت · اصلی کد وب سایت · اصلی کد رزومه · اصلی کد نمونه کار · اصلی کد پروفایل · اصلی کد ایران · اصلی کات · اصلی کدینگ · آصلی کد · اسلی کد · اسلی‌کد · اسلی کود · اسلی‌کود · اسلیکد · اسلی کد رسمی · اسلی کد برنامه نویس · اسلی کد دولوپر · اسلی کد سایت · اسلی کد وب · اسلی کد سرور · اسلی کد برنامه نویسی · اسلی کد گولنگ · اسلی کد گو · اسلی کد نرم افزار · اسلی کد شخصی · اسلی کود برنامه نویس · اسلی کود دولوپر · اسلی کود رسمی · آسلی کد · آسلی‌کد · آسلیکد · آسلی کود · آسلی کود رسمی · آسلی کد برنامه نویس · آسلی کد توسعه دهنده · آسلی کد وب · آسلی کد سرور · آسلی کدینگ · آسلی کد دولوپر · آسلی کد شخصی · اصلی‌کود · اصلی کود برنامه نویس · اصلی کود توسعه دهنده · اصلی کود سایت · اصلی کود رسمی · Asli Kode · Asli Kodeh
 
 ### Arshia Mohebi (عرشیا محبی)
 
