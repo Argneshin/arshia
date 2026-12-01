@@ -818,7 +818,7 @@
         ['GitHub', statsData ? num(statsData.github) + ' stars' : '…'],
         ['Language', lang], ['Uptime', secs + 's (this session)']
       ];
-      termLine(SITE.user + '@aslicode', 'hl');
+      termLine(SITE.user + '@devparsi', 'hl');
       termLine('---------', 'dim');
       for (var i = 0; i < rows.length; i++) termLine([{ t: pad(rows[i][0], 10), c: 'ok' }, rows[i][1]]);
     },
@@ -1290,7 +1290,7 @@
     var steps = [
       function(){ return '<span class="hl">' + esc(SITE.name) + '</span> bootloader v1.0'; },
       function(){ return OK + 'loaded kernel modules'; },
-      function(){ return OK + 'mounted /dev/aslicode'; },
+      function(){ return OK + 'mounted /dev/devparsi'; },
       function(){ return OK + 'started network: tunnel0 up' + (ME && safeTag(ME.colo) ? ' via ' + safeTag(ME.colo) : ''); },
       function(){ return OK + 'resolving ' + esc(location.host) + (ME && safeTag(ME.country) ? ' for ' + safeTag(ME.country) : '') + ' ...'; },
       function(){ return OK + 'reached target: <span class="hl">welcome</span>'; }

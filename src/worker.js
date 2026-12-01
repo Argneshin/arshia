@@ -1808,7 +1808,7 @@ async function tgApi(token, method, body) {
   }
 }
 async function tgWebhookSecret(token) {
-  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token + ":aslicode-webhook"));
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token + ":devparsi-webhook"));
   return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 var tgN = (n) => Number(n || 0).toLocaleString("en-US");
@@ -2916,7 +2916,7 @@ async function sendBackup(env) {
   const fd = new FormData();
   fd.append("chat_id", chat);
   fd.append("caption", "💾 بکاپ روزانه " + SITE.name + "\n" + Object.keys(b.keys).length + " کلید · " + Math.round(body.length / 1024) + " KB\nبرای بازگردانی: تنظیمات ← بازگردانی بکاپ");
-  fd.append("document", new Blob([body], { type: "application/json" }), "aslicode-backup-" + b.at.slice(0, 10) + ".json");
+  fd.append("document", new Blob([body], { type: "application/json" }), "devparsi-backup-" + b.at.slice(0, 10) + ".json");
   try {
     const r = await fetch("https://api.telegram.org/bot" + token + "/sendDocument", { method: "POST", body: fd, signal: AbortSignal.timeout(2e4) });
     return await r.json();
@@ -2951,7 +2951,7 @@ async function restoreFromDocument(env, doc) {
   }
   const check = await validateBackupDoc(b);
   if (!check.ok) return { err: "این فایل بکاپ معتبر نیست: " + check.error };
-  const stored = { app: "aslicode", version: check.doc.version, at: check.doc.at, keys: check.doc.keys, skippedSecrets: check.doc.skippedSecrets };
+  const stored = { app: "devparsi", version: check.doc.version, at: check.doc.at, keys: check.doc.keys, skippedSecrets: check.doc.skippedSecrets };
   await env.STATS_KV.put("tg:restore", JSON.stringify(stored), { expirationTtl: 3600 });
   return { b: stored };
 }
@@ -7130,7 +7130,7 @@ function handleSectionLlms(url, slug) {
 function agentCatalogEntries(base) {
   return [
       {
-        identifier: "urn:air:arshia.rrast.ir:site:aslicode",
+        identifier: "urn:air:arshia.rrast.ir:site:devparsi",
         displayName: "DevParsi — Arshia Mohebi",
         type: "text/html",
         url: base + "/",
@@ -7175,7 +7175,7 @@ function handleArd(url) {
 // POST /mcp speaks JSON-RPC 2.0. Every tool answers from what the pages already
 // show; nothing here writes, and there is no session to keep.
 var MCP_PROTOCOL = "2025-06-18";
-var MCP_SERVER = { name: "aslicode-site", title: "DevParsi — Arshia Mohebi", version: "1.0.0" };
+var MCP_SERVER = { name: "devparsi-site", title: "DevParsi — Arshia Mohebi", version: "1.0.0" };
 var MCP_INSTRUCTIONS = "Read-only facts from arshia.rrast.ir, the personal site of Arshia Mohebi (DevParsi), a Go developer in the Argneshin team. " +
   "get_profile says who he is and what he works with, list_links and get_link give his official links, get_contact gives his Telegram, Instagram and contact page, " +
   "and get_sections points at the about, contact and privacy pages, each also served as markdown. " +
@@ -7483,7 +7483,7 @@ function handleMcpDiscovery(url) {
   const base = seoBase(url);
   const manifest = {
     mcpServers: {
-      "aslicode-site": {
+      "devparsi-site": {
         type: "streamable-http",
         url: base + "/mcp",
         name: MCP_SERVER.title,
@@ -7730,7 +7730,7 @@ async function fetchGitHub(env) {
   }
 }
 async function fetchGitHubApi(env) {
-  const headers = { "User-Agent": "aslicode/1.0", "Accept": "application/vnd.github+json" };
+  const headers = { "User-Agent": "devparsi/1.0", "Accept": "application/vnd.github+json" };
   const ghToken = getEnv(env, "GITHUB_TOKEN");
   if (ghToken) headers["Authorization"] = "Bearer " + ghToken;
   let total = 0;

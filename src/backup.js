@@ -1,7 +1,7 @@
 // Backup format: what may be written into a backup file, and how it is checked
 // before it is allowed to overwrite anything.
 
-export const BACKUP_APP = "aslicode";
+export const BACKUP_APP = "devparsi";
 export const BACKUP_VERSION = 2;
 // Older files (version 1) had no checksum and no redaction; they are still
 // accepted, but their secret keys are dropped on restore.
@@ -72,7 +72,8 @@ export async function buildBackupDoc(keys, now) {
 }
 
 export function isFullBackup(doc) {
-  return !!doc && typeof doc === "object" && doc.app === BACKUP_APP && doc.keys && typeof doc.keys === "object";
+  // Accept the legacy "aslicode" app id too, so backups written before the rebrand still restore.
+  return !!doc && typeof doc === "object" && (doc.app === BACKUP_APP || doc.app === "aslicode") && doc.keys && typeof doc.keys === "object";
 }
 
 // Returns { ok, error, doc } — never throws, so a bad file cannot abort a request.
