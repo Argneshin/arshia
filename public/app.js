@@ -1190,6 +1190,12 @@
     { id: 'tipper', ic: '💡', fa: ['نکته‌چین', 'یه دستور از نکتهٔ روز کپی کردی'], en: ['Tipster', 'You copied a tip command'] },
     { id: 'night', ic: '🦉', fa: ['جغد شب', 'نصفه‌شب سر زدی'], en: ['Night Owl', 'You visited in the middle of the night'] }
   ];
+  // Purchase/invoice achievements are server-verified: the browser may not unlock
+  // them on its own. They are only applied from /api/achievements responses.
+  var SERVER_VERIFIED_ACHIEVEMENTS = ['shop1-invoice', 'shop1-buy'];
+  // All other achievements are local-only: they live in localStorage and can be
+  // edited by the visitor. They grant no payment, access or permission.
+  var LOCAL_ONLY_ACHIEVEMENTS = ['terminal', 'egg', 'guest', 'thrice', 'explorer', 'card', 'supporter', 'shop1-open', 'daramet-shop', 'shop-custom', 'snake', 'tipper', 'night'];
   var got = {};
   try { (JSON.parse(lsGet('lz_ach', '[]')) || []).forEach(function(id){ got[id] = 1; }); } catch (e) {}
   window.LZ_UNLOCK = unlock;
@@ -1211,6 +1217,7 @@
   }
   function unlock(id){
     if (off('achievements')) return;
+    if (SERVER_VERIFIED_ACHIEVEMENTS.indexOf(id) !== -1) return; // server-verified only
     if (got[id]) return;
     var a = null;
     for (var i = 0; i < ACH.length; i++) if (ACH[i].id === id) a = ACH[i];

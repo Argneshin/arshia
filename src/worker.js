@@ -27,6 +27,7 @@ import {
 import { isSecretKey, buildBackupDoc, validateBackupDoc, isFullBackup } from "./backup.js";
 import { parseCheckTarget, answersAllowed, ipAllowed } from "./net.js";
 import { restoreListDiff, restorePlanCounts } from "./restore.js";
+import { COMMIT, BUILD_TIME } from "./version.js";
 
 // ── settings ──
 var SOCIAL = SITE.social || {};
@@ -215,6 +216,11 @@ var worker_default = {
     if (path === "/admin/guestbook") return new Response(null, { status: 301, headers: { location: "/admin#guestbook", "cache-control": "no-store" } });
     if (path === "/api/boot") return handleBoot(request, env, ctx);
     if (path === "/api/me") return handleMe(request, env);
+    if (path === "/healthz" || path === "/version") {
+      return new Response(JSON.stringify({ status: "ok", commit: COMMIT, buildTime: BUILD_TIME }), {
+        headers: { "content-type": "application/json", "cache-control": "no-store" }
+      });
+    }
     if (path === "/api/geo") return handleGeo(env);
     if (path === "/api/snake" || path === "/api/snake/start") return handleSnake(request, env, ctx, url);
     if (path === "/api/stats") return handleStats(request, env, ctx);
@@ -248,6 +254,7 @@ var worker_default = {
     if (path === "/entities.md") return handleEntitiesMarkdown(url);
     if (path === "/keywords.txt") return handleKeywordsTxt(url);
     if (path === "/shop2") return new Response(null, { status: 301, headers: { location: "/shop", "cache-control": "public, max-age=3600" } });
+    if (path === "/api/achievements" && request.method === "GET") return withRate(await handleAchievements(request, env, url), request, 90, 6e4);
     if (path === "/api/shop/order" && request.method === "POST") return withRate(await handleShopOrder(request, env), request, 20, 6e4);
     if (path === "/api/shop/custom" && request.method === "POST") return withRate(await handleShopCustom(request, env), request, 20, 6e4);
     if (path === "/noapay/webhook") return handleNoaPayWebhook(request, env);
@@ -4477,7 +4484,7 @@ async function handleProjectsPage(request, url, env) {
 // Achievements live in localStorage so a purchase on /shop still counts when
 // the visitor comes back to the home page. No account, no webhook, no server write.
 function achInline() {
-  return '<script>function lzAch(id){try{var a=JSON.parse(localStorage.getItem("lz_ach")||"[]");if(a.indexOf(id)===-1){a.push(id);localStorage.setItem("lz_ach",JSON.stringify(a));}}catch(e){}}' +
+  return '<script>function lzAch(id,fromServer){var SERVER_VERIFIED=["shop1-invoice","shop1-buy"];if(SERVER_VERIFIED.indexOf(id)!==-1&&!fromServer)return;try{var a=JSON.parse(localStorage.getItem("lz_ach")||"[]");if(a.indexOf(id)===-1){a.push(id);localStorage.setItem("lz_ach",JSON.stringify(a));}}catch(e){}}' +
     'document.addEventListener("click",function(e){var a=e.target&&e.target.closest?e.target.closest(\'a[href^="https://daramet.com/"],a[href^="https://www.daramet.com/"]\'):null;if(a)lzAch("daramet-shop");});' +
     'function lzSubmit(f){var b=f.querySelector(\'button[type="submit"]\');if(!b)return true;if(b.getAttribute("aria-busy")==="true")return false;b.setAttribute("aria-busy","true");b.disabled=true;setTimeout(function(){b.disabled=false;b.removeAttribute("aria-busy");},15000);return true;}</script>';
 }
@@ -4607,6 +4614,22 @@ function shopFieldInput(f, lang, idPrefix) {
 // The return URL carries either the order ref or the invoice token, so accept
 // both. Nothing is written unless the gateway reports a state the order may
 // move to, and a paid order is never touched again.
+async function handleAchievements(request, env, url) {
+  const ref = String((url.searchParams.get("ref") || "")).trim();
+  const out = [];
+  if (isOrderRef(ref) && env && env.STATS_KV) {
+    const order = await noapayGetOrder(env, ref);
+    if (order && order.kind === "shop") {
+      // The invoice exists on the server: this is the "invoice created" event.
+      // The purchase badge is only added for a confirmed payment.
+      out.push("shop1-invoice");
+      if (order.status === "paid") out.push("shop1-buy");
+    }
+  }
+  return new Response(JSON.stringify({ achievements: out }), {
+    headers: { "content-type": "application/json", "cache-control": "no-store" }
+  });
+}
 async function refreshNoaPayOrder(env, refOrToken, cfg) {
   let ref = String(refOrToken || "");
   if (ref && !isOrderRef(ref)) ref = await noapayResolveToken(env, ref);
@@ -4736,7 +4759,6 @@ async function handleShopPage(request, url, env) {
     const st = NOAPAY_STATUS[order.status] || NOAPAY_STATUS.pending;
     // The invoice exists on the server: this is the "invoice created" event,
     // not a purchase. The purchase badge is only added for a confirmed payment.
-    body += achUnlockInline("shop1-invoice");
     body += '<section class="shop-order" aria-live="polite"><h2>' + escHtml(S("سفارش شما", "Your order")) + "</h2>" +
       '<div class="status ' + st.cls + '" role="status">' + escHtml(S(st.fa, st.en)) + "</div>" +
       (order.product_name ? '<p class="meta">' + escHtml(S("محصول:", "Product:")) + " " + escHtml(order.product_name) + "</p>" : "") +
@@ -4746,12 +4768,12 @@ async function handleShopPage(request, url, env) {
     } else if (order.status === "review") {
       body += '<p class="muted">' + escHtml(S("اگر مبلغ کسر شده، تأیید معمولاً چند دقیقه طول می‌کشد. این صفحه را بعداً دوباره باز کنید.", "If the amount was charged, confirmation usually takes a few minutes. Reopen this page later.")) + "</p>";
     } else if (order.status === "paid") {
-      body += achUnlockInline("shop1-buy");
       body += '<p class="muted">' + escHtml(S("پرداخت تأیید شد. برای هماهنگی تحویل از تلگرام پیام بدهید.", "Payment confirmed. Send a Telegram message to arrange delivery.")) + "</p>";
     } else if (order.status === "failed") {
       body += '<p class="muted">' + escHtml(S("مبلغی کسر نشده یا پرداخت برگشت خورده است. می‌توانید دوباره سفارش بدهید.", "Nothing was charged or the payment was returned. You can order again.")) + "</p>";
     }
     body += '<p class="back"><a href="' + escHtml(base + "/shop" + (lang === DEFAULT_LANG ? "" : "?lang=" + lang)) + '">' + escHtml(S("بازگشت به فروشگاه", "Back to the shop")) + "</a></p></section>";
+    body += '<script>(function(){var r=' + JSON.stringify(ref) + ';if(!r)return;fetch("/api/achievements?ref="+encodeURIComponent(r),{cache:"no-store"}).then(function(x){return x.json();}).then(function(j){if(j&&Array.isArray(j.achievements))j.achievements.forEach(function(id){if(typeof lzAch==="function")lzAch(id,true);});}).catch(function(){});})();</script>';
   }
   if (products.length) {
     body += '<div class="shop-grid">';
