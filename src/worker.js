@@ -334,8 +334,15 @@ var worker_default = {
       if (pageCache.size > 6) pageCache.clear();
       pageCache.set(pkey, page);
     }
-    if (DONATE_ON && donateMem && donateMem.data) {
-      page = page.replace("window.DONATE=null", () => "window.DONATE=" + scriptJson(donateMem.data));
+    if (DONATE_ON) {
+      // Populate window.DONATE from Daramet server-side so the support card
+      // never shows manual/fallback (0 / stale) values before the client fetch.
+      if (!donateMem) {
+        try { await withTimeout(getDonate(env, ctx, false, 0), 3000); } catch (e) { }
+      }
+      if (donateMem && donateMem.data) {
+        page = page.replace("window.DONATE=null", () => "window.DONATE=" + scriptJson(donateMem.data));
+      }
     }
     return new Response(page, {
       headers: {

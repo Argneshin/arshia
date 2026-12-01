@@ -171,8 +171,8 @@ export default {
   donate: {
     enabled: true,
     title: { fa: "حمایت از من", en: "Support me" },
-    goalName: { fa: "تجهیزات جدید", en: "New gear" }, // Reymit's own goal name wins when connected
-    goal: 10000000, //            goal amount
+    goalName: { fa: "راه اندازی پلتفرم روراست", en: "Launch the RooRast platform" }, // fallback only; Daramet's title wins when reachable
+    goal: 100000000, //            fallback goal amount; Daramet's goal wins when reachable
     currency: { fa: "تومان", en: "Toman" },
     button: { label: { fa: "حمایت", en: "Donate" }, url: "https://daramet.com/AsliCode" }, // url "" hides the button
     crypto: { label: { fa: "کریپتو ⚡", en: "Crypto ⚡" }, url: "" },
