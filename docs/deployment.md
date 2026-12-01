@@ -37,11 +37,11 @@ npx wrangler dev --port 3001 --ip 127.0.0.1 --persist-to .wrangler/state
 Seed the synthetic test data:
 
 ```
-npx wrangler kv key put --local --binding KV "content:v1" "$(cat .tmp/content.json)"
-npx wrangler kv key put --local --binding KV "shop:v1" "$(cat .tmp/shop.json)"
-npx wrangler kv key put --local --binding KV "noapay:order:1" "$(cat .tmp/order1.json)"
-npx wrangler kv key put --local --binding KV "noapay:invoice:tok_paid_1" "1"
-npx wrangler kv key put --local --binding KV "guestbook:v1" "$(cat .tmp/guestbook.json)"
+npx wrangler kv key put --local --binding STATS_KV "content:v1" "$(cat .tmp/content.json)"
+npx wrangler kv key put --local --binding STATS_KV "shop:v1" "$(cat .tmp/shop.json)"
+npx wrangler kv key put --local --binding STATS_KV "noapay:order:1" "$(cat .tmp/order1.json)"
+npx wrangler kv key put --local --binding STATS_KV "noapay:invoice:tok_paid_1" "1"
+npx wrangler kv key put --local --binding STATS_KV "guestbook:v1" "$(cat .tmp/guestbook.json)"
 ```
 
 Then `node tests/integration.local.mjs` (expects `BASE=http://127.0.0.1:3001`).
